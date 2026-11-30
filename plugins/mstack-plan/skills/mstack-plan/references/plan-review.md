@@ -66,7 +66,7 @@ Open questions the plan cannot answer.
 
 Before calling `mstack-vendors`, ensure you have the `code review` answers from `mstack-best-model-for` (from SKILL.md › Host tools; call it now if you resumed directly into Phase 7). Build the `Models` line for `claude` and `codex` without this host's own vendor (`codex` alone in Claude Code, `claude` alone in Codex, both `claude` and `codex` in Antigravity), always converting any Claude alias to its full headless id from `Claude headless id` / `How to set`.
 
-Load `mstack-vendors` with the whole literal called message below — never a summary — and keep it verbatim in the conversation:
+Load `mstack-vendors` with the whole literal called message below — never a summary:
 
 ```text
 Called by: mstack-plan
@@ -82,7 +82,7 @@ Send no `Leader model` line. In Antigravity this skill sends no `Leader model` l
 
 ### 2. Pick reviewers and refresh when needed
 
-Write the whole `mstack-vendors` result block into the conversation first (before any pick question, reviewer command or fallback command runs), then read it before acting.
+Resolve the whole `mstack-vendors` result block internally first (before any pick question, reviewer command or fallback command runs) without printing the raw block into chat; emit only required user-facing lines (the Antigravity sandbox-approval notice, any fallback warning with its exact reason, and the pick question).
 
 - **When `Recommend:` names one or more reviewers:** ask the user once with your question tool which offered reviewers should review and on which model and effort, showing the offered vendors, their models, their efforts and their Record values (`Recommend:` is the default; never offer `antigravity`). End your turn and wait for the reply (unless the user already answered the pick in their prompt, or explicitly said they cannot answer).
   - If an offered default model the user accepted without typing its name is flagged as expensive in `mstack-best-model-for`, ask a question of its own naming the flagged model and the next non-flagged model down (rule 8 of SKILL.md's phase 3). A model the user explicitly typed in their pick answer draws no expensive-model question. A session that cannot answer runs the recommendation on non-flagged models.

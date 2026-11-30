@@ -90,7 +90,7 @@ This plan folder was made for <old>, which mstack no longer ships. It is replace
 
 **Leader model (Antigravity only).** Before the first `mstack-vendors` call, run the listing once (host table `Leader model`), ask once (offering every listed id plus `"I do not know"`), and wait. Only an exact offered id goes on `Leader model: <id>` in every `mstack-vendors` call; any other text counts as `"I do not know"` — say so in your very next message and never send it. Failed/empty listing or a prompt stating nobody can answer (never merely no structured tool): ask nothing, omit `Leader model`, keep reason for §9. Never guess, classify, or ask again.
 
-**Discovery, selection and refresh (`mstack-vendors`).** Always send the whole literal message by loading `mstack-vendors`, and write the full result block before any question or command. Never offer any unlisted vendor or `antigravity`. A typed Claude alias (`haiku`, `sonnet`, `opus`) stays user-typed (skipping R12) and resolves to its `Claude headless id` from `How to set` or `mstack-best-model-for`'s model table in `Models:`.
+**Discovery, selection and refresh (`mstack-vendors`).** Always send the whole literal message to `mstack-vendors` and resolve its block internally before any question or command; never print raw called-skill blocks. Never offer any unlisted vendor or `antigravity`. A typed Claude alias (`haiku`, `sonnet`, `opus`) stays user-typed (skipping R12) and resolves to its `Claude headless id` from `How to set` or `mstack-best-model-for`'s model table in `Models:`.
 
 1. **Discovery.** Send:
 

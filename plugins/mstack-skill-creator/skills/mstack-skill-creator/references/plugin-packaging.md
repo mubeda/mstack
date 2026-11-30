@@ -72,7 +72,7 @@ Run `scripts/check-skill.mjs` on the new skill folder as well, and for a public 
 In these three hosts, take every reviewer, command and fallback review from `mstack-vendors`, and process every review with `mstack-receive-review`. Never choose a reviewer or write a reviewer command of your own here. When no `mstack-vendors` block can be had (for example no network when needed, or `mstack-vendors` failing), report the review as not run with the reason.
 
 1. Use the `code review` answers from the `mstack-best-model-for` call of `SKILL.md` › Host tools to build `Models:` for `claude` and `codex` without this host's own vendor (`codex` alone in Claude Code, `claude` alone in Codex, both `claude` and `codex` in Antigravity), always converting any Claude model to its full headless id from `Claude headless id` / `How to set`, never an alias.
-2. Call `mstack-vendors` with this exact literal message kept verbatim in the conversation (never a summary). `Writers:` is `claude` in Claude Code, `codex` in Codex and `unknown` in Antigravity. In Antigravity this skill sends no `Leader model` line and does not ask for it.
+2. Call `mstack-vendors` with this exact literal message (never a summary). `Writers:` is `claude` in Claude Code, `codex` in Codex and `unknown` in Antigravity. In Antigravity this skill sends no `Leader model` line and does not ask for it.
 
    ```text
    Called by: mstack-skill-creator
@@ -85,7 +85,7 @@ In these three hosts, take every reviewer, command and fallback review from `mst
    Models: <vendor>=<model id> <effort>[; <vendor>=<model id> <effort>]
    ```
 
-   Write the `mstack-vendors` result block before running any review command.
+   Resolve the full `mstack-vendors` result block internally before running any review command, without printing the raw block into chat (emit only required notices, warnings and questions).
 3. When `Recommend:` names one or more reviewers: ask the user once with your question tool which offered reviewers should review and on which model (the recommendation is the default; never offer `antigravity`). If any chosen default model is flagged as expensive in `mstack-best-model-for`, ask a question of its own naming the next non-flagged model down (a model the user typed draws no question; a session that cannot ask runs the recommendation on non-flagged models). Whenever the user's chosen reviewer subset or any model or effort differs from the discovery block's `Recommend:` and `Models:`, send one selection refresh message to `mstack-vendors` with `Models:` holding only the chosen reviewer(s) and their final model and effort (full headless id for Claude), and run only that execution block's commands.
 4. When `Recommend:` says `a fallback review`: ask no pick question and no model question, warn the user that no other vendor is reviewing and this is a fallback review, and follow the block's `Steps` for the fallback review.
 5. Run the final block's commands and `Steps` in full over the plugin folder, the registry and README changes, and the spec when there is one (with two reviewers, one after the other; wait for every command to complete and read its output; handle failures and fallback exactly as the `Steps` say). Hand each reviewer's output unchanged and unmerged to `mstack-receive-review` once per review with the three caller lines (`Review:`, `Writers:`, `Reviewer vendor:`) that the `Steps` specify.

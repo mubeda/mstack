@@ -15,7 +15,7 @@ Finds the skills that fit a job: installed skills first, then vetted public cand
 ## Two modes
 
 - **User mode**: the user invoked the skill. If they gave a text, that text is the one work item; do not ask what they need. If they gave nothing, ask one question about the job with your question tool and wait. Search nothing until the answer arrives.
-- **Called mode**: another skill loaded this one and said which skill is calling. Ask nothing and install nothing, ever. Return one result block entry per work item, in the order given.
+- **Called mode**: another skill loaded this one and said which skill is calling. Ask nothing and install nothing, ever. Resolve one result block entry per work item, in the order given. When called inline mid-run inside another skill's workflow, keep the raw `## mstack-find-skills result` block internal without printing it into chat, and continue straight to the calling skill's next step. When the incoming prompt itself is addressed directly to `mstack-find-skills` in called mode (for example starting with `Called by:`, saying another skill is calling `mstack-find-skills` in called mode, or explicitly asking for the result block), print the result block as this skill's last output.
 
 A called message lists work items, each with an ID, a goal, and optionally files and steps. An optional line `Also read: <folders>` names folders whose `SKILL.md` files join the inventory although they are not installed, such as a repository's own plugin folders. Two optional input lines change the run:
 
@@ -28,8 +28,8 @@ A called message lists work items, each with an ID, a goal, and optionally files
 2. **Score.** Score every skill against every item with the rules in `references/matching.md`. Keep at most four per item. An empty list is a valid answer.
 3. **Gaps.** Mark the items with a clear domain and no match. An item that needs no specialist is not a gap.
 4. **Search and vet.** Only for gaps, follow `references/public-search.md`. Recommend at most two candidates per gap, each vetted on audits, installs and age, license and its SKILL.md. When the search fails, report it as not run; never conclude that no public skill exists.
-5. **Report.** Write the result block below.
-6. **Install, user mode only.** When the user wants a candidate, follow `references/install.md`: one round of questions first, with no command of any kind before the answers arrive, then only the selected commands. In called mode, the result block is this skill's last output: ask nothing and install nothing after it. The calling skill then continues with its own steps.
+5. **Report.** In user mode or a direct called-mode prompt addressed to this skill, write the result block below. In an inline call mid-run from another skill's workflow, keep the raw block internal and pass its resolved entries straight to the caller's next step.
+6. **Install, user mode only.** When the user wants a candidate, follow `references/install.md`: one round of questions first, with no command of any kind before the answers arrive, then only the selected commands. In called mode, ask nothing and install nothing after resolving the result: the calling skill then continues with its own steps.
 
 ## Result block
 
