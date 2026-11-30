@@ -36,7 +36,7 @@ This file is the same on every host. It names roles, and this table says what pl
 ## Two modes
 
 - **User mode.** The user asked for an issue. Ask at most one round of questions with your question tool, and only for what you cannot find yourself and cannot leave as "unknown": which tracker, or what the problem is when the finding names none.
-- **Called mode.** The message starts with the line `Called by: <skill>`. That line alone decides this mode. Ask the user nothing and post nothing. The reply is the result block of `references/result-block.md` and nothing else: its first line is the block's heading, and no sentence of progress, greeting or summary stands before it. The block's lines are all the caller gets: what steps 1 and 5 tell you to say (where the security policy was looked for or that none was found, a dropped label, that no label fits, which template was used) is not said in this mode, and nothing stands inside the block or after it besides its own lines. The calling skill shows the drafts and posts what the user approves.
+- **Called mode.** The message starts with the line `Called by: <skill>`. That line alone decides this mode. Ask the user nothing and post nothing. When the incoming prompt itself starts with `Called by:` (or explicitly asks for the result block), the reply is the result block of `references/result-block.md` and nothing else: its first line is the block's heading, and no sentence of progress, greeting or summary stands before it; what steps 1 and 5 tell you to say (where the security policy was looked for or that none was found, a dropped label, that no label fits, which template was used) is not said in this mode, and nothing stands inside the block or after it besides its own lines. When called inline inside another skill's run (such as a workflow's follow-up issue flow), resolve the block's fields internally without printing the raw `## mstack-write-issue result` block into chat, so the calling skill shows only the user-facing drafts and posts what the user approves.
 
 ## Order of work
 
@@ -105,7 +105,7 @@ Write each body to its own file in the scratch folder with your file tool. Then 
 
 End the reply with one question: which drafts to post, by number or all. Then stop (rule 4). Do not post and do not start anything else in this reply.
 
-In called mode, skip this step and step 7. The reply is the result block and nothing else: its first line is the block's heading, and no sentence of progress, greeting or summary stands before it.
+In called mode, skip this step and step 7. In a direct `Called by:` prompt, the reply is the result block and nothing else (its first line is the block's heading, with no sentence of progress, greeting or summary before it); in an inline call from another skill, keep the raw block internal and pass its fields directly to the caller so only the user-facing drafts are shown.
 
 ### 7. Post what was approved (user mode, a later message)
 

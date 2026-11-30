@@ -41,7 +41,7 @@ Write the report per `references/writing.md` › Messages to the user:
 1. Line 1: goal and outcome. Line 2: next action for the user.
 2. Final status table with evidence in the Note column.
 3. Models used: per lane its tier, model, effort, round count, every tier move with reason, and every expensive-model question/answer.
-4. Reviews: every reviewer that ran, its model and effort, its exact `Record` value from `mstack-receive-review`, every failed reviewer run with its reason, and every fallback review and why it ran.
+4. Reviews: every reviewer that ran, its model and effort, its exact `Record` value from `mstack-receive-review`, every failed reviewer run with its reason, every fallback review and why it ran, and any `mstack-vendors` `Warnings:` lines (such as a leader running another provider's model).
 5. In Antigravity only (host table row "The leader's model"): state either that the leader's model was stated by the user so records resting on the leader's vendor rest on that statement, or that the leader's model is unknown and why (omit on Claude Code and Codex).
 6. Review findings not applied (each rejected or deferred finding with its reason) and any gap skill candidates from `mstack-find-skills`.
 7. Validation commands with results, what was not run and why, residual risk, and cleanup commands from `host.md`.

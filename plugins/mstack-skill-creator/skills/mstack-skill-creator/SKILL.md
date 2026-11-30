@@ -49,7 +49,7 @@ In Claude Code, Codex and Antigravity, before the first subagent, fresh-session 
 6. **No private data in a public repository.** Names of people and companies, home paths, private hosts and credentials stay out.
 7. **Never overwrite without a yes.** An existing folder at the target location is shown to the user first.
 8. **No outward action.** Never commit, push, open a pull request or publish. Offer the next step.
-9. **A called skill's result block is not your answer.** `mstack-find-skills`, `mstack-best-model-for`, `mstack-research` and `mstack-vendors` each end with a result block. It ends the called skill, not your run: read it, and go straight on with your own next step. Your turn ends only at a question to the user, at a stop this file names, or with the Phase 9 report.
+9. **Keep called skills' result blocks internal.** `mstack-find-skills`, `mstack-best-model-for`, `mstack-research` and `mstack-vendors` each resolve a result block. Do not print their raw result blocks into chat during your run — resolve them internally (emitting only required notices, warnings and questions) and go straight on with your own next step. Your turn ends only at a question to the user, at a stop this file names, or with the Phase 9 report.
 
 ## When the request does not fit
 

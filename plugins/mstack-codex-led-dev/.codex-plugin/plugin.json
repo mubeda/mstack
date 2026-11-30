@@ -1,6 +1,6 @@
 {
   "name": "mstack-codex-led-dev",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Codex coordinator workflow where another installed vendor offered by mstack-vendors (claude) writes each phase of a plan folder, a list of issues, or one larger task while Codex briefs it, runs validation, reviews every phase, processes findings with mstack-receive-review, and commits only the exact accepted tree. Runs in Codex only.",
   "author": {
     "name": "mubeda"

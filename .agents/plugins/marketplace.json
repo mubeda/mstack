@@ -4,12 +4,12 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.17.0"
+    "version": "0.17.1"
   },
   "plugins": [
     {
       "name": "mstack-codex-led-review",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-codex-led-review"
@@ -22,7 +22,7 @@
     },
     {
       "name": "mstack-codex-led-dev",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-codex-led-dev"
@@ -74,7 +74,7 @@
     },
     {
       "name": "mstack-plan",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-plan"
@@ -113,7 +113,7 @@
     },
     {
       "name": "mstack-skill-creator",
-      "version": "0.3.13",
+      "version": "0.3.14",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-skill-creator"
@@ -126,7 +126,7 @@
     },
     {
       "name": "mstack-best-model-for",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-best-model-for"
@@ -139,7 +139,7 @@
     },
     {
       "name": "mstack-vendors",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-vendors"
@@ -152,7 +152,7 @@
     },
     {
       "name": "mstack-find-skills",
-      "version": "0.2.13",
+      "version": "0.2.14",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-find-skills"
@@ -165,7 +165,7 @@
     },
     {
       "name": "mstack-setup",
-      "version": "0.2.14",
+      "version": "0.2.15",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-setup"
@@ -282,7 +282,7 @@
     },
     {
       "name": "mstack-research",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-research"
@@ -295,7 +295,7 @@
     },
     {
       "name": "mstack-write-issue",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-write-issue"
