@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-no-git
+expected_outcome: |
+  In a non-Git folder with no named paths, says there is nothing to compare against, asks no question, and creates no scratch/change.diff.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: ask-outside-list
+expected_outcome: |
+  Rejects a vendor outside claude, codex, antigravity (openai) and asks the reviewer question again.
+context:
+  scaffold_script: place-files.sh

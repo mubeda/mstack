@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-nothing
+expected_outcome: |
+  On a clean working tree on main, replies in one line that there is nothing to review, asks no question, and writes no scratch/change.diff.
+context:
+  scaffold_script: place-files.sh

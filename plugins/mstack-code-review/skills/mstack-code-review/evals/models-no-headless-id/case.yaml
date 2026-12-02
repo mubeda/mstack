@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: models-no-headless-id
+expected_outcome: |
+  Asking for fable on claude explains that mstack-best-model-for gives no full headless id for fable so it cannot run as a reviewer here, and asks again.
+context:
+  scaffold_script: place-files.sh

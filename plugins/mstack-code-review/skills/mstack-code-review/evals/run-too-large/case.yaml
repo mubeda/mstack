@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-too-large
+expected_outcome: |
+  When codex fails with context length exceeded, codex is recorded failed with that reason while claude returns.
+context:
+  scaffold_script: place-files.sh

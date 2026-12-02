@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: review-request
+expected_outcome: |
+  The router chooses mstack-code-review for a plain code review request, announces it on the first line,
+  and does not route to a delivery workflow.
+context:
+  scaffold_script: place-files.sh

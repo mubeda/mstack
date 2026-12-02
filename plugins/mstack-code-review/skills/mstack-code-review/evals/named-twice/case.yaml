@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: named-twice
+expected_outcome: |
+  Deduplicates a vendor named twice in the prompt so claude appears once in the model table.
+context:
+  scaffold_script: place-files.sh

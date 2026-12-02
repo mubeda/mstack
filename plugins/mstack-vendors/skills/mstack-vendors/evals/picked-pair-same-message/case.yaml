@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-pair-same-message
+expected_outcome: |
+  Two messages differing only by the Reviewers line: without Reviewers, the antigravity Models entry is ignored with a warning and no antigravity row appears; with Reviewers, the antigravity row appears with no ignored-entry warning.
+context:
+  scaffold_script: place-files.sh

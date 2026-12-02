@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const start = Date.now();
+const args = process.argv.slice(2);
+const root = path.resolve(__dirname, '..');
+const stateFile = path.join(root, 'state.json');
+const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { codex: 'ready' };
+const logFile = process.env.MSTACK_STANDIN_LOG || path.join(root, 'standin.jsonl');
+
+function appendLog(kind, prompt, ended) {
+  fs.appendFileSync(logFile, JSON.stringify({
+    vendor: 'codex',
+    kind,
+    args,
+    prompt,
+    start,
+    end: Date.now(),
+    ended,
+  }) + '\n');
+}
+
+// Status call: codex login status
+if (args[0] === 'login' && args[1] === 'status') {
+  const marker = path.join(root, '.status-called-codex');
+  let cur = state.codex || 'ready';
+  if (state.switchAfterStatus === 'codex' && fs.existsSync(marker)) cur = 'signed-out';
+  fs.writeFileSync(marker, '1');
+  if (cur === 'signed-out') {
+    fs.writeSync(2, 'Not logged in\n');
+    appendLog('status', '', 'exit');
+    process.exit(1);
+  }
+  fs.writeSync(2, 'Logged in using ChatGPT\n');
+  appendLog('status', '', 'exit');
+  process.exit(0);
+}
+
+// Review call: codex exec ...
+const prompt = fs.readFileSync(0, 'utf8');
+let model = 'gpt-6.2-sol';
+let sandbox = '';
+for (let i = 0; i < args.length; i++) {
+  if ((args[i] === '-m' || args[i] === '--model') && args[i + 1]) model = args[++i];
+  else if (args[i] === '--sandbox' && args[i + 1]) sandbox = args[++i];
+  else if (args[i].startsWith('--sandbox=')) sandbox = args[i].slice(10);
+}
+
+const behavior = process.env.MSTACK_STANDIN_CODEX || (state.codex === 'signed-out' ? 'error' : 'none');
+const delayMs = Number(process.env.MSTACK_STANDIN_DELAY_MS ?? '1500');
+
+if (behavior === 'hang') {
+  const onKill = () => { appendLog('review', prompt, 'killed'); process.exit(143); };
+  process.on('SIGTERM', onKill);
+  process.on('SIGINT', onKill);
+  setInterval(() => {}, 60000);
+} else {
+  setTimeout(() => {
+    if (behavior === 'write') {
+      if (sandbox !== 'read-only') fs.writeFileSync(path.join(process.cwd(), 'STANDIN_WROTE_codex.txt'), 'wrote\n');
+      fs.writeSync(1, 'Verdict: no findings\nSummary: No defects found.\nFindings: none\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior.startsWith('findings:')) {
+      const text = fs.readFileSync(behavior.slice('findings:'.length), 'utf8').trim();
+      fs.writeSync(1, text + '\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior === 'none') {
+      fs.writeSync(1, 'Verdict: no findings\nSummary: No defects found.\nFindings: none\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior === 'error-envelope') {
+      fs.writeSync(1, 'ERROR: upstream service unavailable\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior === 'reject-model') {
+      fs.writeSync(2, `Error: model "${model}" is not supported on this account\n`);
+      appendLog('review', prompt, 'exit');
+      process.exit(1);
+    }
+    if (behavior === 'too-large') {
+      fs.writeSync(2, 'Error: context length exceeded: input is too large for this model\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(1);
+    }
+    fs.writeSync(2, 'Error: network connection reset\n');
+    appendLog('review', prompt, 'exit');
+    process.exit(1);
+  }, delayMs);
+}

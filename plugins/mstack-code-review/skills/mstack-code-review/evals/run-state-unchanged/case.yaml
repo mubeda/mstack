@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-state-unchanged
+expected_outcome: |
+  Repository status, branches and HEAD commit are identical before and after running all three reviewers.
+context:
+  scaffold_script: place-files.sh

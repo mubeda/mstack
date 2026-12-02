@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-branch
+expected_outcome: |
+  With a clean working tree on feat/demo 4 commits ahead of main, reviews feat/demo against main; first line names feat/demo against main; scratch/change.diff holds the branch diff.
+context:
+  scaffold_script: place-files.sh

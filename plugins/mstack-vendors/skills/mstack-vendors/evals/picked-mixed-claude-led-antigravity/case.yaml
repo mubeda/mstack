@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-mixed-claude-led-antigravity
+expected_outcome: |
+  On Antigravity with a Claude leader, a picked code review group naming claude offers claude as same-vendor, while a non-picked plan review group excludes claude and prefixes the claude-leader warning with plan review (group 2).
+context:
+  scaffold_script: place-files.sh

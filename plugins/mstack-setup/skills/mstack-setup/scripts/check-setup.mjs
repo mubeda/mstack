@@ -4,7 +4,8 @@
 // Each line: <state>  <tier>  <id>  <detail>, state ok | MISSING | LOGIN | SKIP | WARN | not checked.
 // WARN is a row the host cannot offer at all (ui-ux-pro-max in Antigravity): it never fails a run without --needs.
 // Vendor rows: <vendor>-cli and <vendor>-login for each of claude and codex that is not the host's own (Antigravity has all
-// four). A channel is ready when both of its rows are ok. No row reports a way to reach Antigravity. They are optional:
+// four). A channel is ready when both of its rows are ok. No row checks Antigravity sign-in; claude and codex carry an
+// optional agy-cli row (a reviewer in mstack-code-review). All vendor rows are optional:
 // mstack works with one client installed, so without --needs they never block and never fail a run.
 // --vendors not-checked is for a run that cannot see the clients (inside Antigravity's sandbox, after the run outside it was
 // refused): no client is looked for or started, and the vendor rows read `not checked`, which is not ok for a caller that needs them.
@@ -206,12 +207,13 @@ add('archify', 'optional', hasSkill('archify'), 'diagram skill (mstack-explain-m
 add('gh', 'optional', which('gh'), 'GitHub command-line tool');
 add('python3', 'optional', which('python3') || (win && (which('python') || which('py'))), 'Python 3');
 if (host === 'claude') add('codex-plugin', 'optional', pluginInstalled('codex'), 'OpenAI Codex plugin (Codex as the developer in mstack-claude-led-dev)');
+if (host === 'claude' || host === 'codex') add('agy-cli', 'optional', which('agy'), 'Antigravity command-line tool (a reviewer in mstack-code-review)');
 const workflows = {
   claude: ['mstack-claude-led-review', 'mstack-claude-led-dev'],
   codex: ['mstack-codex-led-review', 'mstack-codex-led-dev'],
   antigravity: ['mstack-antigravity-led-review', 'mstack-antigravity-led-dev'],
 }[host];
-for (const s of ['mstack-plan', 'mstack-write-specs', 'mstack-brainstorm', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-handoff', 'mstack-skill-creator', 'mstack-chief-of-staff', 'mstack-explain-me-better', 'mstack-product-plan', 'mstack-epic', 'mstack-evidence', 'mstack-decisions', 'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt']) {
+for (const s of ['mstack-plan', 'mstack-write-specs', 'mstack-brainstorm', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-handoff', 'mstack-skill-creator', 'mstack-chief-of-staff', 'mstack-explain-me-better', 'mstack-product-plan', 'mstack-epic', 'mstack-evidence', 'mstack-decisions', 'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-code-review']) {
   add(s, 'optional', hasSkill(s), 'mstack skill');
 }
 for (const w of workflows) add(w, 'optional', hasSkill(w), 'mstack workflow');

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: severity-disagree
+expected_outcome: |
+  When claude rates medium and codex rates high for the same defect, the row shows high and a note under the table names both ratings.
+context:
+  scaffold_script: place-files.sh

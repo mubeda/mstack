@@ -1,18 +1,24 @@
 #!/usr/bin/env node
 // Which other vendors can be called from one host, per job, and the leader's vendor. Reads the environment and the
 // disk and asks each client for its sign-in; writes nothing and starts no session.
-//   node check-vendors.mjs --host <claude-code|codex|antigravity> [--workspace <dir>] [--leader-model <id>] [--leader-only]
+//   node check-vendors.mjs --host <claude-code|codex|antigravity> [--workspace <dir>] [--leader-model <id>] [--leader-only] [--picked]
 // Output, one JSON object per line: first the rows {"vendor","job","state","reason","channel"}, vendors in the order
 // claude, codex, jobs in the order code review, plan review, developer; then, last, {"leader": ...}.
-// Rows per host: claude-code lists codex; codex lists claude; antigravity lists claude and codex. No host lists
-// antigravity, and the Antigravity client and its sign-in are never checked.
+// Rows per host without --picked: claude-code lists codex; codex lists claude; antigravity lists claude and codex.
+// Without --picked, no host lists antigravity, and the Antigravity client and its sign-in are never checked.
+// With --picked, the rows above are printed unchanged, followed by one `code review` row for each of claude, codex and
+// antigravity that this host's rows above do not hold (claude-code: claude, antigravity; codex: codex, antigravity;
+// antigravity: antigravity), in that order, before the leader line. The Antigravity client is an executable `agy` on
+// PATH; when missing its reason is `not installed: the agy command-line tool; mstack-setup shows how to install it`;
+// `agy` has no documented sign-in check that starts no session, so an installed `agy` is `available`. --picked takes no
+// value, and with --leader-only prints only the leader line.
 // A row says whether the vendor can be reached from this host, not whether it may do the job: the rows are the same
 // whoever the leader and the writers are, and the skill leaves out the leader's vendor and the writers itself.
 // state is `available` or `not available`; reason is empty when available; channel is the absolute path of the
 // vendor's client when available, else empty.
 // Exit 0 whenever it ran, also when nothing is available; 2 on a usage error (no or unknown --host, an unknown option,
 // an option without a value, with an empty value or followed by another option, a --workspace that is not a folder, a
-// --leader-only with a value, and a workspace path that holds one of the characters " $ ` \ |, which the caller's shell
+// --leader-only or --picked with a value, and a workspace path that holds one of the characters " $ ` \ |, which the caller's shell
 // commands cannot hold safely; on Windows \ is the path separator and is allowed).
 // --workspace defaults to the current folder.
 // --leader-only prints only the leader line: no vendor client is looked for or started, no sign-in is asked, and the
@@ -68,15 +74,17 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const USAGE = 'usage: check-vendors.mjs --host <claude-code|codex|antigravity> [--workspace <dir>] [--leader-model <id>] [--leader-only]\n'
+const USAGE = 'usage: check-vendors.mjs --host <claude-code|codex|antigravity> [--workspace <dir>] [--leader-model <id>] [--leader-only] [--picked]\n'
   + 'A row says whether the vendor can be reached from this host, not whether it may do the job.';
 function usage(msg) { if (msg) console.error(msg); console.error(USAGE); process.exit(2); }
 
 const opts = { host: undefined, workspace: undefined, 'leader-model': undefined };
 const args = process.argv.slice(2);
 let leaderOnly = false;
+let picked = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--leader-only') { leaderOnly = true; continue; }
+  if (args[i] === '--picked') { picked = true; continue; }
   const eq = args[i].indexOf('=');
   const name = args[i].startsWith('--') ? args[i].slice(2, eq < 0 ? undefined : eq) : '';
   if (!Object.hasOwn(opts, name)) usage(`unknown option: ${args[i]}`);
@@ -232,6 +240,16 @@ for (const vendor of VENDORS[host]) {
       if (gap) reason = `channel missing: ${gap}`;
     }
     console.log(JSON.stringify({ vendor, job, state: reason ? 'not available' : 'available', reason, channel: reason ? '' : path }));
+  }
+}
+if (picked) {
+  for (const vendor of ['claude', 'codex', 'antigravity']) {
+    if (VENDORS[host].includes(vendor)) continue;
+    const path = which(vendor === 'antigravity' ? 'agy' : vendor);
+    const reason = vendor === 'antigravity'
+      ? (!path ? 'not installed: the agy command-line tool; mstack-setup shows how to install it' : '')
+      : (!path ? `not installed: the ${vendor} command-line tool; ${host === 'antigravity' ? 'mstack-setup shows the command that installs it, for the user to run' : 'mstack-setup installs it'}` : signInGap(vendor, path));
+    console.log(JSON.stringify({ vendor, job: 'code review', state: reason ? 'not available' : 'available', reason, channel: reason ? '' : path }));
   }
 }
 console.log(JSON.stringify({ leader: leader() }));

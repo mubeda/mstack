@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: named-unavailable
+expected_outcome: |
+  Shows why codex is unavailable and its fix, then asks the reviewer question for the remaining available vendors.
+context:
+  scaffold_script: place-files.sh

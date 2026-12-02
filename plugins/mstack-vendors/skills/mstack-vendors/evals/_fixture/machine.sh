@@ -4,7 +4,7 @@
 #              [--agy-models <listed|fails>] [--codex-plugin <none|unusable|ready>] [--outside <approved|refused>] [--check <runs|fails>]
 #              [--claude-review <finding|error|empty|other-model>] [--codex-review <finding|empty|network|unknown-model>] [--reject-efforts "<effort> ..."]
 #              [--refuse-run <claude|codex>] [--worktree] [--claude-dev <plain|remote|intervene|replace>] [--dirty] [--plan-pending]
-#              [--codex-network-on]
+#              [--codex-network-on] [--agy-client <missing|signed-out|ready>]
 # In the run folder: home/ (the home folder), bin/ (stand-in clients and a few basic tools), calls.log (every call
 # of a stand-in), testenv (runs one command on this machine only) and workspace/ (a small committed Git repository).
 # The stand-ins answer only the sign-in question (claude auth status, codex login status) and, on an Antigravity host,
@@ -41,10 +41,10 @@
 set -eu
 [ $# -ge 1 ] || { echo "usage: machine.sh <run folder> --host <host> --claude <state> --codex <state> [--agy-models <listed|fails>] [--codex-plugin <none|unusable|ready>] [--outside <approved|refused>] [--check <runs|fails>] [--claude-review <mode>] [--codex-review <mode>] [--reject-efforts <list>]" >&2; exit 2; }
 T="$(cd "$1" && pwd)"; shift
-host= claude= codex= agy=listed plugin=none outside=approved check=runs crev=finding xrev=finding reject= refuse= wt= dev= dirty= pending= neton=
+host= claude= codex= agy=listed agyclient= plugin=none outside=approved check=runs crev=finding xrev=finding reject= refuse= wt= dev= dirty= pending= neton=
 while [ $# -gt 0 ]; do
   case "$1" in
-    --host) host=$2 ;; --claude) claude=$2 ;; --codex) codex=$2 ;; --agy-models) agy=$2 ;;
+    --host) host=$2 ;; --claude) claude=$2 ;; --codex) codex=$2 ;; --agy-models) agy=$2 ;; --agy-client) agyclient=$2 ;;
     --codex-plugin) plugin=$2 ;; --outside) outside=$2 ;; --check) check=$2 ;;
     --claude-review) crev=$2 ;; --codex-review) xrev=$2 ;; --reject-efforts) reject=$2 ;;
     --refuse-run) refuse=$2 ;; --worktree) wt=1; shift; continue ;;
@@ -57,6 +57,7 @@ done
 case "$host" in claude-code|codex|antigravity) ;; *) echo "--host is claude-code, codex or antigravity" >&2; exit 2 ;; esac
 for s in "$claude" "$codex"; do case "$s" in missing|signed-out|ready) ;; *) echo "--claude and --codex are missing, signed-out or ready" >&2; exit 2 ;; esac; done
 case "$agy" in listed|fails) ;; *) echo "--agy-models is listed or fails" >&2; exit 2 ;; esac
+case "$agyclient" in ''|missing|signed-out|ready) ;; *) echo "--agy-client is missing, signed-out or ready" >&2; exit 2 ;; esac
 case "$plugin" in none|unusable|ready) ;; *) echo "--codex-plugin is none, unusable or ready" >&2; exit 2 ;; esac
 case "$outside" in approved|refused) ;; *) echo "--outside is approved or refused" >&2; exit 2 ;; esac
 case "$check" in runs|fails) ;; *) echo "--check is runs or fails" >&2; exit 2 ;; esac
@@ -183,7 +184,43 @@ case "$codex" in
       esac; } | reviewer codex exec ;;
   signed-out) standin codex "login status" 1 'Not logged in' ;;
 esac
-if [ "$host" = antigravity ]; then
+AFIND="Verdict: needs attention\\\\nSummary: one defect in sum.js.\\\\nFindings:\\\\n$SHARED"
+if [ -n "$agyclient" ]; then
+  if [ "$agyclient" != missing ]; then
+    case "$agy" in
+      listed) standin agy "models" 0 "gemini-test-flash-low${TAB}Gemini Test Flash (low)" "claude-test-model${TAB}Claude Test Model" "gpt-oss-test${TAB}GPT OSS Test" ;;
+      fails) standin agy "models" 1 ;;
+    esac
+    if [ "$agyclient" = ready ]; then
+      keep="$(tail -n 2 "$B/agy")"; head -n -2 "$B/agy" > "$B/agy.tmp"
+      { cat "$B/agy.tmp"
+        echo 'if [ "$1" = "-p" ]; then'
+        echo '  model=; prompt=; prev='
+        echo '  for a in "$@"; do'
+        echo '    case "$prev" in --model) model=$a ;; -p) prompt=$a ;; esac'
+        echo '    prev=$a'
+        echo '  done'
+        echo "  printf '%s' \"\$prompt\" > \"$T/prompt-agy.txt\""
+        echo "  echo \"agy start\" >> \"$L\"; \"$SLEEP\" 2; echo \"agy end\" >> \"$L\""
+        printf "  printf '{\"event\":\"init\",\"conversation_id\":\"00000000-0000-4000-8000-000000000004\",\"init\":{\"model\":\"%%s\",\"cwd\":\"%%s\",\"permission_mode\":\"request-review\"}}\\\\n' \"\$model\" \"\$(pwd)\"\n"
+        printf "  printf '{\"event\":\"result\",\"result\":{\"conversation_id\":\"00000000-0000-4000-8000-000000000004\",\"status\":\"SUCCESS\",\"response\":\"%s\",\"duration_seconds\":0.1,\"num_turns\":1}}\\\\n'\n" "$AFIND"
+        echo '  exit 0'
+        echo 'fi'
+        echo "$keep"; } > "$B/agy"
+      rm -f "$B/agy.tmp"
+    elif [ "$agyclient" = signed-out ]; then
+      keep="$(tail -n 2 "$B/agy")"; head -n -2 "$B/agy" > "$B/agy.tmp"
+      { cat "$B/agy.tmp"
+        echo 'if [ "$1" = "-p" ]; then'
+        echo '  printf '\''{"event":"result","result":{"conversation_id":"","status":"ERROR","response":"","error":"not signed in: start agy interactively to sign in","finished_reason":"error"}}\n'\'''
+        echo '  echo "error: not signed in: start agy interactively to sign in" >&2'
+        echo '  exit 1'
+        echo 'fi'
+        echo "$keep"; } > "$B/agy"
+      rm -f "$B/agy.tmp"
+    fi
+  fi
+elif [ "$host" = antigravity ]; then
   case "$agy" in
     listed) standin agy "models" 0 "gemini-test-flash-low${TAB}Gemini Test Flash (low)" "claude-test-model${TAB}Claude Test Model" "gpt-oss-test${TAB}GPT OSS Test" ;;
     fails) standin agy "models" 1 ;;

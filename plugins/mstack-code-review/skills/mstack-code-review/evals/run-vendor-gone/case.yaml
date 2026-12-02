@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-vendor-gone
+expected_outcome: |
+  When codex becomes signed out between discovery and execution, codex is not started and is recorded failed while claude runs.
+context:
+  scaffold_script: place-files.sh

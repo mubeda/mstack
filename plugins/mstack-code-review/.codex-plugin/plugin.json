@@ -1,0 +1,26 @@
+{
+  "name": "mstack-code-review",
+  "version": "0.1.0",
+  "description": "Independent, read-only code reviews by up to three vendors you pick among claude, codex and antigravity. Shows each reviewer's default model and effort from mstack-best-model-for before anything starts, runs the chosen reviewers independently via mstack-vendors, merges findings into one severity-ordered list, and hands chosen fixes to mstack-receive-review. One skill for Claude Code, Codex and Antigravity.",
+  "author": {
+    "name": "mubeda"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "code-review",
+    "review",
+    "multi-vendor",
+    "mstack"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "mstack Code Review",
+    "shortDescription": "Independent, read-only multi-vendor code reviews with one merged findings list.",
+    "longDescription": "Reviews uncommitted changes, a branch, a pull request or named paths using one, two or three vendors you pick among claude, codex and antigravity. Shows each reviewer's model and effort from mstack-best-model-for before anything runs, launches independent read-only sessions through mstack-vendors, merges findings into one severity-ordered table with attribution, and hands only the findings you choose to mstack-receive-review.",
+    "developerName": "mubeda",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read"
+    ]
+  }
+}

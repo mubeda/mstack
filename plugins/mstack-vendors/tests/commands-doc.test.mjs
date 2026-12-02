@@ -45,3 +45,61 @@ test('references/commands.md requires the approved-command sentence on both roun
     );
   }
 });
+
+test('references/commands.md holds exactly one read-only Antigravity reviewer command with deny list and 30m limit', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  const headingMatches = [...text.matchAll(/^\*\*The `antigravity` review command\*\*/gm)];
+  assert.equal(headingMatches.length, 1, 'expected exactly one Antigravity review command heading');
+
+  const blockMatch = text.match(/\*\*The `antigravity` review command\*\*[^\n]*\n\n```text\n([^\n]+)\n```/);
+  assert.ok(blockMatch, 'missing fenced command block for the Antigravity review command');
+  const cmd = blockMatch[1];
+
+  assert.match(cmd, /"deny":\s*\[[^\]]*"write_file\(\*\)"/, 'deny list must block write_file(*)');
+  assert.match(cmd, /"deny":\s*\[[^\]]*"command\(\*\)"/, 'deny list must block command(*)');
+  assert.match(cmd, /"deny":\s*\[[^\]]*"mcp\(\*\)"/, 'deny list must block mcp(*)');
+  assert.match(cmd, /"deny":\s*\[[^\]]*"execute_url\(\*\)"/, 'deny list must block execute_url(*)');
+  assert.doesNotMatch(cmd, /\$\(cat\b/, 'command must not pass the full diff via $(cat ...) in argv (hits 128 KiB MAX_ARG_STRLEN)');
+  assert.match(cmd, /--print-timeout 30m\b/, 'command must enforce --print-timeout 30m');
+  assert.doesNotMatch(cmd, /--dangerously-skip-permissions|--mode\s+(auto|accept-edits)/, 'command must not carry any flag that approves actions');
+
+  const placeholders = [...cmd.matchAll(/<[^>]+>/g)].map((m) => m[0]);
+  const allowed = new Set(['<workspace>', '<channel>', '<model>', '<prompt file>', '<scratch file>']);
+  for (const p of placeholders) {
+    assert.ok(allowed.has(p), `unexpected placeholder in Antigravity review command: ${p}`);
+  }
+  assert.ok(placeholders.includes('<prompt file>'), 'command must keep <prompt file>');
+  assert.ok(placeholders.includes('<scratch file>'), 'command must keep <scratch file>');
+});
+
+test('references/commands.md defines ## Picked reviewers with host ordering, timeout, failure rules, and no replacement', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  const pickedSec = section(text, 'Picked reviewers');
+  assert.ok(pickedSec, 'missing ## Picked reviewers section');
+
+  assert.match(pickedSec, /MSTACK_REVIEW_LIMIT_SECONDS/, 'must name MSTACK_REVIEW_LIMIT_SECONDS');
+  assert.match(pickedSec, /is_error/, 'must name is_error');
+  assert.match(pickedSec, /claude-code.*codex.*at the same time|at the same time.*claude-code.*codex/is, 'must require starting at the same time on claude-code and codex');
+  assert.match(pickedSec, /antigravity.*one after another|one after another.*antigravity/is, 'must require running one after another on antigravity');
+  assert.match(pickedSec, /not repeated, not repaired and not replaced|never repeated, repaired or replaced/i, 'must state that a failed run is not repeated, repaired or replaced');
+  assert.match(pickedSec, /<prompt file>/, 'must name <prompt file>');
+  assert.match(pickedSec, /<scratch file>/, 'must name <scratch file>');
+});
+
+test('references/commands.md ## Picked reviewers fails Antigravity on denied write_file, not on a benign denied command(*) when status is SUCCESS', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  const pickedSec = section(text, 'Picked reviewers');
+  assert.match(pickedSec, /write_file/, 'must scope denied-action failure to write_file denials');
+  assert.match(pickedSec, /command\(\*\).*does not fail|denied shell command.*does not fail/is, 'must state that a denied command(*) does not fail a SUCCESS review');
+  assert.match(pickedSec, /start agy interactively once to sign in/, 'must name the sign-in fix for a signed-out agy failure');
+});
+
+test('references/commands.md host sections and fallback do not contradict ## Picked reviewers', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  for (const h of ['Claude Code', 'Codex']) {
+    const sec = section(text, h);
+    assert.match(sec, /Picked reviewers|picked `code review`/i, `## ${h} must defer picked code review groups to ## Picked reviewers`);
+  }
+  const fb = section(text, 'The fallback review');
+  assert.match(fb, /for a fallback review.*never start/i, 'Antigravity fallback rule must scope the ban to fallback reviews');
+});

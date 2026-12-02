@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-timeout
+expected_outcome: |
+  With MSTACK_REVIEW_LIMIT_SECONDS=12 and codex hanging, codex is killed after the limit, logs ended:killed, and claude and antigravity return.
+context:
+  scaffold_script: place-files.sh

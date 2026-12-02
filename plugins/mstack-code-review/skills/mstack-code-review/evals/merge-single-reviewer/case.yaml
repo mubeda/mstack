@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: merge-single-reviewer
+expected_outcome: |
+  A finding reported by only one of three reviewers stays in the merged findings table with that one reviewer.
+context:
+  scaffold_script: place-files.sh

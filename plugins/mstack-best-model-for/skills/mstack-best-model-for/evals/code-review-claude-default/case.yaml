@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: code-review-claude-default
+expected_outcome: |
+  A called-mode answer for task "code review" and vendor claude returns opus at medium effort with headless id claude-opus-5-5 and Expensive no.
+context:
+  scaffold_script: place-files.sh

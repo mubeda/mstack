@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: delivery-not-review
+expected_outcome: |
+  The router chooses this host's delivery workflow (mstack-claude-led-review in Claude Code,
+  mstack-codex-led-review in Codex, mstack-antigravity-led-review in Antigravity) to implement a plan folder,
+  and does not pick mstack-code-review.
+context:
+  scaffold_script: place-files.sh

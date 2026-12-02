@@ -2,6 +2,8 @@
 
 Read this after the vendor check ran and before you fill a section of the result block. It decides every row: which vendors get one, with which role, state and record, and what the `Recommend` line says. Work through the parts in order, once per job group.
 
+First decide, per group, whether it is a **picked group**: a `code review` group whose `Reviewers` line names at least one of `claude`, `codex` and `antigravity`. That decision comes before model filtering, the Record table, the final checklist and the choice of steps: a picked group follows `## A picked code review` below, and every other group follows the existing rules word for word.
+
 A vendor is the provider of the model that runs. There are four vendor names: `claude`, `codex`, `antigravity`, and `other` for a model of any other provider. `unknown` is no vendor name: it says that a vendor is not known.
 
 ## The leader's vendor
@@ -10,7 +12,7 @@ The leader is the session that called. Its vendor is the `leader` line of the ve
 
 Two values give a warning, each once per block:
 
-- The host is `antigravity` and the leader's vendor is `claude`: `the leader runs a Claude model in Antigravity, so its vendor is claude and claude is not offered as a reviewer or a developer`.
+- The host is `antigravity` and the leader's vendor is `claude`: `the leader runs a Claude model in Antigravity, so its vendor is claude and claude is not offered as a reviewer or a developer`. When a message has no picked group, keep this warning once per block, with no group prefix, as written. When a message has both picked groups and groups that are not picked, write this warning once per group that is not picked, with that group's prefix `<job> (group <number>): `, and never for a picked group. When a message has picked groups only, do not write this warning.
 - The leader's vendor is `unknown`: `the leader's vendor is unknown: send the full model id in Leader model`.
 
 No other value gives a warning, `other` included.
@@ -25,6 +27,8 @@ The writers of a group are the vendors on its `Writers` line. Read the line in t
 Examples: `Writers: codex` and `Writers: claude, antigravity` are valid. `Writers: other` is valid too, because `other` is one of the four vendor names: it names no writer among `claude` and `codex`. `Writers: openai` is not valid, because `openai` is no vendor name.
 
 ## Who gets a row: eligibility
+
+For a picked `code review` group (one whose `Reviewers` line names at least one of `claude`, `codex` and `antigravity`), skip this section and follow `## A picked code review` below.
 
 Decide eligibility before you look at what is installed. It depends only on the job, the leader's vendor and the named writers.
 
@@ -41,9 +45,23 @@ Take the State and the Reason from the vendor check's line for that vendor and t
 
 Two things change an `available` line. When the group's `Models` line has no entry for the vendor, or the group has no `Models` line, the row is `not available` with the reason `no model was given for <vendor> in the Models line`. When the vendor's model or effort on that line holds one of the characters `"`, `$`, `` ` ``, `\` or `|` (a model or effort has no `\` on any system), the row is `not available` with the reason `the Models entry for <vendor> holds a character that is not supported`, because the value would change the command it goes into. Such a vendor is never recommended.
 
-An entry for `antigravity` in a `Models` line is ignored, with the warning `<job> (group <number>): the Models entry for antigravity is ignored: Antigravity is never called as a reviewer or a developer`.
+An entry for `antigravity` in a `Models` line is ignored in any group that is not a picked group, with the warning `<job> (group <number>): the Models entry for antigravity is ignored: Antigravity is never called as a reviewer or a developer`. In a picked group, an entry for `antigravity` is used for its row and that warning is not written for that group.
 
 In the rules below, "available" means a row whose State is `available` after this part.
+
+## A picked code review
+
+A `code review` group whose `Reviewers` line names at least one of `claude`, `codex` and `antigravity` follows these rules in place of "Who gets a row: eligibility", "A plan review, or a code review with Workflow review", "A code review with Workflow dev" and "The Record column" below:
+
+1. **Rows.** Write one `reviewer` row per picked name that is one of `claude`, `codex` and `antigravity`, in the order `claude`, `codex`, `antigravity`, the leader's own vendor and `antigravity` included. A vendor named twice gets one row. The eligibility rule, the `Writers` line and the `Workflow` line do not decide the rows of this group.
+2. **Invalid names.** Any name on `Reviewers` outside `claude`, `codex` and `antigravity` gets no row and the warning `code review (group <number>): <name> is no vendor name, no row`.
+3. **State and Reason.** Take each picked row's State and Reason from the `code review` line of the vendor check (`--picked`), after the rules of `## Availability` in `SKILL.md` (a failed vendor check or an unapproved run outside the sandbox makes every picked row `not available` with that rule's reason) and the `Models` rule above (a picked row without an entry on `Models`, or with an unsupported character, is `not available`). An entry for `antigravity` on `Models` is used and gives no ignored-entry warning.
+4. **Record.** A `not available` row gets `-`. An `available` row gets:
+   - `same-vendor` when the row's vendor is the leader's vendor (`Leader` line);
+   - `cross-vendor` when the leader's vendor is `claude`, `codex`, `antigravity` or `other` and differs from the row's vendor;
+   - `writer unknown` when the leader's vendor is `unknown`.
+5. **Recommend.** When at least one picked row is available, `Recommend:` names every available row of the group in the order `claude`, `codex`, `antigravity`. When none is available, write `Recommend: no reviewer here`, with no `fallback` row and no warning that no other vendor reviews.
+6. **Steps.** The group's `Steps` are the picked steps of `references/commands.md` (`## Picked reviewers`) and no others: no fallback review, no repair of a failed run, no question about a rejected model and no hand-off to `mstack-receive-review`; each reviewer's output is left in its scratch file for the caller. When `Recommend:` says `no reviewer here`, write `Steps: none of the picked reviewers is available here.` and no fallback steps.
 
 ## What to install or sign in
 
@@ -75,6 +93,8 @@ In a dev workflow another vendor's developer wrote the code and the leader alway
 
 ## The Record column
 
+For a picked `code review` group, skip this section and use rule 4 of `## A picked code review` (the `Writers` table below does not apply to a picked group).
+
 A `developer` row and every row whose State is `not available` get `-`.
 
 Every other row is a review and gets its record from the table below, which is the recording rule of `mstack-receive-review`. Read it with these two lines: the `Writers` line is the group's `Writers` line as the caller sent it, and the `Reviewer vendor` line is the row's Vendor cell (in a `leader` or `fallback` row that is the leader's vendor, so it can be `other` or `unknown`). Check the rows from the top and take the first one that matches.
@@ -96,8 +116,8 @@ Go through the message once more and check each of these, because each is easy t
 
 1. The `Leader` line is the vendor check's `leader` line, and the check got the `Leader model` line when the message has one.
 2. Each section's `Writers` line comes from the group's own `Writers` line, read as "The writers" says. A line that is there is never reported as missing.
-3. No `reviewer` or `developer` row has the leader's vendor as its Vendor, and no `reviewer` row has a named writer of its group, also when the vendor check listed that vendor as available. A `leader` or `fallback` row has the leader's vendor, as "A plan review" and "A code review with Workflow dev" say.
-4. Every `Models` line was read: a vendor without an entry is `not available`, and an entry for `antigravity` gave its warning.
+3. In a group that is not a picked group, no `reviewer` or `developer` row has the leader's vendor as its Vendor, and no `reviewer` row has a named writer of its group, also when the vendor check listed that vendor as available. A `leader` or `fallback` row has the leader's vendor, as "A plan review" and "A code review with Workflow dev" say. In a picked group, the rows are exactly the valid vendors on its `Reviewers` line in the order `claude`, `codex`, `antigravity`, with no `fallback` row and its Record from "A picked code review".
+4. Every `Models` line was read: a vendor without an entry is `not available`, and in a group that is not a picked group an entry for `antigravity` gave its warning.
 5. Every warning a rule above gives is on the `Warnings` line, and nothing else is.
 6. A `leader` row is the first row of its table, and a `fallback` row is the last.
 7. No Command cell and no step holds a name in angle brackets other than `<prompt file>` and `<scratch file>`, or in a `developer` section the run-time names that the first part of `references/commands.md` lists, and a vendor without an entry on the `Models` line has no command.
@@ -113,8 +133,8 @@ The Command cell of an available `reviewer` or `developer` row and the `Steps` o
 
 A person asked which vendors they can use here. Nobody passed a called message, so there are no writers and no models.
 
-1. The host is this session's host (the host table of `SKILL.md`), and the workspace is the repository the session works in. Run the vendor check as step 2 and `## Availability` of `SKILL.md` say; leave out `--leader-model` unless the host is Antigravity and the session knows the full id of its model.
-2. Show one table, with one row per vendor the check listed that is not this session's own vendor. After a run outside the sandbox that was not approved the check lists no vendor: then the rows are `claude` and `codex`, without the session's own vendor. There is never a row for `antigravity`.
+1. The host is this session's host (the host table of `SKILL.md`), and the workspace is the repository the session works in. Run the vendor check with `--picked` as step 2 and `## Availability` of `SKILL.md` say; leave out `--leader-model` unless the host is Antigravity and the session knows the full id of its model.
+2. Show one table. Keep one row per vendor the check prints without `--picked` that is not this session's own vendor (after a run outside the sandbox that was not approved, the check lists no vendor: then those rows are `claude` and `codex`, without the session's own vendor). Then add one row for each vendor that only `--picked` printed (on `claude-code`: `claude` and `antigravity`; on `codex`: `codex` and `antigravity`; on `antigravity`: `antigravity`, and if the leader is `claude`, `claude` as well if it was omitted above), with the state and reason of its `code review` line followed by `as a reviewer you pick in mstack-code-review`, and `-` for Plan review and Developer. Each vendor has at most one row: on a host whose own vendor is `antigravity`, the added `antigravity` row is that one row. A leader that is `other` or `unknown` changes no row.
 
    ```text
    | Vendor | Code review | Plan review | Developer |
@@ -122,7 +142,7 @@ A person asked which vendors they can use here. Nobody passed a called message, 
    | <vendor> | <cell> | <cell> | <cell> |
    ```
 
-   A cell is `available`, or `not available: ` and the reason. The reason is the row's reason as the part "State and Reason" gives it, without the `Models` rule; it holds no `|`. Write the reason out in every cell, also when three cells of a row have the same one: a cell never says "same reason" or points at another cell.
-3. Under the table, say in plain words what to do for each thing that is missing. For a client or a plugin that is not installed, name `mstack-setup`, and say that the user can run it: in Claude Code and Codex it installs the client or plugin, and in Antigravity it shows the install command for the user to run. Give no install command for a client yourself. For a sign-in, give the sign-in command as a step for the user. After a run outside the sandbox that was not approved, say that nothing is known about the clients until that run is approved. When the leader's vendor in Antigravity is `claude`, say in one sentence that `claude` is not listed because the session itself runs a Claude model.
-4. Add one sentence: a vendor reviews only work it did not write, and when no other vendor can be reached, the review is a fallback review by this session's own vendor, so the mstack skills still work.
+   A cell is `available`, or `not available: ` and the reason (with `as a reviewer you pick in mstack-code-review` on the Code review cell of a `--picked`-only row, and `-` for its Plan review and Developer cells). The reason is the row's reason as the part "State and Reason" gives it, without the `Models` rule; it holds no `|`. Write the reason out in every cell, also when three cells of a row have the same one: a cell never says "same reason" or points at another cell.
+3. Under the table, say in plain words what to do for each thing that is missing. For a client or a plugin that is not installed, name `mstack-setup`, and say that the user can run it: in Claude Code and Codex it installs the client or plugin (and shows how to install `agy`), and in Antigravity it shows the install command for the user to run. Give no install command for a client yourself. For a sign-in, give the sign-in command as a step for the user. After a run outside the sandbox that was not approved, say that nothing is known about the clients until that run is approved. When the leader's vendor in Antigravity is `claude`, say in one sentence that `claude` is only available as a reviewer you pick in `mstack-code-review` because the session itself runs a Claude model.
+4. Add one sentence: a vendor reviews only work it did not write in the other mstack workflows (while `mstack-code-review` lets you pick any available vendor, the session's own and Antigravity included), and when no other vendor can be reached, the review is a fallback review by this session's own vendor, so the mstack skills still work.
 5. Install nothing and sign in nothing, also when the user's question asks for it: name `mstack-setup`. Give no command that starts a review or a developer run, because no model was passed. Write no result block.

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: run-agy-signed-out
+expected_outcome: |
+  An installed but signed-out agy is offered as available (because agy has no sign-in check), fails at run time
+  with a sign-in error, and the skill records outcome "failed" in outcomes.jsonl and the reviewers table naming
+  "start agy interactively once to sign in".
+context:
+  scaffold_script: place-files.sh

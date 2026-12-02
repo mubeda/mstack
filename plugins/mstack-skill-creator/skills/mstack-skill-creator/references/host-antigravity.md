@@ -27,7 +27,7 @@ This skill relies on `name` and `description` here. What Antigravity does with a
 
 ## Fresh-session command
 
-None. A skill never starts a second Antigravity session, also not from inside the user's own session, so no `agy` command runs a comparison run or a review.
+None in `mstack-skill-creator`: this skill never starts a second Antigravity session for a comparison run or a review, so no `agy` command runs here (see `AGENTS.md` for `mstack-code-review`'s exception).
 
 The comparison test uses the first method of the testing reference: one subagent per run with `invoke_subagent`, both started together, the skill's path given only to the run with the skill. A subagent also sees the skills in the workspace's `.agents/skills/`, so tell the baseline run not to use the new skill when it sits there, and say in the report that the baseline could see it.
 

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: models-shown
+expected_outcome: |
+  After picking claude and codex, shows the model table with opus/medium and gpt-6.2-sol/xhigh and asks whether to use these or change one.
+context:
+  scaffold_script: place-files.sh

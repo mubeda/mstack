@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: no-findings
+expected_outcome: |
+  When all reviewers report no findings, shows no findings in the reviewers table, one summary line under it, no findings table, and no fix question.
+context:
+  scaffold_script: place-files.sh

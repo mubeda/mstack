@@ -350,7 +350,7 @@ test('the vendor rows are optional, and block nothing for a caller that sends no
 const MSTACK_ALL = ['mstack-find-skills', 'mstack-best-model-for', 'mstack-receive-review', 'mstack-research', 'mstack-setup', 'mstack-vendors',
   'mstack-plan', 'mstack-write-specs', 'mstack-brainstorm', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-handoff', 'mstack-skill-creator',
   'mstack-chief-of-staff', 'mstack-explain-me-better', 'mstack-product-plan', 'mstack-epic', 'mstack-evidence', 'mstack-decisions',
-  'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-antigravity-led-review', 'mstack-antigravity-led-dev'];
+  'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-code-review', 'mstack-antigravity-led-review', 'mstack-antigravity-led-dev'];
 const agy = (m) => {
   m.file('.gemini/config/skills/.keep').file('.gemini/config/plugins/.keep');
   writeFileSync(join(m.bin, 'agy'), `#!/bin/sh\necho "$@" >> "${m.root}/agy-calls.log"\n`); chmodSync(join(m.bin, 'agy'), 0o755);
@@ -467,11 +467,11 @@ test('needs: a value with no name in it is a usage error, on every host', () => 
   }
 });
 
-test('antigravity: the 27 mstack rows keep today\'s tiers', () => {
+test('antigravity: the 28 mstack rows keep today\'s tiers', () => {
   const r = run(machine(), ANTI);
   const mstackRows = r.json.items.filter((i) => i.id.startsWith('mstack-'));
-  assert.equal(new Set(mstackRows.map((i) => i.id)).size, 27, r.out);
-  assert.equal(mstackRows.length, 27, r.out);
+  assert.equal(new Set(mstackRows.map((i) => i.id)).size, 28, r.out);
+  assert.equal(mstackRows.length, 28, r.out);
   for (const id of MSTACK_ALL) assert.equal(item(r, id)?.tier, MSTACK_ALL.indexOf(id) < 6 ? 'mandatory' : 'optional', id);
   for (const host of ['claude', 'codex', 'antigravity']) {
     const hr = run(machine(), ['--host', host]);
@@ -580,7 +580,8 @@ test('no host has a row whose ID or detail names a bridge, a companion script or
   for (const host of ['claude', 'codex', 'antigravity']) {
     const r = run(logStub(logStub(agy(machine()), 'codex'), 'claude'), ['--host', host]);
     for (const i of r.json.items) {
-      assert.doesNotMatch(`${i.id} ${i.detail}`, /bridge|companion|\bagy\b|antigravity[- ](cli|login|client|sign)|(sign|logg?ed?)[- ]?in (to|in) antigravity/i, `${host} ${i.id}`);
+      assert.doesNotMatch(`${i.id} ${i.detail}`, /bridge|companion|agy-login|antigravity[- ](login|sign)|(sign|logg?ed?)[- ]?in (to|in) antigravity/i, `${host} ${i.id}`);
+      if (host === 'antigravity') assert.doesNotMatch(`${i.id} ${i.detail}`, /\bagy\b|antigravity[- ](cli|client)/i, `${host} ${i.id}`);
     }
   }
 });
@@ -836,4 +837,32 @@ test('R18 setup in Codex: without mstack-vendors the setup is incomplete', () =>
 test('claude: codex-plugin names mstack-claude-led-dev', () => {
   const r = run(machine(), ['--host', 'claude']);
   assert.equal(item(r, 'codex-plugin')?.detail, 'OpenAI Codex plugin (Codex as the developer in mstack-claude-led-dev)');
+});
+
+// ---- Task 5.2: mstack-code-review optional skill and agy-cli optional row on claude and codex ----
+for (const host of ['claude', 'codex', 'antigravity']) {
+  test(`${host}: mstack-code-review is an optional mstack skill row`, () => {
+    const r = run(machine(), ['--host', host]);
+    const rows = r.json.items.filter((i) => i.id === 'mstack-code-review');
+    assert.equal(rows.length, 1, `${host}: ${r.out}`);
+    assert.deepEqual([rows[0].tier, rows[0].blocking, rows[0].state, rows[0].detail], ['optional', false, 'MISSING', 'mstack skill']);
+  });
+}
+
+for (const host of ['claude', 'codex']) {
+  test(`${host}: agy-cli is an optional row, ok with agy on PATH and MISSING without one`, () => {
+    const missing = run(machine(), ['--host', host]);
+    const rowMissing = item(missing, 'agy-cli');
+    assert.ok(rowMissing, `${host}: missing agy-cli row`);
+    assert.deepEqual([rowMissing.tier, rowMissing.blocking, rowMissing.state, rowMissing.detail],
+      ['optional', false, 'MISSING', 'Antigravity command-line tool (a reviewer in mstack-code-review)']);
+    const present = run(machine().stub('agy'), ['--host', host]);
+    const rowPresent = item(present, 'agy-cli');
+    assert.deepEqual([rowPresent?.tier, rowPresent?.blocking, rowPresent?.state], ['optional', false, 'ok']);
+  });
+}
+
+test('antigravity: there is no agy-cli row', () => {
+  const r = run(agy(machine()), ANTI);
+  assert.equal(item(r, 'agy-cli'), undefined, r.out);
 });

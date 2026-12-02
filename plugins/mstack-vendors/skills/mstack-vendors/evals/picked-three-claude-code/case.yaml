@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-three-claude-code
+expected_outcome: |
+  A picked code review group on Claude Code naming all three vendors returns three rows in the order claude, codex, antigravity; claude is same-vendor, the other two are cross-vendor; Recommend names all three.
+context:
+  scaffold_script: place-files.sh

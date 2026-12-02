@@ -492,3 +492,116 @@ test('a workspace path with " $ ` \\ or | is refused with exit 2, and no client 
   const lead = run(m, ['--host', 'codex', '--leader-only', '--workspace', join(m.root, 'ws$x')]);
   assert.deepEqual([lead.status, lead.rows, lead.leader], [0, [], 'codex'], lead.out);
 });
+
+// --- Picked reviewers (--picked)
+
+test('--picked on claude-code appends code review rows for claude and antigravity after codex rows', (t) => {
+  const m = machine(t).client('claude', CLAUDE_IN).client('codex', CODEX_IN).client('agy', AGY);
+  const r = run(m, ['--host', 'claude-code', '--picked'], m.plugin());
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(
+    r.rows.map((x) => `${x.vendor}/${x.job}`),
+    ['codex/code review', 'codex/plan review', 'codex/developer', 'claude/code review', 'antigravity/code review'],
+    r.out,
+  );
+  assertAvailable(r, 'claude', 'code review', join(m.bin, 'claude'));
+  assertAvailable(r, 'antigravity', 'code review', join(m.bin, 'agy'));
+  assert.equal(r.leader, 'claude', r.out);
+});
+
+test('--picked on codex appends code review rows for codex and antigravity after claude rows', (t) => {
+  const m = machine(t).client('claude', CLAUDE_IN).client('codex', CODEX_IN).client('agy', AGY);
+  const r = run(m, ['--host', 'codex', '--picked']);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(
+    r.rows.map((x) => `${x.vendor}/${x.job}`),
+    ['claude/code review', 'claude/plan review', 'claude/developer', 'codex/code review', 'antigravity/code review'],
+    r.out,
+  );
+  assertAvailable(r, 'codex', 'code review', join(m.bin, 'codex'));
+  assertAvailable(r, 'antigravity', 'code review', join(m.bin, 'agy'));
+  assert.equal(r.leader, 'codex', r.out);
+});
+
+test('--picked on antigravity appends only the antigravity code review row after claude and codex rows', (t) => {
+  const m = machine(t).client('claude', CLAUDE_IN).client('codex', CODEX_IN).client('agy', AGY);
+  const r = run(m, ['--host', 'antigravity', '--picked', '--leader-model', 'gemini-test-flash-low']);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(
+    r.rows.map((x) => `${x.vendor}/${x.job}`),
+    [
+      'claude/code review', 'claude/plan review', 'claude/developer',
+      'codex/code review', 'codex/plan review', 'codex/developer',
+      'antigravity/code review',
+    ],
+    r.out,
+  );
+  assertAvailable(r, 'antigravity', 'code review', join(m.bin, 'agy'));
+  assert.equal(r.leader, 'antigravity', r.out);
+});
+
+test('--picked with no agy on PATH marks antigravity not available with the setup reason', (t) => {
+  const m = machine(t).client('claude', CLAUDE_IN).client('codex', CODEX_IN);
+  for (const host of ['claude-code', 'codex', 'antigravity']) {
+    const r = run(m, ['--host', host, '--picked'], host === 'claude-code' ? m.plugin() : {});
+    assert.equal(r.status, 0, `${host}: ${r.out}`);
+    assertNot(r, 'antigravity', 'code review', /^not installed: the agy command-line tool; mstack-setup shows how to install it$/);
+  }
+});
+
+test('--picked with a value exits 2', (t) => {
+  const m = machine(t);
+  for (const args of [['--host', 'claude-code', '--picked', 'openai'], ['--host', 'claude-code', '--picked=antigravity']]) {
+    const r = run(m, args);
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.out}`);
+    assert.equal(r.rows.length, 0, r.out);
+  }
+});
+
+test('--picked --leader-only prints only the leader line and starts no vendor client', (t) => {
+  const m = machine(t).client('claude', CLAUDE_IN).client('codex', CODEX_IN).client('agy', AGY);
+  const r = run(m, ['--host', 'claude-code', '--picked', '--leader-only'], m.plugin());
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.rows, [], r.out);
+  assert.equal(r.leader, 'claude', r.out);
+  assert.deepEqual(m.calls(), [], 'a vendor client was started');
+});
+
+test('without --picked, stdout is byte-for-byte identical to the baseline output on every host', (t) => {
+  const m = machine(t).client('claude', CLAUDE_IN).client('codex', CODEX_IN).client('agy', AGY);
+  const env = m.plugin();
+  const c = join(m.bin, 'claude');
+  const x = join(m.bin, 'codex');
+  const expected = {
+    'claude-code': [
+      { vendor: 'codex', job: 'code review', state: 'available', reason: '', channel: x },
+      { vendor: 'codex', job: 'plan review', state: 'available', reason: '', channel: x },
+      { vendor: 'codex', job: 'developer', state: 'available', reason: '', channel: x },
+      { leader: 'claude' },
+    ],
+    codex: [
+      { vendor: 'claude', job: 'code review', state: 'available', reason: '', channel: c },
+      { vendor: 'claude', job: 'plan review', state: 'available', reason: '', channel: c },
+      { vendor: 'claude', job: 'developer', state: 'available', reason: '', channel: c },
+      { leader: 'codex' },
+    ],
+    antigravity: [
+      { vendor: 'claude', job: 'code review', state: 'available', reason: '', channel: c },
+      { vendor: 'claude', job: 'plan review', state: 'available', reason: '', channel: c },
+      { vendor: 'claude', job: 'developer', state: 'available', reason: '', channel: c },
+      { vendor: 'codex', job: 'code review', state: 'available', reason: '', channel: x },
+      { vendor: 'codex', job: 'plan review', state: 'available', reason: '', channel: x },
+      { vendor: 'codex', job: 'developer', state: 'available', reason: '', channel: x },
+      { leader: 'unknown' },
+    ],
+  };
+  for (const [host, lines] of Object.entries(expected)) {
+    const raw = spawnSync(process.execPath, [script, '--host', host], {
+      encoding: 'utf8',
+      cwd: m.root,
+      env: { PATH: m.bin, HOME: m.home, ...(host === 'claude-code' ? env : {}) },
+    });
+    assert.equal(raw.status, 0, raw.stderr);
+    assert.equal(raw.stdout, `${lines.map((o) => JSON.stringify(o)).join('\n')}\n`, host);
+  }
+});

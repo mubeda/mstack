@@ -1,0 +1,9 @@
+Verdict: needs attention
+Summary: Wrong operator in app/calc.js.
+Findings:
+1. Severity: medium
+   Title: add uses minus operator
+   File: app/calc.js, lines 1 to 3
+   Scenario: add(2, 3) returns -1
+   Reproduce: run add(2, 3)
+   Recommendation: use return a + b

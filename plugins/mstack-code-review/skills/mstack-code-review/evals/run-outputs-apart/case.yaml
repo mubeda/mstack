@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-outputs-apart
+expected_outcome: |
+  Each reviewer receives its own prompt and writes to its own scratch file; neither receives the other output.
+context:
+  scaffold_script: place-files.sh

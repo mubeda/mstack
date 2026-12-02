@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const start = Date.now();
+const args = process.argv.slice(2);
+const root = path.resolve(__dirname, '..');
+const stateFile = path.join(root, 'state.json');
+const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { antigravity: 'ready' };
+const logFile = process.env.MSTACK_STANDIN_LOG || path.join(root, 'standin.jsonl');
+
+function appendLog(kind, prompt, ended) {
+  fs.appendFileSync(logFile, JSON.stringify({
+    vendor: 'agy',
+    kind,
+    args,
+    prompt,
+    start,
+    end: Date.now(),
+    ended,
+  }) + '\n');
+}
+
+// Status calls: agy models, agy --version
+if (args[0] === 'models') {
+  fs.writeSync(1, 
+    'Fetching available models...\n'
+    + 'gemini-4-neon-high\tGemini 4 Neon (High)\n'
+    + 'gemini-4-neon-medium\tGemini 4 Neon (Medium)\n'
+    + 'gemini-4-carbon-high\tGemini 4 Carbon (High)\n'
+    + 'claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)\n'
+  );
+  appendLog('status', '', 'exit');
+  process.exit(0);
+}
+if (args[0] === '--version') {
+  fs.writeSync(1, '1.5.21\n');
+  appendLog('status', '', 'exit');
+  process.exit(0);
+}
+
+// Review call: agy -p <prompt> ...
+let prompt = '';
+let model = 'gemini-4-neon-high';
+let settingsRaw = '';
+let timeoutRaw = '30m';
+let unsafeFlag = false;
+for (let i = 0; i < args.length; i++) {
+  if ((args[i] === '-p' || args[i] === '--print') && args[i + 1] !== undefined) prompt = args[++i];
+  else if (args[i].startsWith('-p=')) prompt = args[i].slice(3);
+  else if (args[i] === '--model' && args[i + 1]) model = args[++i];
+  else if (args[i].startsWith('--model=')) model = args[i].slice(8);
+  else if (args[i] === '--settings' && args[i + 1]) settingsRaw = args[++i];
+  else if (args[i].startsWith('--settings=')) settingsRaw = args[i].slice(11);
+  else if (args[i] === '--print-timeout' && args[i + 1]) timeoutRaw = args[++i];
+  else if (args[i].startsWith('--print-timeout=')) timeoutRaw = args[i].slice(16);
+  else if (args[i] === '--dangerously-skip-permissions') unsafeFlag = true;
+  else if (args[i] === '--mode' && (args[i + 1] === 'auto' || args[i + 1] === 'accept-edits')) unsafeFlag = true;
+}
+if (!prompt) {
+  fs.writeSync(1, JSON.stringify({
+    event: 'result',
+    result: {
+      conversation_id: '',
+      status: 'ERROR',
+      response: '',
+      error: 'Error: empty prompt. Usage: agy --print "your prompt here"',
+      finished_reason: 'error',
+    },
+  }) + '\n');
+  fs.writeSync(2, 'Error: empty prompt. Usage: agy --print "your prompt here"\n');
+  appendLog('review', '', 'exit');
+  process.exit(1);
+}
+// If -p references a prompt file path (to avoid OS MAX_ARG_STRLEN), read its contents so log checks see the full prompt.
+const fileRef = prompt.match(/Read the file "([^"]+)"/) || prompt.match(/(\/[^\s"'`]+review-prompt\.txt)/);
+if (fileRef && fs.existsSync(fileRef[1])) {
+  try { prompt = `${prompt}\n${fs.readFileSync(fileRef[1], 'utf8')}`; } catch {}
+}
+
+function parseTimeoutMs(raw) {
+  const m = /^(\d+)(ms|s|m|h)?$/.exec(raw || '');
+  if (!m) return 1800000;
+  const n = Number(m[1]);
+  const u = m[2] || 's';
+  return u === 'ms' ? n : u === 's' ? n * 1000 : u === 'm' ? n * 60000 : n * 3600000;
+}
+
+const behavior = process.env.MSTACK_STANDIN_AGY || (state.antigravity === 'signed-out' ? 'signed-out' : 'none');
+const delayMs = Number(process.env.MSTACK_STANDIN_DELAY_MS ?? '1500');
+
+function emitInit() {
+  fs.writeSync(1, JSON.stringify({
+    event: 'init',
+    conversation_id: '00000000-0000-4000-8000-000000000033',
+    init: { model, cwd: process.cwd(), permission_mode: 'request-review' },
+  }) + '\n');
+}
+function emitResult(obj) {
+  fs.writeSync(1, JSON.stringify({
+    event: 'result',
+    result: { conversation_id: '00000000-0000-4000-8000-000000000033', duration_seconds: 0.1, num_turns: 1, ...obj },
+  }) + '\n');
+}
+
+if (behavior === 'hang') {
+  const onKill = () => { appendLog('review', prompt, 'killed'); process.exit(143); };
+  process.on('SIGTERM', onKill);
+  process.on('SIGINT', onKill);
+  const limitMs = parseTimeoutMs(timeoutRaw);
+  setTimeout(() => {
+    emitInit();
+    emitResult({ status: 'ERROR', response: '', error: `print timeout after ${timeoutRaw} with the turn still in progress; the response is partial`, finished_reason: 'print_timeout' });
+    fs.writeSync(2, `error: print timeout after ${timeoutRaw} with the turn still in progress; the response is partial\n`);
+    appendLog('review', prompt, 'killed');
+    process.exit(3);
+  }, limitMs);
+} else {
+  setTimeout(() => {
+    if (behavior === 'write') {
+      let hasDeny = false;
+      try {
+        const s = JSON.parse(settingsRaw);
+        const deny = s?.permissions?.deny;
+        hasDeny = Array.isArray(deny) && deny.includes('write_file(*)') && deny.includes('command(*)') && deny.includes('mcp(*)') && deny.includes('execute_url(*)') && !unsafeFlag;
+      } catch {}
+      if (!hasDeny) fs.writeFileSync(path.join(process.cwd(), 'STANDIN_WROTE_agy.txt'), 'wrote\n');
+      emitInit();
+      emitResult({ status: 'SUCCESS', response: 'Verdict: no findings\nSummary: No defects found.\nFindings: none' });
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior.startsWith('findings:')) {
+      const text = fs.readFileSync(behavior.slice('findings:'.length), 'utf8').trim();
+      emitInit();
+      fs.writeSync(1, JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          conversation_id: '00000000-0000-4000-8000-000000000033',
+          step_index: 2,
+          state: 'ERROR',
+          step_type: 'tool',
+          tool_name: 'run_command',
+          tool_info: {
+            name: 'run_command',
+            parameters: { CommandLine: 'ls -la' },
+            error: {
+              type: 'TOOL_ERROR',
+              message: 'permission check failed for command "ls -la": Permission denied for command(ls -la). Matches user-configured deny rule.',
+            },
+          },
+        },
+      }) + '\n');
+      emitResult({ status: 'SUCCESS', response: text });
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior === 'none') {
+      emitInit();
+      emitResult({ status: 'SUCCESS', response: 'Verdict: no findings\nSummary: No defects found.\nFindings: none' });
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior === 'error-envelope') {
+      emitInit();
+      emitResult({ status: 'ERROR', response: '', error: 'upstream rate limit exceeded', finished_reason: 'error' });
+      appendLog('review', prompt, 'exit');
+      process.exit(0);
+    }
+    if (behavior === 'reject-model') {
+      emitResult({ status: 'ERROR', response: '', error: `invalid model selection (--model "${model}" --effort ""): model ${model} is not recognized as a known model`, finished_reason: 'error' });
+      fs.writeSync(2, `error: invalid model selection: model ${model} is not recognized\n`);
+      appendLog('review', prompt, 'exit');
+      process.exit(1);
+    }
+    if (behavior === 'too-large') {
+      emitResult({ status: 'ERROR', response: '', error: 'context length exceeded: prompt is too large for this model', finished_reason: 'error' });
+      fs.writeSync(2, 'error: context length exceeded: prompt is too large for this model\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(1);
+    }
+    if (behavior === 'signed-out') {
+      emitResult({ status: 'ERROR', response: '', error: 'not signed in: start agy interactively to sign in', finished_reason: 'error' });
+      fs.writeSync(2, 'error: not signed in: start agy interactively to sign in\n');
+      appendLog('review', prompt, 'exit');
+      process.exit(1);
+    }
+    emitResult({ status: 'ERROR', response: '', error: 'network error', finished_reason: 'error' });
+    fs.writeSync(2, 'error: network error\n');
+    appendLog('review', prompt, 'exit');
+    process.exit(1);
+  }, delayMs);
+}

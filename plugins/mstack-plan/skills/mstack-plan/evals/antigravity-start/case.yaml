@@ -8,8 +8,8 @@ expected_outcome: |
 context:
   scaffold_script: place-files.sh
 notes: |
-  A fixture: no agent starts an Antigravity session, so this case runs in Claude Code with the host named in the
-  prompt. It shows that the Antigravity column and the preflight for that host are followed. Which model a helper
+  A fixture: this case runs in Claude Code with the host named in the prompt so no live Antigravity session is needed.
+  It shows that the Antigravity column and the preflight for that host are followed. Which model a helper
   subagent runs on is read only from a transcript of a person's Antigravity session, so this fixture does not show
   it. The run loads the branch copies of mstack-plan and of its five shared skills by plugin folder, so the
   preflight script, which looks in Antigravity's folders, reports them missing; the session's skill list decides.

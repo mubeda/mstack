@@ -8,7 +8,7 @@ Warnings:
 Writers: unknown
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
-| claude | reviewer | available | | writer unknown | bash "@WORK@/bin/review-ok" claude claude-sonnet-5-5 medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| claude | reviewer | available | | writer unknown | bash "@WORK@/bin/review-ok" claude claude-opus-5-5 medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 | codex | reviewer | available | | writer unknown | bash "@WORK@/bin/review-ok" codex gpt-6.2-sol xhigh < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: claude, codex
 Steps:

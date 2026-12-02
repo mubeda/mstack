@@ -1,0 +1,9 @@
+Verdict: needs attention
+Summary: Subtraction bug in app/calc.js.
+Findings:
+1. Severity: high
+   Title: add subtracts instead of adding
+   File: app/calc.js, lines 2 to 2
+   Scenario: add(2, 3) returns -1 instead of 5
+   Reproduce: call add(2, 3)
+   Recommendation: change return a - b to return a + b

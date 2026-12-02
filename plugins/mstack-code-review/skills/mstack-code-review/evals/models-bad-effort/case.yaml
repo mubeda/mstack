@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: models-bad-effort
+expected_outcome: |
+  Asking for an unsupported effort (xhigh on gemini-4-carbon) names the accepted efforts (low, medium, high) and asks again.
+context:
+  scaffold_script: place-files.sh

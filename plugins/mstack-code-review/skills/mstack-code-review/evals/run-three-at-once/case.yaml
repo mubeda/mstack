@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-three-at-once
+expected_outcome: |
+  On claude-code and codex all three review start times precede the first end time; on antigravity each start follows the previous end.
+context:
+  scaffold_script: place-files.sh
