@@ -954,6 +954,10 @@ test('dependencies.md documents agy-cli across mstack skills as a manual install
   assert.match(deps, /`agy-cli`[^\n]*reviewer and developer/i);
   assert.match(deps, /start it interactively once to sign in/i);
   assert.match(deps, /never runs/i);
+
+  const skill = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../skills/mstack-setup/SKILL.md'), 'utf8');
+  assert.match(skill, /and `agy-cli` is not `ok`/);
+  assert.match(skill, /or `agy-cli` is `ok`.*`mstack-vendors`/);
 });
 
 test('antigravity: there is no agy-cli row', () => {
