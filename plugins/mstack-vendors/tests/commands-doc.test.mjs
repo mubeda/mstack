@@ -134,7 +134,16 @@ test('references/commands.md defines the Antigravity developer command and R3/R4
   assert.match(devCopySec, /new clean copy/i, 'fresh fallback after failed -r resume must start in a new clean copy');
   assert.match(devCopySec, /\.mstack-plan\//, 'pinned patch check must account for .mstack-plan/ outside-checkout plans');
   assert.match(devCopySec, /effort-suffixed|matching model id suffix/i, 'antigravity fix-round escalation must carry effort-suffixed model id');
+  assert.match(devCopySec, /Workspace: <copy>/, 'antigravity developer steps must refresh second reviewer with Workspace: <copy>');
   assert.match(devCopySec, /before.*apply|pinned candidate/i);
+});
+
+test('references/review-prompt.md blocks unrelated files outside workspace while allowing explicit prompt reading-list inputs', () => {
+  const reviewPromptPath = resolve(here, '../skills/mstack-vendors/references/review-prompt.md');
+  const text = readFileSync(reviewPromptPath, 'utf8');
+  assert.match(text, /never read files outside the target workspace/i, 'must retain restriction on unrelated files outside workspace');
+  assert.match(text, /explicitly listed in the prompt's reading list/i, 'must permit explicitly enumerated reading-list inputs outside workspace');
+  assert.match(text, /plan or spec folder saved outside the repository/i, 'must cover plans saved outside the repository');
 });
 
 test('references/commands.md ## Two reviewers runs sequentially on Antigravity and allows parallel on Claude Code and Codex', () => {

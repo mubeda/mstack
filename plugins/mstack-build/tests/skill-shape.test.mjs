@@ -225,6 +225,7 @@ test('mstack-build enables antigravity as developer and reviewer with R3/R4/R7/R
   assert.match(devRef, /new clean copy/i, 'failed antigravity resume must isolate in a new clean copy');
   assert.match(devRef, /\.mstack-plan\//, 'pinned candidate comparison must account for .mstack-plan/ outside-checkout plans');
   assert.match(devRef, /effort-suffixed/i, 'antigravity effort slots and fix rounds must use effort-suffixed model ids');
+  assert.match(devRef, /Workspace: <copy>/, 'antigravity phase second reviewer must refresh Job: code review with Workspace: <copy>');
   assert.match(devRef, /pinned candidate tree|before.*apply/is);
 
   const lanesIntake = readFileSync(join(skillDir, 'references/lanes-intake-and-briefs.md'), 'utf8');

@@ -8,7 +8,7 @@ Read this in Phase 7. Every plan is reviewed before approval by the reviewers `m
 
 ### 1. Reading list
 
-State the repository root once, then list every path relative to it. Check that each path exists, and keep a missing one with the note "missing, probably a stale reference".
+State the repository root once, then list every path inside it relative to it (and list any plan or spec files saved outside the repository by their explicit full paths). Check that each path exists, and keep a missing one with the note "missing, probably a stale reference".
 
 1. The plan: `plan.md`, every phase file, `progress.md`, `execute-plan.md`.
 2. The source of truth: `spec.md`, and the repository rules (AGENTS.md, CLAUDE.md, CONTRIBUTING).
