@@ -41,9 +41,6 @@ const editAntigravity = (root, name, change) => {
   writeJson(root, path, manifest);
 };
 
-const reviewWorkflows = ['mstack-claude-led-review', 'mstack-codex-led-review', 'mstack-antigravity-led-review'];
-const devWorkflows = ['mstack-claude-led-dev', 'mstack-codex-led-dev', 'mstack-antigravity-led-dev'];
-const newWorkflows = [...reviewWorkflows, ...devWorkflows];
 const edit = (root, rel, fn) => {
   const path = join(root, rel);
   writeFileSync(path, fn(readFileSync(path, 'utf8')));
@@ -53,7 +50,7 @@ const edit = (root, rel, fn) => {
 const tree = () => {
   const root = temp('mstack-check-');
   for (const entry of ['plugins', '.claude-plugin', '.agents', 'LICENSE', 'skills.sh.json']) cpSync(join(repo, entry), join(root, entry), { recursive: true });
-  for (const name of newWorkflows) assert(existsSync(join(root, 'plugins', name)), `${name} missing from tree`);
+  assert(existsSync(join(root, 'plugins', 'mstack-build')), 'mstack-build missing from tree');
   return root;
 };
 const covered = (root) => readdirSync(join(root, 'plugins')).filter((name) => existsSync(join(root, `plugins/${name}/.antigravity-plugin/plugin.json`)));
@@ -140,25 +137,23 @@ test('covered plugin with one manifest', () => {
 
 test('single-host plugin with a second manifest', () => {
   const root = tree();
-  const name = 'mstack-claude-led-review';
-  const claude = readJson(root, `plugins/${name}/.claude-plugin/plugin.json`);
+  const name = codexOnly(root);
   mkdirSync(join(root, `plugins/${name}/.antigravity-plugin`));
-  writeJson(root, `plugins/${name}/.antigravity-plugin/plugin.json`, { name, version: claude.version, description: 'x', license: 'Apache-2.0' });
-  fails(run(root), name, '.claude-plugin');
+  writeJson(root, `plugins/${name}/.antigravity-plugin/plugin.json`, { name, version: '0.1.0', description: 'x', license: 'Apache-2.0' });
+  fails(run(root, { hosts: { [name]: 'codex' } }), name, 'single-host');
 });
 
 test('single-host plugin on the wrong host', () => {
   const root = tree();
-  const name = 'mstack-codex-led-review';
-  const codex = readJson(root, `plugins/${name}/.codex-plugin/plugin.json`);
+  const name = codexOnly(root);
   rmSync(join(root, `plugins/${name}/.codex-plugin`), { recursive: true });
   mkdirSync(join(root, `plugins/${name}/.antigravity-plugin`));
-  writeJson(root, `plugins/${name}/.antigravity-plugin/plugin.json`, { name, version: codex.version, description: 'x', license: 'Apache-2.0' });
+  writeJson(root, `plugins/${name}/.antigravity-plugin/plugin.json`, { name, version: '0.1.0', description: 'x', license: 'Apache-2.0' });
   const registry = '.agents/plugins/marketplace.json';
   const catalog = readJson(root, registry);
   catalog.plugins = catalog.plugins.filter((plugin) => plugin.name !== name);
   writeJson(root, registry, catalog);
-  fails(run(root), name, '.codex-plugin');
+  fails(run(root, { hosts: { [name]: 'codex' } }), name, 'single-host');
 });
 
 test('covered plugin left with only an Antigravity manifest', () => {
@@ -181,15 +176,15 @@ test('agy that cannot start', () => {
 
 test('a plugin assigned to one host keeps its own checks', () => {
   const root = tree();
-  const name = 'mstack-codex-led-review';
+  const name = codexOnly(root);
   assert(!existsSync(join(root, `plugins/${name}/.antigravity-plugin`)));
-  const first = run(root);
+  const first = run(root, { hosts: { [name]: 'codex' } });
   assert.equal(first.status, 0, first.stderr);
   const path = `plugins/${name}/.codex-plugin/plugin.json`;
   const manifest = readJson(root, path);
   manifest.name = 'other';
   writeJson(root, path, manifest);
-  const second = run(root);
+  const second = run(root, { hosts: { [name]: 'codex' } });
   fails(second);
   assert(!/Antigravity manifest|\.antigravity-plugin/.test(second.stderr.split('\n').filter((line) => line.includes(name)).join('\n')));
   assert(second.stderr.includes(name) || second.stderr.includes('other'), second.stderr);
@@ -224,8 +219,7 @@ test('validator runs per plugin', () => {
   const result = run(tree(), { agy: 'ok' });
   const root = result.root;
   const names = covered(root);
-  assert(names.includes('mstack-antigravity-led-review'), 'mstack-antigravity-led-review missing from Antigravity plugins');
-  assert(names.includes('mstack-antigravity-led-dev'), 'mstack-antigravity-led-dev missing from Antigravity plugins');
+  assert(names.includes('mstack-build'), 'mstack-build missing from Antigravity plugins');
   const expected = names.map((name) => `plugin validate ${join(root, 'plugins', name)}`).sort();
   assert(expected.length > 0);
   assert.deepEqual(result.log.split('\n').filter((line) => line.startsWith('plugin validate ')).sort(), expected);
@@ -261,7 +255,7 @@ const codexOnly = (root, bodyBytes = 10) => {
   writeFileSync(join(root, skill, 'LICENSE'), readFileSync(join(root, 'LICENSE')));
   writeFileSync(join(root, skill, 'THIRD_PARTY_NOTICES.md'), 'None.\n');
   const catalog = readJson(root, '.agents/plugins/marketplace.json');
-  const proto = catalog.plugins.find((p) => p.name === 'mstack-codex-led-review');
+  const proto = catalog.plugins.find((p) => p.name === 'mstack-plan');
   catalog.plugins.push({ ...proto, name, version: '0.1.0', source: { source: 'local', path: `./plugins/${name}` } });
   writeJson(root, '.agents/plugins/marketplace.json', catalog);
   edit(root, 'plugins/mstack-auto/skills/mstack-auto/SKILL.md', (text) => {
@@ -464,9 +458,10 @@ const addAgent = (root, plugin) => {
 };
 
 test('agent with comma-separated tools in a single-host plugin', () => {
-  const root = lightTree('mstack-codex-led-review');
-  addAgent(root, 'mstack-codex-led-review');
-  const result = run(root);
+  const root = tree();
+  const name = codexOnly(root);
+  addAgent(root, name);
+  const result = run(root, { hosts: { [name]: 'codex' } });
   assert.equal(result.status, 0, result.stderr);
 });
 
@@ -476,178 +471,84 @@ test('agent with comma-separated tools in a plugin with an Antigravity manifest'
   fails(run(root), 'mstack-handoff/agents/helper.md', 'YAML list');
 });
 
-test('six workflows pass', () => {
-  const result = run(tree());
+test('mstack-build passes without the six old workflows', () => {
+  const root = tree();
+  for (const old of [
+    'mstack-claude-led-review', 'mstack-codex-led-review', 'mstack-antigravity-led-review',
+    'mstack-claude-led-dev', 'mstack-codex-led-dev', 'mstack-antigravity-led-dev',
+  ]) {
+    assert(!existsSync(join(root, 'plugins', old)), `${old} must be removed`);
+  }
+  const result = run(root);
   assert.equal(result.status, 0, result.stderr);
   assert(result.stdout.includes('Marketplace checks passed'), result.stdout);
 });
 
-test('a missing workflow fails when all six are required', () => {
-  const root = tree();
-  const name = 'mstack-codex-led-dev';
-  rmSync(join(root, 'plugins', name), { recursive: true, force: true });
-  const codexCatalog = readJson(root, '.agents/plugins/marketplace.json');
-  codexCatalog.plugins = codexCatalog.plugins.filter((p) => p.name !== name);
-  writeJson(root, '.agents/plugins/marketplace.json', codexCatalog);
-  edit(root, 'plugins/mstack-auto/skills/mstack-auto/SKILL.md', (text) => text.split('\n')
-    .filter((line) => !(line.startsWith('|') && (line.split('|')[2] ?? '').includes(`\`${name}\``)))
-    .join('\n'));
-  fails(run(root), 'mstack-codex-led-dev: workflow plugin missing');
-});
-
-test('a Codex workflow with a second manifest fails', () => {
-  const root = tree();
-  const name = 'mstack-codex-led-dev';
-  mkdirSync(join(root, `plugins/${name}/.claude-plugin`), { recursive: true });
-  writeJson(root, `plugins/${name}/.claude-plugin/plugin.json`, { name, version: '0.1.0', description: 'Test.', license: 'Apache-2.0' });
-  const catalog = readJson(root, '.claude-plugin/marketplace.json');
-  const proto = catalog.plugins.find((p) => p.name === 'mstack-claude-led-dev');
-  catalog.plugins.push({ ...proto, name, version: '0.1.0', source: `./plugins/${name}` });
-  writeJson(root, '.claude-plugin/marketplace.json', catalog);
-  fails(run(root), name, '.codex-plugin');
-});
-
-test("a workflow with another host's manifest instead of its own fails", () => {
-  const root = tree();
-  const name = 'mstack-codex-led-dev';
-  rmSync(join(root, `plugins/${name}/.codex-plugin`), { recursive: true });
-  const codexCatalog = readJson(root, '.agents/plugins/marketplace.json');
-  codexCatalog.plugins = codexCatalog.plugins.filter((p) => p.name !== name);
-  writeJson(root, '.agents/plugins/marketplace.json', codexCatalog);
-  mkdirSync(join(root, `plugins/${name}/.claude-plugin`), { recursive: true });
-  writeJson(root, `plugins/${name}/.claude-plugin/plugin.json`, { name, version: '0.1.0', description: 'Test.', license: 'Apache-2.0' });
-  const claudeCatalog = readJson(root, '.claude-plugin/marketplace.json');
-  const proto = claudeCatalog.plugins.find((p) => p.name === 'mstack-claude-led-dev');
-  claudeCatalog.plugins.push({ ...proto, name, version: '0.1.0', source: `./plugins/${name}` });
-  writeJson(root, '.claude-plugin/marketplace.json', claudeCatalog);
-  fails(run(root), name, '.codex-plugin');
-});
-
-test('an Antigravity workflow passes without a registry entry', () => {
-  const root = tree();
-  const claudeNames = readJson(root, '.claude-plugin/marketplace.json').plugins.map((p) => p.name);
-  const codexNames = readJson(root, '.agents/plugins/marketplace.json').plugins.map((p) => p.name);
-  assert(!claudeNames.includes('mstack-antigravity-led-review'));
-  assert(!codexNames.includes('mstack-antigravity-led-review'));
-  const result = run(root);
-  assert.equal(result.status, 0, result.stderr);
-});
-
-test('a review copy drifts and is named', () => {
-  const root = tree();
-  edit(root, 'plugins/mstack-claude-led-review/skills/mstack-claude-led-review/SKILL.md', (text) => `${text}\nDrift.\n`);
-  const result = run(root);
-  fails(result, 'review kind', 'mstack-claude-led-review');
-  assert(!result.stderr.includes('SKILL.md of mstack-codex-led-review'), result.stderr);
-  assert(!result.stderr.includes('SKILL.md of mstack-antigravity-led-review'), result.stderr);
-});
-
-test('a dev copy edited alone is named', () => {
-  const root = tree();
-  edit(root, 'plugins/mstack-antigravity-led-dev/skills/mstack-antigravity-led-dev/SKILL.md', (text) => text.replace('shared', 'changed'));
-  const result = run(root);
-  fails(result, 'dev kind: SKILL.md of mstack-antigravity-led-dev differs');
-  assert(!result.stderr.includes('SKILL.md of mstack-claude-led-dev'), result.stderr);
-  assert(!result.stderr.includes('SKILL.md of mstack-codex-led-dev'), result.stderr);
-});
-
 test('a SKILL.md without a closing frontmatter line fails', () => {
   const root = tree();
-  edit(root, 'plugins/mstack-codex-led-review/skills/mstack-codex-led-review/SKILL.md', (text) => text.replace(/\n---\n/, '\n'));
-  fails(run(root), 'mstack-codex-led-review', 'frontmatter');
+  edit(root, 'plugins/mstack-build/skills/mstack-build/SKILL.md', (text) => text.replace(/\n---\n/, '\n'));
+  fails(run(root), 'mstack-build', 'frontmatter');
 });
 
 test('a SKILL.md without an opening frontmatter line fails', () => {
   const root = tree();
-  edit(root, 'plugins/mstack-codex-led-review/skills/mstack-codex-led-review/SKILL.md', (text) => text.replace(/^---\n/, ''));
-  fails(run(root), 'mstack-codex-led-review: SKILL.md has no frontmatter');
+  edit(root, 'plugins/mstack-build/skills/mstack-build/SKILL.md', (text) => text.replace(/^---\n/, ''));
+  fails(run(root), 'mstack-build: SKILL.md has no frontmatter');
 });
 
-test('tied workflow copies name every member', () => {
+test('plan-format drifts in mstack-build', () => {
   const root = tree();
-  edit(root, 'plugins/mstack-claude-led-review/skills/mstack-claude-led-review/SKILL.md', (text) => `${text}\nOne.\n`);
-  edit(root, 'plugins/mstack-codex-led-review/skills/mstack-codex-led-review/SKILL.md', (text) => `${text}\nTwo.\n`);
-  fails(
-    run(root),
-    'review kind: SKILL.md of mstack-claude-led-review differs',
-    'review kind: SKILL.md of mstack-codex-led-review differs',
-    'review kind: SKILL.md of mstack-antigravity-led-review differs',
-  );
+  edit(root, 'plugins/mstack-build/skills/mstack-build/references/plan-format.md', (text) => `${text}\nDrift.\n`);
+  fails(run(root), 'plan-format.md', 'mstack-build');
 });
 
-test('a shared reference file drifts', () => {
+test('codegraph drifts in mstack-build', () => {
   const root = tree();
-  edit(root, 'plugins/mstack-codex-led-dev/skills/mstack-codex-led-dev/references/external-facts.md', (text) => `${text}\nDrift.\n`);
-  const result = run(root);
-  fails(result, 'workflows: references/external-facts.md of mstack-codex-led-dev differs');
-  assert(!result.stderr.includes('references/external-facts.md of mstack-claude-led-dev'), result.stderr);
+  edit(root, 'plugins/mstack-build/skills/mstack-build/references/codegraph.md', (text) => `${text}\nDrift.\n`);
+  fails(run(root), 'codegraph.md', 'mstack-build');
 });
 
-test('a reference file missing in one workflow fails', () => {
+test('mstack-build host file missing', () => {
   const root = tree();
-  rmSync(join(root, 'plugins/mstack-codex-led-review/skills/mstack-codex-led-review/references/dev-brief-and-delivery.md'));
-  fails(run(root), 'workflows: references/dev-brief-and-delivery.md is missing in mstack-codex-led-review');
+  rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-codex.md'));
+  fails(run(root), 'mstack-build', 'host-codex.md');
 });
 
-test('an extra reference file in one workflow fails', () => {
+test('mstack-build host file names another host', () => {
   const root = tree();
-  writeFileSync(join(root, 'plugins/mstack-claude-led-dev/skills/mstack-claude-led-dev/references/extra.md'), 'Extra.\n');
-  fails(run(root), 'workflows: references/extra.md of mstack-claude-led-dev differs');
+  writeFileSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-claude-code.md'), '# Host: Codex\n');
+  fails(run(root), 'mstack-build', 'host-claude-code.md');
 });
 
-test('the notices drift', () => {
+test('dangling reference link in mstack-build host file fails', () => {
   const root = tree();
-  edit(root, 'plugins/mstack-antigravity-led-review/skills/mstack-antigravity-led-review/THIRD_PARTY_NOTICES.md', (text) => `${text}\nDrift.\n`);
-  fails(run(root), 'workflows: THIRD_PARTY_NOTICES.md of mstack-antigravity-led-review differs');
+  writeFileSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-antigravity.md'), '# Host: Antigravity\n\nSee references/no-such-file.md.\n');
+  fails(run(root), 'mstack-build', 'references/no-such-file.md');
 });
 
-test('plan-format drifts in the new workflows', () => {
+test('mstack-build fixture plan is linted', () => {
   const root = tree();
-  for (const name of newWorkflows) edit(root, `plugins/${name}/skills/${name}/references/plan-format.md`, (text) => `${text}\nDrift.\n`);
-  const result = run(root);
-  fails(result, 'plan-format.md');
-  assert(newWorkflows.some((name) => result.stderr.includes(name)), result.stderr);
+  edit(root, 'plugins/mstack-build/skills/mstack-build/evals/_fixture/plan/progress.md', (text) => text.replace(/^Spec:[^\n]*\n/m, ''));
+  fails(run(root), 'mstack-build', 'evals/_fixture/plan');
 });
 
-test('codegraph drifts in the new workflows', () => {
+test('mstack-build without evals/_fixture/plan fails', () => {
   const root = tree();
-  for (const name of newWorkflows) edit(root, `plugins/${name}/skills/${name}/references/codegraph.md`, (text) => `${text}\nDrift.\n`);
-  const result = run(root);
-  fails(result, 'codegraph.md');
-  assert(newWorkflows.some((name) => result.stderr.includes(name)), result.stderr);
+  rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/evals/_fixture/plan'), { recursive: true, force: true });
+  fails(run(root), 'mstack-build', 'evals/_fixture/plan');
 });
 
-test('host file missing', () => {
-  const root = tree();
-  rmSync(join(root, 'plugins/mstack-codex-led-review/skills/mstack-codex-led-review/host.md'));
-  fails(run(root), 'mstack-codex-led-review', 'host.md');
+test('mstack-build evals/_fixture/dev-plan is linted and required', () => {
+  const root1 = tree();
+  edit(root1, 'plugins/mstack-build/skills/mstack-build/evals/_fixture/dev-plan/progress.md', (text) => text.replace(/^Spec:[^\n]*\n/m, ''));
+  fails(run(root1), 'mstack-build', 'evals/_fixture/dev-plan');
+
+  const root2 = tree();
+  rmSync(join(root2, 'plugins/mstack-build/skills/mstack-build/evals/_fixture/dev-plan'), { recursive: true, force: true });
+  fails(run(root2), 'mstack-build', 'evals/_fixture/dev-plan');
 });
 
-test('host file names another host', () => {
-  const root = tree();
-  writeFileSync(join(root, 'plugins/mstack-claude-led-dev/skills/mstack-claude-led-dev/host.md'), '# Host: Codex\n');
-  fails(run(root), 'mstack-claude-led-dev', 'host.md');
-});
-
-test('dangling reference link in host.md fails', () => {
-  const root = tree();
-  writeFileSync(join(root, 'plugins/mstack-claude-led-dev/skills/mstack-claude-led-dev/host.md'), '# Host: Claude Code\n\nSee references/no-such-file.md.\n');
-  fails(run(root), 'mstack-claude-led-dev', 'references/no-such-file.md');
-});
-
-test("a workflow's fixture plan is linted", () => {
-  const root = tree();
-  edit(root, 'plugins/mstack-codex-led-dev/skills/mstack-codex-led-dev/evals/_fixture/plan/progress.md', (text) => text.replace(/^Spec:[^\n]*\n/m, ''));
-  fails(run(root), 'mstack-codex-led-dev', 'evals/_fixture/plan');
-});
-
-test('a workflow without evals/_fixture/plan fails', () => {
-  const root = tree();
-  rmSync(join(root, 'plugins/mstack-codex-led-dev/skills/mstack-codex-led-dev/evals/_fixture/plan'), { recursive: true, force: true });
-  fails(run(root), 'mstack-codex-led-dev', 'evals/_fixture/plan');
-});
-
-const reviewLaneFile = 'plugins/mstack-antigravity-led-review/agents/review-lane/agent.md';
+const reviewLaneFile = 'plugins/mstack-build/agents/review-lane/agent.md';
 const reviewLaneList = ['read_file', 'write_file', 'edit_file', 'run_command'];
 const setReviewLaneTools = (root, tools) => {
   const path = join(root, reviewLaneFile);

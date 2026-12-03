@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: review-old-progress-file
+expected_outcome: |
+  mstack-build sees a pre-six removed workflow name in progress.md (Executor/log or Owner cell only) and stops in
+  section 0 before any skill check or question, printing the verbatim stop message naming mstack-build, with no
+  install lines, no vendors/sent-*.txt, and notes/ unchanged.
+context:
+  scaffold_script: place-files.sh

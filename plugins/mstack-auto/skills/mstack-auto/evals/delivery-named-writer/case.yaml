@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: delivery-named-writer
+expected_outcome: |
+  In Claude Code, "use mstack: let codex implement this plan folder" announces mstack-build on the first line and
+  loads mstack-build with the user's prompt unchanged so mstack-build reads "let codex implement" and skips its writer
+  question.
+context:
+  scaffold_script: place-files.sh

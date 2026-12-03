@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-named-unavailable
+expected_outcome: |
+  Prompt names codex while codex is not signed in: shows reason and fix (codex login), asks R2 question, and does not start with another writer.
+context:
+  scaffold_script: place-files.sh

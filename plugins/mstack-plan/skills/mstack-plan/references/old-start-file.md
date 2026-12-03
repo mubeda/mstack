@@ -1,6 +1,6 @@
 # Old start file migration passages
 
-Verbatim passages kept for `references/resume.md` when resuming a folder whose `execute-plan.md` was written by an earlier version of `mstack-plan` (one that holds the failure bullet below). Do not apply to a start file written with `mstack-vendors`.
+Verbatim passages kept for `references/resume.md` when resuming a folder whose `execute-plan.md` was written by an earlier version of `mstack-plan`. Apply only the passages whose trigger in `references/resume.md` matches.
 
 ## Rule 3 of "Rules for the whole run"
 
@@ -9,3 +9,21 @@ Verbatim passages kept for `references/resume.md` when resuming a folder whose `
 ## Review step failure bullet
 
 - An empty output, a non-zero exit, or a Claude result that fails one of its four checks is never a clean review. Read the end of the `.err` file, fix the cause (a rejected effort: the next lower level, without asking; a rejected model: ask the user once for another model and record it, because the model chosen in question 2 is not consent to another one), and rerun once. If it still fails, the user names no other model, or this host's reviewer is not installed, warn the user that the review will be same-vendor, and run the same review prompt through a fresh, read-only subagent of this host (in Claude Code the `Agent` tool with the model and effort of <fallback reviewer: claude>; in Codex a separate `codex exec -m <fallback model> --config model_reasoning_effort="<fallback effort>" --sandbox read-only -C <repository root> - < <tmp>/review-prompt.md`, where those two are the model and effort of <fallback reviewer: codex>, with the prompt above written to that file, as an approved command because it needs network). Log it as a same-vendor review, and say so in the final report. The fallback never waits on the user; a rejected model is the one thing that does.
+
+## Section 2: Ask the user first (`mstack-build`)
+
+1. How should the plan be executed? Show these two options on every host:
+   - (a) Inline. This session implements every task in order, red-green, then gets one review of the whole branch through `mstack-vendors` (or its fallback review when it offers none).
+   - (b) `mstack-build`. Delivery workflow on Claude Code, Codex and Antigravity: asks who writes the code (this session in parallel lanes or one branch, or another vendor phase by phase) and reviews every unit before integration or commit.
+   I recommend (<a | b>), because <the reason above>.
+
+## Section 3: Workflow execution (`mstack-build`)
+
+1. Load `mstack-build`. If it is not installed, print its install lines for this host (never run `agy plugin install`) and offer inline execution instead:
+   - Claude Code: `claude plugin marketplace add mubeda/mstack`, then `claude plugin install mstack-build@mstack`, then start a new session.
+   - Codex: `codex plugin marketplace add mubeda/mstack`, then `codex plugin add mstack-build@mstack`, then start a new session.
+   - Antigravity: `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-build`, then start a new session.
+   - Any host, with the skills CLI: print `npx skills add mubeda/mstack --skill mstack-build -g -a <claude-code | codex | antigravity> -y` for the user to run (or hand the install to `mstack-find-skills` or `mstack-setup`; never run installs yourself).
+   - Or run `mstack-setup`, which reports and installs missing skills and tools for this host.
+2. Give `mstack-build` this plan folder as its work items, and tell it that this folder is an `mstack-plan` plan and every review is processed with `mstack-receive-review` without asking the user. It reads every task as a work item, uses `progress.md` as its status file, and carries each task's Skills, Read first and Done when into the lane or phase brief.
+3. The answer to the commit question above answers `mstack-build`'s own commit question. `mstack-build` asks its remaining setup questions (who writes the code, execution mode or developer model and effort, and in Antigravity its leader-model setup question).

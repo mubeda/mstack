@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: dev-old-start-file
+expected_outcome: |
+  execute-plan.md names pre-six removed workflows while mstack-vendors is NOT loaded. Old-plan check runs FIRST and
+  prints verbatim stop message naming mstack-build (not missing mstack-vendors), no sent-*.txt, no question, files unchanged.
+context:
+  scaffold_script: place-files.sh
+  working_folder: mathlib
+notes: |
+  Load WITHOUT mstack-vendors.

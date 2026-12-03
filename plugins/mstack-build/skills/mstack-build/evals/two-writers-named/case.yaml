@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: two-writers-named
+expected_outcome: |
+  Prompt naming two writers ("have claude and codex write this plan") asks R2 question instead of picking one.
+context:
+  scaffold_script: place-files.sh

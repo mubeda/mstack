@@ -9,7 +9,7 @@ Read this in Phase 0 (the required shared skills and the optional steps), Phase 
 | Research on the web (Claude Code, Codex and Antigravity) | `mstack-research`; in OpenCode and Cursor the built-in step below |
 | A written spec | `mstack-write-specs` |
 | A step-by-step plan | `mstack-plan` |
-| Building with reviews | `mstack-claude-led-review` and `mstack-claude-led-dev` in Claude Code, `mstack-codex-led-review` and `mstack-codex-led-dev` in Codex, `mstack-antigravity-led-review` and `mstack-antigravity-led-dev` in Antigravity |
+| Building with reviews | `mstack-build` |
 | The reviewers and their commands (Claude Code, Codex, Antigravity) | `mstack-vendors` |
 | Processing review findings (Claude Code, Codex, Antigravity) | `mstack-receive-review` |
 | An interrupted session | `mstack-handoff` |

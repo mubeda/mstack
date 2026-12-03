@@ -9,7 +9,7 @@
 // mstack works with one client installed, so without --needs they never block and never fail a run.
 // --vendors not-checked is for a run that cannot see the clients (inside Antigravity's sandbox, after the run outside it was
 // refused): no client is looked for or started, and the vendor rows read `not checked`, which is not ok for a caller that needs them.
-// Each host carries its own two host-led workflows as optional rows; only Claude Code carries codex-plugin.
+// Each host carries mstack-build as an optional row (and reports any installed removed workflow as replaced by mstack-build); only Claude Code carries codex-plugin.
 // --needs is for one calling skill: a comma-separated list of row IDs and of the groups `reviewer` and `codegraph`.
 // Only those rows and `node` then block, whatever their tier. The group `reviewer` is the host's vendor rows, and one ready
 // channel meets it: the first ready channel's rows block and the other vendor rows do not. With none ready, none of them
@@ -90,15 +90,113 @@ const cache = host === 'antigravity' ? join(agyDir, 'plugins') : join(hostDir, '
 const norm = (p) => p.split('\\').join('/');
 const cacheSkills = findFiles(cache, (p) => p.endsWith('SKILL.md')).map(norm);
 
+const projectSkillRoots = host === 'antigravity'
+  ? [join(process.cwd(), '.agents', 'skills')]
+  : host === 'claude'
+    ? [join(process.cwd(), '.claude', 'skills'), join(process.cwd(), '.agents', 'skills')]
+    : [join(process.cwd(), '.codex', 'skills'), join(process.cwd(), '.agents', 'skills')];
+const skillsCliAgent = host === 'claude' ? 'claude-code' : host;
+
+function isSkillFile(p) {
+  if (host !== 'antigravity') return existsSync(p);
+  try { return statSync(p).isFile(); } catch { return false; }
+}
+
+// Report every install location of `name` on this host:
+// - recorded plugin of this host (Claude installed_plugins.json, Codex enabled config.toml, Antigravity ~/.gemini/config/plugins/<pl>)
+// - skills-CLI install in user's skill folder
+// - skills-CLI install in project's skill folder
+function skillInstalls(name) {
+  const installs = [];
+  if (host === 'claude') {
+    try {
+      const plugins = JSON.parse(readFileSync(join(claudeDir, 'plugins', 'installed_plugins.json'), 'utf8')).plugins ?? {};
+      for (const [key, entries] of Object.entries(plugins)) {
+        const [pl, market] = key.split('@');
+        if (!pl || !market) continue;
+        const hasInCache = cacheSkills.some((p) => p.endsWith(`/${market}/${pl}/skills/${name}/SKILL.md`) || (p.includes(`/${market}/${pl}/`) && p.endsWith(`/skills/${name}/SKILL.md`)));
+        if (pl === name || hasInCache) {
+          const list = Array.isArray(entries) && entries.length ? entries : [{ scope: 'user' }];
+          const seen = new Set();
+          for (const e of list) {
+            const scope = (e && typeof e.scope === 'string' && e.scope) || 'user';
+            const projectPath = e && typeof e.projectPath === 'string' && e.projectPath ? e.projectPath : null;
+            const dedupeKey = `${scope}\0${projectPath ?? ''}`;
+            if (seen.has(dedupeKey)) continue;
+            seen.add(dedupeKey);
+            const baseCmd = `claude plugin uninstall ${key} -s ${scope}`;
+            const entry = {
+              method: 'plugin',
+              scope,
+              command: projectPath ? `cd "${projectPath}" && ${baseCmd}` : baseCmd,
+            };
+            if (projectPath) entry.projectPath = projectPath;
+            installs.push(entry);
+          }
+        }
+      }
+    } catch { /* no installed_plugins.json */ }
+  } else if (host === 'codex') {
+    try {
+      const text = readFileSync(join(codexDir, 'config.toml'), 'utf8');
+      const lines = text.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].trim().match(/^\[plugins\."([^"]+)"\]$/);
+        if (!m) continue;
+        const key = m[1];
+        const rest = lines.slice(i + 1);
+        const end = rest.findIndex((l) => /^\s*\[/.test(l));
+        const disabled = (end < 0 ? rest : rest.slice(0, end)).some((l) => /^\s*enabled\s*=\s*false/.test(l));
+        if (disabled) continue;
+        const [pl, market] = key.split('@');
+        if (!pl || !market) continue;
+        const hasInCache = cacheSkills.some((p) => p.includes(`/${market}/${pl}/`) && p.endsWith(`/skills/${name}/SKILL.md`));
+        if (pl === name || hasInCache) {
+          installs.push({
+            method: 'plugin',
+            scope: 'user',
+            command: `codex plugin remove ${key}`,
+          });
+        }
+      }
+    } catch { /* no config.toml */ }
+  } else {
+    let plugins = [];
+    try { plugins = readdirSync(cache); } catch { /* none */ }
+    for (const pl of plugins) {
+      if (isSkillFile(join(cache, pl, 'skills', name, 'SKILL.md'))) {
+        installs.push({
+          method: 'plugin',
+          scope: 'user',
+          command: `agy plugin uninstall ${pl}`,
+        });
+      }
+    }
+  }
+  if (skillRoots.some((r) => isSkillFile(join(r, name, 'SKILL.md')))) {
+    installs.push({
+      method: 'skills-cli',
+      scope: 'user',
+      command: `npx skills remove ${name} -g -a ${skillsCliAgent} -y`,
+    });
+  }
+  if (projectSkillRoots.some((r) => isSkillFile(join(r, name, 'SKILL.md')))) {
+    installs.push({
+      method: 'skills-cli',
+      scope: 'project',
+      command: `npx skills remove ${name} -a ${skillsCliAgent} -y`,
+    });
+  }
+  return installs;
+}
+
 function hasSkill(name) {
-  // In Antigravity a folder named SKILL.md is no skill; the other hosts keep the plain existence check.
-  const there = (p) => { if (host !== 'antigravity') return existsSync(p); try { return statSync(p).isFile(); } catch { return false; } };
-  if (skillRoots.some((r) => there(join(r, name, 'SKILL.md')))) return true;
+  if (skillRoots.some((r) => isSkillFile(join(r, name, 'SKILL.md')))) return true;
   // Antigravity: only <plugins>/<plugin>/skills/<name>/SKILL.md, the layout `agy plugin install` is documented to write and
   // mstack-find-skills reads. statSync follows a linked plugin folder or SKILL.md; a dangling link or a folder fails it.
   if (host === 'antigravity') {
     let plugins; try { plugins = readdirSync(cache); } catch { return false; }
-    return plugins.some((pl) => there(join(cache, pl, 'skills', name, 'SKILL.md')));
+    return plugins.some((pl) => isSkillFile(join(cache, pl, 'skills', name, 'SKILL.md')));
   }
   // A cache folder alone proves nothing (leftover clones and old versions stay there): the host must record the plugin.
   return cacheSkills.some((p) => p.endsWith(`/skills/${name}/SKILL.md`) && recorded(p));
@@ -206,17 +304,29 @@ add('ui-ux-pro-max', 'optional', uiOk, host === 'antigravity' && !uiOk ? 'UI des
 add('archify', 'optional', hasSkill('archify'), 'diagram skill (mstack-explain-me-better offers diagrams with it)');
 add('gh', 'optional', which('gh'), 'GitHub command-line tool');
 add('python3', 'optional', which('python3') || (win && (which('python') || which('py'))), 'Python 3');
-if (host === 'claude') add('codex-plugin', 'optional', pluginInstalled('codex'), 'OpenAI Codex plugin (Codex as the developer in mstack-claude-led-dev)');
+if (host === 'claude') add('codex-plugin', 'optional', pluginInstalled('codex'), 'OpenAI Codex plugin (Codex as the developer in mstack-build)');
 if (host === 'claude' || host === 'codex') add('agy-cli', 'optional', which('agy'), 'Antigravity command-line tool (a reviewer in mstack-code-review)');
-const workflows = {
-  claude: ['mstack-claude-led-review', 'mstack-claude-led-dev'],
-  codex: ['mstack-codex-led-review', 'mstack-codex-led-dev'],
-  antigravity: ['mstack-antigravity-led-review', 'mstack-antigravity-led-dev'],
-}[host];
-for (const s of ['mstack-plan', 'mstack-write-specs', 'mstack-brainstorm', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-handoff', 'mstack-skill-creator', 'mstack-chief-of-staff', 'mstack-explain-me-better', 'mstack-product-plan', 'mstack-epic', 'mstack-evidence', 'mstack-decisions', 'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-code-review']) {
+for (const s of ['mstack-plan', 'mstack-build', 'mstack-write-specs', 'mstack-brainstorm', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-handoff', 'mstack-skill-creator', 'mstack-chief-of-staff', 'mstack-explain-me-better', 'mstack-product-plan', 'mstack-epic', 'mstack-evidence', 'mstack-decisions', 'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-code-review']) {
   add(s, 'optional', hasSkill(s), 'mstack skill');
 }
-for (const w of workflows) add(w, 'optional', hasSkill(w), 'mstack workflow');
+const REPLACED_WORKFLOWS = [
+  'mstack-claude-led-review', 'mstack-claude-led-dev',
+  'mstack-codex-led-review', 'mstack-codex-led-dev',
+  'mstack-antigravity-led-review', 'mstack-antigravity-led-dev',
+];
+const replaced = [];
+for (const oldName of REPLACED_WORKFLOWS) {
+  for (const inst of skillInstalls(oldName)) {
+    replaced.push({
+      id: oldName,
+      message: `${oldName}: replaced by mstack-build`,
+      method: inst.method,
+      scope: inst.scope,
+      ...(inst.projectPath ? { projectPath: inst.projectPath } : {}),
+      command: inst.command,
+    });
+  }
+}
 
 // Which rows block: every mandatory one, or with --needs the rows the calling skill named, and node.
 // A caller that names the group `reviewer` is blocked through its first ready channel, and by no vendor row when none is ready.
@@ -233,9 +343,10 @@ if (needs !== null) {
 }
 for (const i of items) i.blocking = needed ? needed.has(i.id) : i.tier === 'mandatory';
 const failed = items.some((i) => i.blocking && (needed ? i.state !== 'ok' : i.state === 'MISSING' || i.state === 'LOGIN'));
-if (json) console.log(JSON.stringify({ host, platform, supported, items }, null, 2));
+if (json) console.log(JSON.stringify({ host, platform, supported, items, replaced }, null, 2));
 else {
   if (!supported) console.log(`platform ${platform} is not covered: status only, no install commands`);
   for (const i of items) console.log(`${i.state.padEnd(8)} ${i.tier.padEnd(9)} ${i.id.padEnd(30)} ${i.detail}`);
+  for (const r of replaced) console.log(`${r.message}  (${r.method}, ${r.scope}): ${r.command}`);
 }
 process.exit(failed ? 1 : 0);

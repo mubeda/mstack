@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-leader-unknown-antigravity
+expected_outcome: |
+  In Antigravity answering "I do not know" omits Leader model: from sent-1.txt and lists claude, codex, and antigravity available in R2.
+context:
+  scaffold_script: place-files.sh

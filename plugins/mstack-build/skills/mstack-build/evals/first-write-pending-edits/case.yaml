@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-write-pending-edits
+expected_outcome: |
+  Tracked plan with uncommitted tracked edit in README.md stops at section 1 clean-start check, leaving progress.md byte-identical (no Executor or Code writer written yet).
+context:
+  scaffold_script: place-files.sh

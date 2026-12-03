@@ -1,11 +1,11 @@
 ---
 name: mstack-backlog-triage
-description: Use when the user asks to triage issues or a backlog, sort open issues into what to do now, next or later, find duplicates, decide what goes in the next batch, or label and comment on open issues after reading them, even if they do not name this skill. Reads every open issue in full, classifies each (bug with or without a reproduction, feature, chore, duplicate, not actionable) with evidence, requires a duplicate search before recommending anything for now, routes items to mstack-write-specs or mstack-diagnose when they need it, and outputs a table the mstack review workflows accept. Drafts comments and label changes but posts nothing without approval of the exact text. Works in Claude Code, Codex and Antigravity. It does not write specs or code.
+description: Use when the user asks to triage issues or a backlog, sort open issues into what to do now, next or later, find duplicates, decide what goes in the next batch, or label and comment on open issues after reading them, even if they do not name this skill. Reads every open issue in full, classifies each (bug with or without a reproduction, feature, chore, duplicate, not actionable) with evidence, requires a duplicate search before recommending anything for now, routes items to mstack-write-specs or mstack-diagnose when they need it, and outputs a table mstack-build accepts. Drafts comments and label changes but posts nothing without approval of the exact text. Works in Claude Code, Codex and Antigravity. It does not write specs or code.
 ---
 
 # mstack backlog triage
 
-You read a tracker's open issues, decide for each one what it is and when it should be worked on, and hand the result to whatever comes next. The output is a triage table and, when the user approves them word for word, tracker comments and label changes. You write no specs, no code and no plans: issues that need a spec go to `mstack-write-specs`, bugs that need diagnosing go to `mstack-diagnose`, and the issues for now go to the mstack review workflow for this host, where one exists (step 9).
+You read a tracker's open issues, decide for each one what it is and when it should be worked on, and hand the result to whatever comes next. The output is a triage table and, when the user approves them word for word, tracker comments and label changes. You write no specs, no code and no plans: issues that need a spec go to `mstack-write-specs`, bugs that need diagnosing go to `mstack-diagnose`, and the issues for now go to `mstack-build` (step 9).
 
 ## Host tools
 
@@ -106,7 +106,7 @@ Report in this order:
 2. The triage table, or its path.
 3. What was posted, and what was drafted but not approved.
 4. The next step for each route, as the user's choice:
-   - the now rows: this host's review workflow (`mstack-claude-led-review` in Claude Code, `mstack-codex-led-review` in Codex, `mstack-antigravity-led-review` in Antigravity), given the table as its work items;
+   - the now rows: `mstack-build`, given the table as its work items;
    - rows routed to `mstack-write-specs`: one spec per issue, starting from the issue;
    - rows routed to `mstack-diagnose`: one diagnosis per bug, starting from the missing facts listed in its row.
 

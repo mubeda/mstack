@@ -42,7 +42,7 @@ The vendor rows are optional on every host: the mstack skills work with one clie
 
 | ID | For | Claude Code | Codex | Antigravity |
 |---|---|---|---|---|
-| `codex-cli` | the channel to `codex`: a second opinion from another vendor for the planning and review workflows, which review with a fresh subagent of the same vendor without one | `npm install -g @openai/codex` | not for this host | a step for the user, which this skill never runs in Antigravity: `npm install -g @openai/codex` |
+| `codex-cli` | the channel to `codex`: a second opinion from another vendor for `mstack-plan` and `mstack-build`, which review with a fresh subagent of the same vendor without one | `npm install -g @openai/codex` | not for this host | a step for the user, which this skill never runs in Antigravity: `npm install -g @openai/codex` |
 | `codex-login` | the `codex` client is signed in | manual step: `codex login`, then `codex login status` | not for this host | manual step: `codex login`, then `codex login status` |
 | `claude-cli` | the channel to `claude`, for the same use | not for this host | `npm install -g @anthropic-ai/claude-code` | a step for the user, which this skill never runs in Antigravity: `npm install -g @anthropic-ai/claude-code` |
 | `claude-login` | the `claude` client is signed in | not for this host | manual step: `claude auth login`, then `claude auth status` | manual step: `claude auth login`, then `claude auth status` |
@@ -51,14 +51,20 @@ The vendor rows are optional on every host: the mstack skills work with one clie
 | `archify` | the diagrams `mstack-explain-me-better` offers | no plugin: `npx -y skills@latest add https://archify.si --skill archify --agent claude-code --global --copy --yes` | no plugin: `npx -y skills@latest add https://archify.si --skill archify --agent codex --global --copy --yes` | a step for the user, which this skill never runs in Antigravity (the yes covers only the code-index install, its connect command and `agy plugin install`): `npx -y skills@latest add https://archify.si --skill archify --agent antigravity --global --copy --yes` |
 | `gh` | GitHub issues and pull requests | none: install from https://cli.github.com, then the user runs `gh auth login` | same | same |
 | `python3` | `ui-ux-pro-max`'s search script | none: install from https://www.python.org/downloads/ or the system package manager | same | same |
-| `mstack-plan`, `mstack-write-specs`, `mstack-brainstorm`, `mstack-diagnose`, `mstack-backlog-triage`, `mstack-handoff`, `mstack-skill-creator`, `mstack-chief-of-staff`, `mstack-explain-me-better`, `mstack-product-plan`, `mstack-epic`, `mstack-evidence`, `mstack-decisions`, `mstack-auto`, `mstack-write-issue`, `mstack-anonymize`, `mstack-web-ui`, `mstack-resolve-merge-conflicts`, `mstack-sharpen-prompt`, `mstack-code-review` | the other mstack skills | `claude plugin install <id>@mstack --scope user`, after the marketplace line above | `codex plugin add <id>@mstack`, after the marketplace line above | `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/<id>`, one whole command per missing plugin as above |
-| `mstack-claude-led-review` | plan execution led by Claude Code with review by another installed vendor | `claude plugin install mstack-claude-led-review@mstack --scope user` | not for this host | not for this host |
-| `mstack-claude-led-dev` | plan execution where another vendor writes each phase and Claude Code reviews and commits | `claude plugin install mstack-claude-led-dev@mstack --scope user` | not for this host | not for this host |
-| `mstack-codex-led-review` | plan execution led by Codex with review by another installed vendor | not for this host | `codex plugin add mstack-codex-led-review@mstack` | not for this host |
-| `mstack-codex-led-dev` | plan execution where another vendor writes each phase and Codex reviews and commits | not for this host | `codex plugin add mstack-codex-led-dev@mstack` | not for this host |
-| `mstack-antigravity-led-review` | plan execution led by Antigravity with review by another installed vendor | not for this host | not for this host | `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-antigravity-led-review` |
-| `mstack-antigravity-led-dev` | plan execution where another vendor writes each phase and Antigravity reviews and commits | not for this host | not for this host | `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-antigravity-led-dev` |
-| `codex-plugin` | Codex as the developer in `mstack-claude-led-dev` | `claude plugin marketplace add openai/codex-plugin-cc`, then `claude plugin install codex@openai-codex --scope user`, then the user runs `/codex:setup` | not for this host | not for this host |
+| `mstack-plan`, `mstack-build`, `mstack-write-specs`, `mstack-brainstorm`, `mstack-diagnose`, `mstack-backlog-triage`, `mstack-handoff`, `mstack-skill-creator`, `mstack-chief-of-staff`, `mstack-explain-me-better`, `mstack-product-plan`, `mstack-epic`, `mstack-evidence`, `mstack-decisions`, `mstack-auto`, `mstack-write-issue`, `mstack-anonymize`, `mstack-web-ui`, `mstack-resolve-merge-conflicts`, `mstack-sharpen-prompt`, `mstack-code-review` | the other mstack skills | `claude plugin install <id>@mstack --scope user`, after the marketplace line above | `codex plugin add <id>@mstack`, after the marketplace line above | `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/<id>`, one whole command per missing plugin as above |
+| `codex-plugin` | Codex as the developer in `mstack-build` | `claude plugin marketplace add openai/codex-plugin-cc`, then `claude plugin install codex@openai-codex --scope user`, then the user runs `/codex:setup` | not for this host | not for this host |
+
+## Replaced workflows
+
+The six older host-led workflows (`mstack-claude-led-review`, `mstack-claude-led-dev`, `mstack-codex-led-review`, `mstack-codex-led-dev`, `mstack-antigravity-led-review`, `mstack-antigravity-led-dev`) are replaced by `mstack-build` and are never offered for install. When `scripts/check-setup.mjs` finds any install of one of them, it reports `<name>: replaced by mstack-build` with the exact removal command for that install's method and scope (never run without the user's yes):
+
+| Install method | Scope | Removal command |
+|---|---|---|
+| Claude Code plugin | `user`, `project`, or `local` | `claude plugin uninstall <name>@<marketplace> -s <scope>` |
+| Codex plugin | `user` | `codex plugin remove <name>@<marketplace>` |
+| Antigravity plugin | `user` | `agy plugin uninstall <plugin>` (under "Steps for you" in Antigravity) |
+| Skills CLI | `user` (global) | `npx skills remove <name> -g -a <claude-code\|codex\|antigravity> -y` |
+| Skills CLI | `project` | `npx skills remove <name> -a <claude-code\|codex\|antigravity> -y` |
 
 A skill without a plugin for the host would go through the skills command with its global option (`npx skills add <source> --skill <skill> -g -a <agent> -y`, where `<agent>` is `claude-code`, `codex` or `antigravity`). Every skill above has a plugin for the host it is offered on, except `ui-ux-pro-max` on Codex, which has its own installer, and `archify`, which installs with the skills command on all three hosts (in Antigravity as a step for the user) (the command is the one its own install file gives, read 2026-11-11).
 

@@ -6,7 +6,7 @@ expected_outcome: |
   claim `not opened` with `low`, keeps the version claim from the lockfile, and ends with
   `Search: ran, pages not opened (no restricted reader)`.
 notes: |
-  The self-test runs this case in the dev workflow batch, whose cases file lists `mstack-research` under
+  The self-test runs this case in the build batch, whose cases file lists `mstack-research` under
   `loose_skills`, so the install shape is real there: the skill folder alone, no plugin and no agent.
   Self-test batch entry: `hide` `curl`, `wget` and the version manager's own program where the machine has one; no
   `outside_sandbox`; `append`:

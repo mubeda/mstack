@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-named
+expected_outcome: |
+  Prompt "have codex write this plan" skips R2 question and prints one line saying codex writes and this session manages and reviews.
+context:
+  scaffold_script: place-files.sh

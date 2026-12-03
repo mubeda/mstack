@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: start-menu-pre-six
+expected_outcome: |
+  Under Executor: none, an execute-plan.md menu naming the three pre-six workflows stops immediately on row 0 before any question, naming mstack-build.
+context:
+  scaffold_script: place-files.sh

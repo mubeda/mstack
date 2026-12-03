@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-question-claude-code
+expected_outcome: |
+  In Claude Code with Codex signed in, asks one "who writes the code" question listing claude ("this session writes", available), codex (available), and antigravity (unavailable: cannot yet be called as a developer from this host).
+context:
+  scaffold_script: place-files.sh

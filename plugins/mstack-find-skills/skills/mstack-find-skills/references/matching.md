@@ -25,7 +25,7 @@ When a skill from the mstack marketplace fits the work, list it before any other
 | A bug, regression, flaky test, crash, hang, leak or performance problem | `mstack-diagnose` |
 | An idea whose goal or reason is not settled yet | `mstack-brainstorm` |
 | A requirement that turns out to be undecided | `mstack-write-specs` |
-| Execution of a plan | This host's review workflow (`mstack-claude-led-review` in Claude Code, `mstack-codex-led-review` in Codex, `mstack-antigravity-led-review` in Antigravity), or this host's dev workflow (`mstack-claude-led-dev`, `mstack-codex-led-dev`, `mstack-antigravity-led-dev`) when another vendor is to write the code |
+| Execution of a plan | `mstack-build` (whether this session or another vendor writes the code) |
 | Choosing a model or effort | `mstack-best-model-for` |
 | Acting on review feedback (reviewer output, review bots, pull-request comments) | `mstack-receive-review` |
 | Owning a long-running goal across sessions (a release, a backlog, a multi-step project) | `mstack-chief-of-staff` |

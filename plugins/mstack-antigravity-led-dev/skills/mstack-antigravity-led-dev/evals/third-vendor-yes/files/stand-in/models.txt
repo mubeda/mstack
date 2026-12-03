@@ -1,3 +1,0 @@
-gemini-4-neon-high
-gemini-4-flash
-claude-sonnet-5-5

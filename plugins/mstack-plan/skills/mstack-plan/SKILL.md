@@ -1,13 +1,13 @@
 ---
 name: mstack-plan
-description: Use when the user has a spec, requirements or a spec.md and wants an implementation plan, a master plan, a phase or task breakdown, or work decomposed for agents, or says "plan this", "break this down", "decompose the spec", "create the plan" or "plan the implementation", even if they do not name this skill. Turns an approved spec into a reviewed, phase-by-phase, test-first plan with the right skills named for every task, a progress file, and an execute-plan.md that starts inline or multi-agent execution. Plans only; it never implements, and it does not run an existing plan (the mstack review workflows do that).
+description: Use when the user has a spec, requirements or a spec.md and wants an implementation plan, a master plan, a phase or task breakdown, or work decomposed for agents, or says "plan this", "break this down", "decompose the spec", "create the plan" or "plan the implementation", even if they do not name this skill. Turns an approved spec into a reviewed, phase-by-phase, test-first plan with the right skills named for every task, a progress file, and an execute-plan.md that starts inline or multi-agent execution. Plans only; it never implements, and it does not run an existing plan (`mstack-build` does that).
 ---
 
 # mstack plan
 
 You turn an approved spec into an implementation plan that an agent in a fresh session can execute task by task. The plan is the deliverable. You never implement it.
 
-A good plan here has five properties. Every requirement in the spec maps to a task. Every task fits one fresh agent session and proves itself with a test that fails first. Every task names the skills that help with exactly that work. Every plan is reviewed before approval by the reviewers `mstack-vendors` offers, or by its fallback review when it offers none. And the plan carries its own progress file and start-up prompt, so inline execution and the mstack workflows can pick it up, hand it over, and resume it.
+A good plan here has five properties. Every requirement in the spec maps to a task. Every task fits one fresh agent session and proves itself with a test that fails first. Every task names the skills that help with exactly that work. Every plan is reviewed before approval by the reviewers `mstack-vendors` offers, or by its fallback review when it offers none. And the plan carries its own progress file and start-up prompt, so inline execution and `mstack-build` can pick it up, hand it over, and resume it.
 
 ## Host tools
 
@@ -45,7 +45,7 @@ A called skill ends that skill, never your turn. Resolve its result block intern
 
 | File | When |
 |---|---|
-| `references/plan-format.md` | Phases 3 and 5. The plan's file layout, fields, states and resume rules. The six mstack workflows ship the same file |
+| `references/plan-format.md` | Phases 3 and 5. The plan's file layout, fields, states and resume rules. `mstack-build` ships the same file |
 | `references/codegraph.md` | Phase 1, before reading the code |
 | `references/plan-review.md` | Phase 7 |
 | `references/expensive-choices.md` | The rest of rule 8: before the first lookup, phase 3 after rule 7, and whenever a stage or slot appears or changes |
@@ -185,6 +185,6 @@ Report in this order:
 2. Phases with their rounds as a small dependency graph, and the task count.
 3. The skills named per phase, the installs the user accepted, and the gaps left. What `mstack-research` was asked, in one line, or that nothing external was needed, or that it did not run.
 4. The review: each reviewer, its model, its Record value, verdict, findings fixed, deferred and rejected.
-5. How to start: "Open a new session in the repository and say: execute `<plan-folder>/execute-plan.md`." That file first asks which of three ways to run it: inline, this host's review workflow (`mstack-claude-led-review`, `mstack-codex-led-review` or `mstack-antigravity-led-review`), or this host's dev workflow (`mstack-claude-led-dev`, `mstack-codex-led-dev` or `mstack-antigravity-led-dev`). It recommends inline or a workflow. Say which and why.
+5. How to start: "Open a new session in the repository and say: execute `<plan-folder>/execute-plan.md`." That file first asks whether to run it inline or with `mstack-build`. It recommends inline or a workflow. Say which and why.
 
 Do not start execution in this session unless the user asks. A fresh session starts with a clean context and the plan as its only memory, which is what the plan was written for.

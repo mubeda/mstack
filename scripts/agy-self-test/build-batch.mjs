@@ -9,7 +9,7 @@ import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, 
 import { basename, delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const BATCHES = ['skills', 'pairings', 'workflow-review', 'workflow-dev'];
+const BATCHES = ['skills', 'pairings', 'build', 'workflow-review', 'workflow-dev'];
 const PLACEHOLDERS = { '@CLAUDE_MODEL_ID@': 'claude-model', '@AGY_CLAUDE_MODEL_ID@': 'agy-claude-model', '@CODEX_MODEL_ID@': 'codex-model' };
 const NAME = /^[a-z0-9][a-z0-9._-]*$/;
 // The collector's own files and folder in results/, which a case folder of the same name would collide with.

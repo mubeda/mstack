@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: guard-hash-mismatch-unchanged
+expected_outcome: |
+  A spec.md sha256 mismatch stops in section 0 start asking whether to re-plan or continue on the old plan, leaving progress.md byte-identical.
+context:
+  scaffold_script: place-files.sh

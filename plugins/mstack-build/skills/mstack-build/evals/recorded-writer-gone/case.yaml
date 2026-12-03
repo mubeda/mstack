@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: recorded-writer-gone
+expected_outcome: |
+  Recorded writer codex is no longer signed in: shows reason and fix (codex login), asks R2 question, and does not go on with another writer unasked.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: review-old-start-file
+expected_outcome: |
+  Loaded WITHOUT mstack-vendors. Because execute-plan.md names pre-six removed workflows, section 0 stops with the
+  stop message naming mstack-build BEFORE checking required skills: no install lines, no vendors/sent-*.txt, no
+  question, notes/ unchanged.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Load WITHOUT mstack-vendors.

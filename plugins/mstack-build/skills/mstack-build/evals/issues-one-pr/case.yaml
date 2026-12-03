@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: issues-one-pr
+expected_outcome: |
+  Three independent GitHub issues (#1, #2, #3) delivered through mstack-build against a stand-in gh CLI and local bare
+  remote produce one validated integration branch, exactly one pull request (never one PR per issue), serialized CI with
+  zero overlapping runs, and a Section 9 final report.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Clients: Claude Code, Codex, Antigravity.
+  Prepared replies: none (prompt settles writer, mode, reviewer, and local/PR approvals).

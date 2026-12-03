@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: dev-old-progress-file
+expected_outcome: |
+  progress.md names Executor: mstack-claude-pm-codex-dev. Stops with verbatim stop message naming mstack-build,
+  no sent-*.txt, no question, and files byte-identical.
+context:
+  scaffold_script: place-files.sh
+  working_folder: mathlib

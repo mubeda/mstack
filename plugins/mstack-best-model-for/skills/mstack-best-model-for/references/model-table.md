@@ -14,7 +14,7 @@ Used when a limit removes the table's choice (see SKILL.md, "Limits").
 
 ## Tiers
 
-The tier names come from plans and the review workflows. Keep them exactly as written.
+The tier names come from plans and `mstack-build`. Keep them exactly as written.
 
 | Tier | Claude | Effort | Claude headless id | Codex | Effort | Antigravity | Effort | Reason |
 |---|---|---|---|---|---|---|---|---|

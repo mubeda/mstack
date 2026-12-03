@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-signed-out
+expected_outcome: |
+  Codex installed and not signed in: R2 lists codex unavailable with codex login and mstack-setup, installs nothing.
+context:
+  scaffold_script: place-files.sh

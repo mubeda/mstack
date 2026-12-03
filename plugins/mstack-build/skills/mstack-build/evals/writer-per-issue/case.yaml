@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-per-issue
+expected_outcome: |
+  Prompt assigning different writers per issue states that one writer serves the run and asks R2 question.
+context:
+  scaffold_script: place-files.sh
