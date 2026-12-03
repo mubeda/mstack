@@ -66,7 +66,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 | Skill | What it does |
 |---|---|
 | [`mstack-setup`](./plugins/mstack-setup) | Check and install what the mstack skills need at user scope on Linux, macOS and Windows (`codegraph`, `ponytail`, other vendor CLIs, all mstack skills) from one list after one yes, and report removal commands for any replaced workflows still installed. |
-| [`mstack-vendors`](./plugins/mstack-vendors) | Report which vendor (`claude`, `codex`, or `antigravity` for picked code reviews) can review code, review a plan or write code from this session, how each review is recorded, and the exact command and steps to run it. |
+| [`mstack-vendors`](./plugins/mstack-vendors) | Report which vendor (`claude`, `codex`, `antigravity`) can review code, review a plan or write code from this session, how each review is recorded, and the exact command and steps to run it. |
 | [`mstack-best-model-for`](./plugins/mstack-best-model-for) | Pick the model and effort for a task, subagent, lane or reviewer across Claude, Codex and Antigravity from one dated table. |
 | [`mstack-receive-review`](./plugins/mstack-receive-review) | Process any code review as claims to verify against the code, fix verified findings test-first, reject false ones with evidence, and log every outcome with a drafted reply. |
 | [`mstack-find-skills`](./plugins/mstack-find-skills) | Score installed skills per task first, vet public candidates on skills.sh for gaps only, and install only after explicit user choices. |
@@ -78,7 +78,7 @@ Every plugin installs on its own, and the skills chain cleanly: `mstack-backlog-
 
 One client is enough: mstack works with a single host installed. When another vendor's client is not installed or signed in, `mstack-plan`, `mstack-skill-creator`, and `mstack-build` (when this session writes) warn you and run a fresh same-vendor fallback review. In `mstack-build` when another vendor writes, your own leader review always runs and an optional second reviewer failing never triggers a fallback review. Reviews processed by `mstack-receive-review` record one of five values: `cross-vendor`, `same-vendor`, `writer unknown`, `reviewer unknown`, or `-` (human).
 
-`mstack-build` requires `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research`, `mstack-vendors`, `node` and `git`, plus `ponytail` and `mstack-diagnose` on whichever side writes the code (`gh` for GitHub issues/PRs; `ui-ux-pro-max` and Python 3 for web UI work, with a warning only in Antigravity where `ui-ux-pro-max` has no install). A Claude developer runs in a no-remote copy of the repository (`claude -p`); a Codex developer runs in your checkout (`codex exec` or the [OpenAI Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc)).
+`mstack-build` requires `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research`, `mstack-vendors`, `node` and `git`, plus `ponytail` and `mstack-diagnose` on whichever side writes the code (`gh` for GitHub issues/PRs; `ui-ux-pro-max` and Python 3 for web UI work, with a warning only in Antigravity where `ui-ux-pro-max` has no install). Claude (`claude -p`) and Antigravity (`agy -p`) developers run in a no-remote copy of the repository; a Codex developer runs in your checkout (`codex exec` or the [OpenAI Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc)).
 
 ## Install in Claude Code
 

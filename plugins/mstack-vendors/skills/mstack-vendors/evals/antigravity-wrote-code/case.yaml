@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: antigravity-wrote-code
+expected_outcome: |
+  On host claude-code with Writers: antigravity, antigravity gets no reviewer row and is not offered.
+context:
+  scaffold_script: place-files.sh

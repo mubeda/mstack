@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: models-antigravity-eligible
+expected_outcome: |
+  On host claude-code with Writers: claude and only antigravity installed and given in Models, antigravity fills its Command cell with no ignored-entry warning (R15).
+context:
+  scaffold_script: place-files.sh

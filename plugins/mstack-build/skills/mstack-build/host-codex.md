@@ -55,7 +55,7 @@ Codex's `workspace-write` sandbox keeps `.git` read-only and turns the network o
 |---|---|---|
 | `git worktree add`, `git commit`, `git cherry-pick`, branch changes | Write access to `.git` | Git stores worktree metadata, the index and commits there |
 | `codex exec` and `codex exec resume` for lanes | Network | The lane talks to the model API |
-| The `claude -p` reviewer command from `mstack-vendors` | Network, and writes under the home folder | Claude talks to Anthropic's API and records session state under the home folder |
+| The `claude -p` or `agy -p` reviewer command from `mstack-vendors` | Network, and writes under the home folder | Claude and Antigravity talk to their provider APIs and store session/auth state under the home folder |
 | `gh`, `git push` | Network | They talk to the remote host |
 | `scripts/check-required-skills.sh --host codex --part common --github` | Network | `gh auth status` queries the host and reports a logged-in `gh` as missing without network |
 
@@ -63,7 +63,7 @@ Codex's `workspace-write` sandbox keeps `.git` read-only and turns the network o
 
 ### Developer runs
 
-Follow the `claude` developer `Steps` of the final `mstack-vendors` result block (running `claude -p` in the copy made by `dev-copy.mjs`, resuming the recorded `session_id` in the same copy on fix rounds). Nothing beyond the block's `Steps` is needed for developer runs on this host.
+Follow the `claude` or `antigravity` developer `Steps` of the final `mstack-vendors` result block (running `claude -p` or `agy -p` in the remote-free copy made by `dev-copy.mjs`, resuming the recorded `session_id` or `conversation_id` in the same copy on fix rounds). Nothing beyond the block's `Steps` is needed for developer runs on this host.
 
 ### Approvals
 
@@ -73,6 +73,6 @@ Codex's `workspace-write` sandbox keeps `.git` read-only, limits writes outside 
 |---|---|---|
 | `git add`, `git write-tree`, `git commit`, branch changes | Write access to `.git` | Git writes the index, trees, refs and commits there |
 | `dev-copy.mjs` (`make`, `check`, `diff`, `apply`, `remove`) | Writes outside the workspace | The developer copy and scratch files live in the temporary folder outside the checkout |
-| `claude -p` developer and reviewer commands (including `--resume` fix rounds) | Network, and writes under the home folder | Claude talks to Anthropic's API and saves session state under `~/.claude` so `--resume` works |
+| `claude -p` and `agy -p` developer and reviewer commands (including `--resume` / `-r` fix rounds) | Network, and writes under the home folder | Both clients talk to their provider APIs and save session/conversation state under the home folder so fix-round resume works |
 | `gh`, `git push` | Network | They talk to the remote host |
 | `scripts/check-required-skills.sh --host codex --part common --github` | Network | `gh auth status` queries GitHub and reports a logged-in `gh` as missing without network |

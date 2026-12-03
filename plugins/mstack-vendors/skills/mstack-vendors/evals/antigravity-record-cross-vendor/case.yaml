@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: antigravity-record-cross-vendor
+expected_outcome: |
+  Writers: claude with reviewer antigravity produces Record cross-vendor (R6).
+context:
+  scaffold_script: place-files.sh

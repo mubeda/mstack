@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: three-vendors-claude-code
+expected_outcome: |
+  On host claude-code with Writers: claude and both codex and antigravity available, both rows appear in order codex then antigravity, no claude row appears, Recommend: codex, and Steps decode both.
+context:
+  scaffold_script: place-files.sh

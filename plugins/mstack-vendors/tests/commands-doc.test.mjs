@@ -103,3 +103,44 @@ test('references/commands.md host sections and fallback do not contradict ## Pic
   const fb = section(text, 'The fallback review');
   assert.match(fb, /for a fallback review.*never start/i, 'Antigravity fallback rule must scope the ban to fallback reviews');
 });
+
+test('references/commands.md generalizes the Antigravity reviewer command and NDJSON decoding to ordinary reviews', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  assert.doesNotMatch(text, /\*\*The `antigravity` review command\*\*[^\n]*picked `code review` groups only/i);
+  const top = text.split(/^## Claude Code\s*$/m)[0];
+  assert.match(top, /\[antigravity available\]|\[antigravity reviewer\]/i, 'ordinary review steps must decode antigravity NDJSON output');
+  assert.match(top, /result\.response/, 'ordinary review steps must read result.response');
+  assert.match(top, /start agy interactively once to sign in/, 'ordinary review steps must include sign-in hint');
+  assert.match(top, /every `available` reviewer row|chosen reviewer\(s\)/i, 'ordinary review steps must run confirmed selected available rows');
+});
+
+test('references/commands.md defines the Antigravity developer command and R3/R4 copy steps', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  const devCopySec = section(text, 'A developer in a copy');
+  assert.match(devCopySec, /\*\*The `antigravity` developer command\*\*/);
+  const cmdMatch = devCopySec.match(/\*\*The `antigravity` developer command\*\*[^\n]*\n\n```text\n([^\n]+)\n```/);
+  assert.ok(cmdMatch, 'missing fenced command block for Antigravity developer command');
+  const cmd = cmdMatch[1];
+  assert.match(cmd, /GIT_CONFIG_GLOBAL="<gitConfig>"/);
+  assert.match(cmd, /GIT_CONFIG_SYSTEM="<gitConfig>"/);
+  assert.match(cmd, /--dangerously-skip-permissions/);
+  assert.match(cmd, /--output-format stream-json/);
+  assert.match(cmd, /--model <model>/);
+  assert.match(devCopySec, /-r <conversation id>/);
+  assert.match(devCopySec, /always-proceed/);
+  assert.match(devCopySec, /permission check failed|Permission denied/);
+  assert.match(devCopySec, /pre-invocation|per-round/i);
+  assert.match(devCopySec, /byte-identical|preserve the failed copy/i);
+  assert.match(devCopySec, /status --porcelain --ignored/, 'failed-resume dirty check must include ignored files');
+  assert.match(devCopySec, /\.mstack-plan\//, 'pinned patch check must account for .mstack-plan/ outside-checkout plans');
+  assert.match(devCopySec, /effort-suffixed|matching model id suffix/i, 'antigravity fix-round escalation must carry effort-suffixed model id');
+  assert.match(devCopySec, /before.*apply|pinned candidate/i);
+});
+
+test('references/commands.md ## Two reviewers runs sequentially on Antigravity and allows parallel on Claude Code and Codex', () => {
+  const text = readFileSync(commandsPath, 'utf8');
+  const twoSec = section(text, 'Two reviewers');
+  assert.doesNotMatch(twoSec, /only on the host `antigravity`/i);
+  assert.match(twoSec, /antigravity.*one after the other|one after the other.*antigravity/is);
+  assert.match(twoSec, /claude-code.*codex.*same time|parallel/is);
+});

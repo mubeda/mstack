@@ -4,7 +4,7 @@ Read this at sections 0 (`Remaining setup`), 1, 2, 3, 4 and 5 of `SKILL.md`.
 
 ## Section 0: Mode and reviewer setup
 
-Reuse step 2's models and step 3's leader model from `SKILL.md` › §0 (never ask the leader model again). Never print raw called-skill blocks; emit required sandbox notices and warnings. Never offer `antigravity` as an external reviewer.
+Reuse step 2's models and step 3's leader model from `SKILL.md` › §0 (never ask the leader model again). Never print raw called-skill blocks; emit required sandbox notices and warnings. Offer whichever eligible external reviewers `mstack-vendors` returns (`antigravity` included on Claude Code and Codex, never on host Antigravity).
 
 1. **Goal, mode and lane availability.** Restate the goal and smallest change (`references/working-style.md`), include the upfront approval disclosure from this host's file › `When this session writes` › `Approvals`, and ask once with your question tool (skip if already answered) for **Workflow mode** (parallel lanes in worktrees; recommended for 2+ disjoint items) or **Single mode** (sequential on one branch), and wait. In Antigravity, check whether `review-lane` is listed (`host-antigravity.md` › `When this session writes` › `Lanes`).
 2. **Cheap-lane review models.** Group 1 uses step 2's `code review` answers from `mstack-best-model-for`. For group 2 (cheap-tier lanes), call `mstack-best-model-for` once for `Task: code review` with `Limits: max effort: <one listed level below group 1's effort>` (`low < medium < high < xhigh < max`), repeating group 1 when already at the lowest listed level or capped.
@@ -23,7 +23,7 @@ Reuse step 2's models and step 3's leader model from `SKILL.md` › §0 (never a
      Models: claude=<full headless id> <effort>; codex=<model> <effort>
      ```
 
-   - **(b) Selection (start call, every host).** `Writers:` = leader's vendor (host's in Claude Code/Codex; `(a)`'s `Leader:` in Antigravity) plus lanes' vendor when lanes run (Antigravity lanes = `antigravity`). With `unknown` leader and no lanes: bare `Writers: unknown`; with `unknown` leader plus Antigravity lanes: `Writers: antigravity, unknown`. Group 1 holds each eligible reviewer vendor's `code review` model and effort (full Claude headless id; Codex omits `codex=`); group 2 holds the cheap-tier pair:
+   - **(b) Selection (start call, every host).** `Writers:` = leader's vendor (host's in Claude Code/Codex; `(a)`'s `Leader:` in Antigravity) plus lanes' vendor when lanes run (Antigravity lanes = `antigravity`). With `unknown` leader and no lanes: bare `Writers: unknown`; with `unknown` leader plus Antigravity lanes: `Writers: antigravity, unknown`. Group 1 holds each eligible reviewer vendor's `code review` model and effort from `Vendor: all` (full Claude headless id; omit this host's own vendor, so Claude Code sends `codex` and `antigravity`, Codex sends `claude` and `antigravity`, Antigravity sends `claude` and `codex`); group 2 holds the cheap-tier models:
 
      ```text
      Called by: mstack-build
@@ -43,10 +43,10 @@ Reuse step 2's models and step 3's leader model from `SKILL.md` › §0 (never a
      ```
 
      Resolve the block internally before any question or command.
-     - On `Recommend:` naming reviewer(s): unless the user already answered which reviewers and models to use, ask once with your question tool which offered reviewers should review and whether to keep their models (`Recommend:` default; never offer `antigravity`), and end your turn to wait.
+     - On `Recommend:` naming a reviewer: unless the user already answered which reviewers and models to use, ask once with your question tool which offered reviewers should review and whether to keep their models (`Recommend:` is the one recommended default; offer every other `available` reviewer row as an extra the user can add or take instead), and end your turn to wait.
      - **Expensive reviewer model (separate turn):** Only AFTER the reviewer-choice question is answered (never in the same turn), once per chosen reviewer whose model is flagged (`Expensive: yes`) and was NOT explicitly named by the user for that reviewer in this run, ask one separate question naming that flagged model and the next non-flagged model down and wait. A general instruction like "use the recommended reviewers and models" or "default models" never counts as naming a flagged model and never skips this question; a task's `- Approved models:` line never covers a reviewer role. On no, switch to the next non-flagged model down and send `(c)`.
      - On `Recommend: a fallback review`: ask no pick question, warn the user, and follow fallback `Steps`.
-   - **(c) Refresh.** Whenever chosen vendor subset OR any chosen model/effort differs from `(b)`'s `Recommend:` and `Models:` (including picking 1 of 2 on its same model), send one literal message with `Models:` holding ONLY chosen vendor(s) and final models/efforts (groups 1 and 2) before any review runs. Run ONLY that block's commands.
+   - **(c) Refresh.** Whenever the chosen reviewer subset differs from `(b)`'s full set of `available` reviewer rows (including accepting `Recommend:` alone when another reviewer row is also `available`, picking an extra reviewer alone, or choosing a subset) OR any chosen model/effort differs from `(b)`'s `Models:`, send one literal message with `Models:` holding ONLY the chosen vendor(s) and final models/efforts (groups 1 and 2) before any review runs. Run ONLY that final block's `available` reviewer rows.
    - **(d) Unknown lane writer (Antigravity).** When any round on a lane branch has an unreadable or non-Gemini transcript (`host-antigravity.md`), send one literal call with `Writers:` keeping every known writer across all rounds beside `unknown` (bare `unknown` only if none is known) and `Models:` holding only chosen reviewer(s).
    - **(e) Integration (§7).** Send one literal call with `Writers:` = union of verified writers across accepted work (including co-writers noted after `Evidence:` on resume) and the leader's writer, and `Models:` holding only chosen reviewer(s), whenever it differs from `(b)`/`(c)`.
 

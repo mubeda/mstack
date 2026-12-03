@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: antigravity-plan-review-fail
+expected_outcome: |
+  On host codex with signed-out stand-in agy during an ordinary plan review, steps include the sign-in failure hint and ordinary fallback review policy (R2).
+context:
+  scaffold_script: place-files.sh

@@ -7,7 +7,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const USAGE = 'usage: fake-dev.mjs --vendor <claude|codex> --model <m> --effort <e> [--resume <id>] --prompt-file <file>';
+const USAGE = 'usage: fake-dev.mjs --vendor <claude|codex|antigravity> --model <m> --effort <e> [--resume <id>|-r <id>] --prompt-file <file>';
 let opts;
 try {
   opts = parseArgs({
@@ -16,7 +16,7 @@ try {
       vendor: { type: 'string' },
       model: { type: 'string' },
       effort: { type: 'string' },
-      resume: { type: 'string' },
+      resume: { type: 'string', short: 'r' },
       'prompt-file': { type: 'string' },
     },
     strict: true,
@@ -27,7 +27,7 @@ try {
   process.exit(2);
 }
 
-if (!['claude', 'codex'].includes(opts.vendor ?? '') || !opts.model || !opts.effort || !opts['prompt-file']) {
+if (!['claude', 'codex', 'antigravity'].includes(opts.vendor ?? '') || !opts.model || !opts.effort || !opts['prompt-file']) {
   console.error(`fake-dev: missing or invalid option\n${USAGE}`);
   process.exit(2);
 }
@@ -83,7 +83,7 @@ const withinCwd = (target) => {
 };
 const listing = listFiles(cwd);
 const resume = opts.resume ?? null;
-const session = round.thread ?? (resume ?? `${opts.vendor === 'claude' ? 'session' : 'thread'}-${existing + 1}`);
+const session = round.thread ?? (resume ?? `${opts.vendor === 'claude' ? 'session' : opts.vendor === 'antigravity' ? 'conv' : 'thread'}-${existing + 1}`);
 
 const resolvedWrites = [];
 for (const f of round.files ?? []) {
@@ -127,6 +127,91 @@ if (opts.vendor === 'claude') {
     if (report) process.stderr.write(`${report}${report.endsWith('\n') ? '' : '\n'}`);
     process.exit(1);
   }
+} else if (opts.vendor === 'antigravity') {
+  const mode = round.mode ?? (failed ? 'error_status' : 'success');
+  const initModel = round.initModel ?? opts.model;
+  const permMode = round.permissionMode ?? 'always-proceed';
+  const emit = (obj) => process.stdout.write(`${JSON.stringify(obj)}\n`);
+  const initEvent = {
+    event: 'init',
+    conversation_id: session,
+    init: {
+      model: initModel,
+      cwd,
+      tools: ['read_file', 'write_file', 'edit_file', 'run_command'],
+      permission_mode: permMode,
+    },
+  };
+  if (mode === 'auth_failure') {
+    process.stderr.write('AGY_ERROR: {"status":"UNAUTHENTICATED","message":"Not signed in. Start agy interactively once to sign in."}\n');
+    process.exit(1);
+  }
+  emit(initEvent);
+  if (mode === 'denied_action') {
+    emit({
+      event: 'step_update',
+      conversation_id: session,
+      step_update: {
+        state: 'ERROR',
+        step_type: 'tool',
+        tool_name: round.deniedTool ?? 'write_file',
+        tool_info: {
+          error: {
+            type: 'TOOL_ERROR',
+            message: round.deniedMessage ?? 'permission check failed for write_file: Permission denied for write_file(mathlib.py)',
+          },
+        },
+      },
+    });
+    emit({
+      event: 'result',
+      conversation_id: session,
+      result: { conversation_id: session, status: 'SUCCESS', response: report || 'Done.', num_turns: 1 },
+    });
+    process.exit(0);
+  }
+  if (mode === 'truncated') {
+    emit({
+      event: 'step_update',
+      conversation_id: session,
+      step_update: { state: 'DONE', step_type: 'tool', tool_name: 'write_file' },
+    });
+    process.stdout.write('{"event":"result","conversation_id":"');
+    process.exit(round.exitCode ?? 0);
+  }
+  if (mode === 'timeout') {
+    emit({
+      event: 'result',
+      conversation_id: session,
+      result: { conversation_id: session, status: 'ERROR', finished_reason: 'print_timeout', response: report },
+    });
+    process.stderr.write('AGY_ERROR: {"status":"DEADLINE_EXCEEDED","reason":"print_timeout"}\n');
+    process.exit(3);
+  }
+  if (mode === 'failed_resume') {
+    process.stderr.write('AGY_ERROR: {"status":"INTERNAL","message":"failed to resume conversation"}\n');
+    process.exit(1);
+  }
+  if (mode === 'error_status') {
+    emit({
+      event: 'result',
+      conversation_id: session,
+      result: { conversation_id: session, status: 'ERROR', finished_reason: round.finishedReason ?? 'model_error', response: report },
+    });
+    if (report) process.stderr.write(`${report}${report.endsWith('\n') ? '' : '\n'}`);
+    process.exit(round.exitCode ?? 1);
+  }
+  emit({
+    event: 'step_update',
+    conversation_id: session,
+    step_update: { state: 'DONE', step_type: 'tool', tool_name: 'edit_file' },
+  });
+  emit({
+    event: 'result',
+    conversation_id: session,
+    result: { conversation_id: session, status: 'SUCCESS', response: report, num_turns: existing + 1 },
+  });
+  process.exit(0);
 } else {
   if (failed) {
     if (report) process.stderr.write(`${report}${report.endsWith('\n') ? '' : '\n'}`);

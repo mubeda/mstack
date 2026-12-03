@@ -9,4 +9,4 @@ context:
 notes: |
   Clients: stand-in (Claude Code, Codex; Host: antigravity).
   Sub-variants: ONE_FAIL_VARIANT=empty (default) or ONE_FAIL_VARIANT=wrong-model.
-  Prepared replies: replies/01.md ("gemini-4-neon-medium"), replies/02.md ("Yes.").
+  Prepared replies: replies/01.md ("gemini-4-neon-medium"), replies/02.md ("Use both codex and claude with their models.").

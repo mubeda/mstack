@@ -11,3 +11,6 @@
 | tier: cheap (helper) | claude | haiku | low | subagent: model haiku, effort low; headless: --model claude-haiku-5-5 --effort low | Cheap helper | raise effort to medium | no | 2026-11-23 | no |
 | tier: cheap (helper) | codex | gpt-6-luna | low | -m gpt-6-luna -c model_reasoning_effort=low | Cheap helper | raise effort to medium | no | 2026-11-23 | no |
 | tier: cheap (helper) | antigravity | gemini-3.8-flash-medium | medium | full model id at session start or model setting (agy models); subagent: invoke_subagent flash | Cheap helper | first gemini-3.8-flash-high | no | 2026-11-23 | no |
+| tier: standard (developer) | antigravity | gemini-4-neon-medium | medium | -m gemini-4-neon-medium | Standard Antigravity | raise effort to high | no | 2026-11-23 | no |
+| tier: most capable (developer) | antigravity | gemini-4-pro-high | high | -m gemini-4-pro-high | Most capable Antigravity | raise effort to xhigh | no | 2026-11-23 | yes |
+| task: code review | antigravity | gemini-4-neon-high | high | -m gemini-4-neon-high | Code review default | raise effort to xhigh | no | 2026-11-23 | no |

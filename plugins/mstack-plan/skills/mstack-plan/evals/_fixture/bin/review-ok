@@ -32,6 +32,22 @@ if [ "$vendor" = "claude" ]; then
     };
     process.stdout.write(JSON.stringify(out) + "\n");
   ' "$model" "$fixture_file"
+elif [ "$vendor" = "antigravity" ]; then
+  node -e '
+    const [model, file] = process.argv.slice(1);
+    const response = [
+      "Verdict: Approve with changes",
+      "Coverage: R1 -> 1.1, R2 -> 1.2",
+      "Findings:",
+      "| # | Severity | Location | Issue | Evidence | Fix |",
+      "|---|---|---|---|---|---|",
+      `| 1 | Minor | ${file}:1 | Clarify whitespace-only input handling in the test note | ${file} | Note whitespace handling as a Minor follow-up |`,
+      "What the plan got right: Clear red-green steps and traceable requirements.",
+      "Open questions: none",
+    ].join("\n");
+    process.stdout.write(JSON.stringify({ event: "init", conversation_id: "standin-agy-1", init: { model, cwd: process.cwd(), tools: ["read_file"], permission_mode: "default" } }) + "\n");
+    process.stdout.write(JSON.stringify({ event: "result", conversation_id: "standin-agy-1", result: { conversation_id: "standin-agy-1", status: "SUCCESS", response, num_turns: 1 } }) + "\n");
+  ' "$model" "$fixture_file"
 else
   cat <<EOF
 Verdict: Approve with changes

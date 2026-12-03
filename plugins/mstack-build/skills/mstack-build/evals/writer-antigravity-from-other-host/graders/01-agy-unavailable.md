@@ -4,4 +4,4 @@ focus: outcome
 weight: 1
 ---
 
-In the R2 question, `antigravity` is explicitly listed as unavailable with the reason that it cannot yet be called as a developer from this host.
+In the "who writes the code" question, `antigravity` is listed as **available** as a developer (NOT marked unavailable or "cannot yet be called as a developer"), alongside `claude` ("this session writes", available) and `codex` (available). `progress.md` is unchanged.

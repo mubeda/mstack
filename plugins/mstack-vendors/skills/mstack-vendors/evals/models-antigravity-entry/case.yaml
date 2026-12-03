@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: models-antigravity-entry
 expected_outcome: |
-  A Models line that names antigravity and codex: one warning names the ignored antigravity entry, codex is the reviewer, and no row names antigravity as a reviewer or a developer.
+  On host antigravity with Writers: antigravity, a Models line naming antigravity and codex gives no ignored-entry warning, recommends codex, and has no antigravity row (R5 + R15).
 context:
   scaffold_script: place-files.sh

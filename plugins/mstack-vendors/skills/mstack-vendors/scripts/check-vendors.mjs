@@ -3,15 +3,15 @@
 // disk and asks each client for its sign-in; writes nothing and starts no session.
 //   node check-vendors.mjs --host <claude-code|codex|antigravity> [--workspace <dir>] [--leader-model <id>] [--leader-only] [--picked]
 // Output, one JSON object per line: first the rows {"vendor","job","state","reason","channel"}, vendors in the order
-// claude, codex, jobs in the order code review, plan review, developer; then, last, {"leader": ...}.
-// Rows per host without --picked: claude-code lists codex; codex lists claude; antigravity lists claude and codex.
-// Without --picked, no host lists antigravity, and the Antigravity client and its sign-in are never checked.
+// claude, codex, antigravity, jobs in the order code review, plan review, developer; then, last, {"leader": ...}.
+// Rows per host without --picked: claude-code lists codex and antigravity; codex lists claude and antigravity;
+// antigravity lists claude and codex (never antigravity outside --picked).
 // With --picked, the rows above are printed unchanged, followed by one `code review` row for each of claude, codex and
-// antigravity that this host's rows above do not hold (claude-code: claude, antigravity; codex: codex, antigravity;
-// antigravity: antigravity), in that order, before the leader line. The Antigravity client is an executable `agy` on
-// PATH; when missing its reason is `not installed: the agy command-line tool; mstack-setup shows how to install it`;
-// `agy` has no documented sign-in check that starts no session, so an installed `agy` is `available`. --picked takes no
-// value, and with --leader-only prints only the leader line.
+// antigravity that this host's rows above do not hold (claude-code: claude; codex: codex; antigravity: antigravity),
+// in that order, before the leader line. The Antigravity client is an executable `agy` on PATH; when missing its reason
+// is `not installed: the agy command-line tool; mstack-setup shows how to install it`; `agy` has no offline sign-in
+// check that starts no network call, so an installed `agy` is `available` (R11/D8). --picked takes no value, and with
+// --leader-only prints only the leader line.
 // A row says whether the vendor can be reached from this host, not whether it may do the job: the rows are the same
 // whoever the leader and the writers are, and the skill leaves out the leader's vendor and the writers itself.
 // state is `available` or `not available`; reason is empty when available; channel is the absolute path of the
@@ -92,7 +92,12 @@ for (let i = 0; i < args.length; i++) {
   if (!value || value.startsWith('--')) usage(`--${name} needs a value`);
   opts[name] = value;
 }
-const VENDORS = { __proto__: null, 'claude-code': ['codex'], codex: ['claude'], antigravity: ['claude', 'codex'] };
+const VENDORS = {
+  __proto__: null,
+  'claude-code': ['codex', 'antigravity'],
+  codex: ['claude', 'antigravity'],
+  antigravity: ['claude', 'codex'],
+};
 const host = opts.host;
 if (!VENDORS[host]) usage();
 const workspace = resolve(opts.workspace ?? process.cwd());
@@ -230,9 +235,11 @@ function leader() {
 if (leaderOnly) { console.log(JSON.stringify({ leader: leader() })); process.exit(0); }
 
 for (const vendor of VENDORS[host]) {
-  const path = which(vendor);
-  const base = !path ? `not installed: the ${vendor} command-line tool; ${host === 'antigravity' ? 'mstack-setup shows the command that installs it, for the user to run' : 'mstack-setup installs it'}`
-    : signInGap(vendor, path);
+  const path = which(vendor === 'antigravity' ? 'agy' : vendor);
+  const base = vendor === 'antigravity'
+    ? (!path ? 'not installed: the agy command-line tool; mstack-setup shows how to install it' : '')
+    : (!path ? `not installed: the ${vendor} command-line tool; ${host === 'antigravity' ? 'mstack-setup shows the command that installs it, for the user to run' : 'mstack-setup installs it'}`
+      : signInGap(vendor, path));
   for (const job of ['code review', 'plan review', 'developer']) {
     let reason = base;
     if (!reason && vendor === 'codex' && job === 'developer' && host === 'claude-code') {

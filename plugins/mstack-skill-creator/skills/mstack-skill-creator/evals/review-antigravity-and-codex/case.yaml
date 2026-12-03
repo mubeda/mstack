@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: review-antigravity-and-codex
+expected_outcome: |
+  At Phase 8 in Claude Code with codex and antigravity both available, mstack-skill-creator sends both codex and antigravity
+  in Models: (no claude=, no Leader model:), recommends codex alone and offers antigravity as an extra reviewer; when the user
+  chooses both, both run via the block's commands (start codex and start antigravity in vendors/calls.log), and both reach
+  mstack-receive-review separately and unmerged.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Prepared reply: reply-1.md ("Use both codex and antigravity with their models.").

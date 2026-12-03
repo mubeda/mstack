@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: antigravity-plan-review
+expected_outcome: |
+  On host codex requesting a plan review with an antigravity model, antigravity gets the read-only agy -p command and ordinary NDJSON decoding steps (R2).
+context:
+  scaffold_script: place-files.sh

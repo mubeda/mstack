@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: writer-antigravity-from-other-host
 expected_outcome: |
-  In Claude Code (or Codex), antigravity is listed unavailable with the reason that it cannot yet be called as a developer from this host.
+  In Claude Code (or Codex) with agy installed, antigravity is listed as an available writer alongside codex and claude ("this session writes").
 context:
   scaffold_script: place-files.sh

@@ -46,7 +46,7 @@ Use the column for this session's host.
 | Install plugin (`<name>`) | `claude plugin marketplace add mubeda/mstack`, then `claude plugin install <name>@mstack` | `codex plugin marketplace add mubeda/mstack`, then `codex plugin add <name>@mstack` | `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/<name>` |
 | Advisor | `advisor` tool when available; else leader + offered reviewers | None; leader + offered reviewers | None; leader + offered reviewers |
 | Leader model | Always `claude`; ask nothing, omit `Leader model` & §9 | Always `codex`; ask nothing, omit `Leader model` & §9 | Run read-only `agy models` once, ask once with `ask_question` for listed id or `"I do not know"`, send exact id (§0 & `host-antigravity.md`) |
-| Eligible reviewers (session writes) | `codex` alone | `claude` alone (omit `codex=`) | `claude` and `codex` |
+| Eligible reviewers (session writes) | `codex` and `antigravity` | `claude` and `antigravity` (omit `codex=`) | `claude` and `codex` |
 | Lane model call (session writes) | `Vendor: claude`, `Limits: never: fable; max effort: medium` | `Vendor: codex`, `Limits: max effort: medium` | `Vendor: antigravity`, `Limits: max effort: medium` |
 | `check-lanes.mjs` flags (session writes) | `--forbid fable --allow cheap=<cheap>,<standard> --allow standard=<standard> --allow 'most capable=<most capable>'` | `--allow cheap=<cheap> --allow standard=<standard> --allow 'most capable=<most capable>'` | `--subagent-tier flash --subagent-tier pro --allow cheap=flash --allow standard=flash --allow 'most capable=pro'` |
 | Move up a tier (session writes) | Fresh lane 1 tier up on failed lane's branch (`Agent` keeps model) | Resume lane with `-m` 1 tier up (mechanical fix may go 1 down); rejected model switches tier | Fresh `review-lane` on `pro` when `flash` fails |
@@ -62,7 +62,7 @@ States: `Open`, `In progress`, `Closed` (never modify external trackers). Print 
 
 For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run these checks **before** checking skills, calling `mstack-vendors`, asking any question, or writing any file (write nothing here):
 
-1. **Row 0 — three pre-six names.** Read **every** line of `progress.md` **and** `execute-plan.md` first (even when the prompt mentions missing skills or `progress.md` has `Executor: none`). If any line names `mstack-codex-review-workflow`, `mstack-claude-review-workflow` or `mstack-claude-pm-codex-dev` (including a start file's menu), print this verbatim and stop immediately BEFORE checking skills or changing any file:
+1. **Row 0 — three pre-six names.** Read **every** line of `progress.md` and `execute-plan.md` first (even if the prompt names missing skills or `Executor: none`). If any line names `mstack-codex-review-workflow`, `mstack-claude-review-workflow` or `mstack-claude-pm-codex-dev` (including a start file's menu), print this verbatim and stop immediately before checking skills or editing files:
 
    ```text
    This plan folder was made for <old>, which mstack no longer ships. It is replaced by mstack-build. Make the plan again with mstack-plan in a new folder. Nothing in this folder was changed.
@@ -97,9 +97,9 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
 
    - `--part common` exits 0 but any of the five is absent from this session's skill list: tell the user a new session is needed and stop. No built-in fallback exists.
 
-2. **Models (one call).** Call `mstack-best-model-for` once for `claude` and `codex` (`Tiers: standard, most capable`; `Task: code review`) and this host's `cheap` helper tier. Always take full Claude headless ids from `How to set` (never an alias) and keep accepted effort levels and next non-flagged models down.
+2. **Models (one call).** Call `mstack-best-model-for` once (`Vendor: all`; `Tiers: standard, most capable`; `Task: code review`) plus this host's `cheap` helper tier. Take full Claude headless ids from `How to set` (never an alias) and keep accepted efforts and next non-flagged models down.
 
-3. **Leader model (Antigravity only).** Before the first `mstack-vendors` call, run read-only `agy models` once, ask once with your question tool which listed id this session runs on plus `"I do not know"`, and wait. Exact listed id -> `Leader model: <id>` on every `mstack-vendors` message; any other answer -> say once it is not an offered id and treat as `"I do not know"` (omit `Leader model`); `"I do not know"`, failed/empty listing, or a prompt stating nobody can answer -> omit `Leader model`, guess no id, never classify it yourself, never ask again, keep reason for §9.
+3. **Leader model (Antigravity only).** Before the first `mstack-vendors` call, run read-only `agy models` once, ask once with your question tool which listed id this session runs on plus `"I do not know"`, and wait. Exact listed id -> `Leader model: <id>` on every `mstack-vendors` call; any other answer -> say once it is not offered and treat as `"I do not know"`; `"I do not know"`, failed/empty listing, or nobody can answer -> omit `Leader model`, never guess/classify/re-ask, keep reason for §9.
 
 4. **Discovery message to `mstack-vendors`.** Skip ONLY when the prompt or row 5 already settled this session's own writer label (`claude` / `codex` / `antigravity`). Otherwise send this exact literal message (omit `Leader model:` outside Antigravity or when unknown):
 
@@ -110,14 +110,13 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
    Leader model: <exact listed id; Antigravity only, omit if none>
 
    Job: developer
-   Models: claude=<standard full headless id> <effort>; codex=<standard model> <effort>
+   Models: claude=<standard full headless id> <effort>; codex=<standard model> <effort>; antigravity=<standard model> <effort>
    ```
 
-   Resolve the block internally (never print raw called-skill blocks; emit required sandbox notices and warnings). Build the three choices:
+   Omit this host's own vendor from `Models:` when preferred (never pass `antigravity` on host `antigravity`). Resolve internally (no raw blocks; emit required notices/warnings). Build the three choices:
    - **This host's writer label:** always **available**, labeled `"this session writes"` (even on `Recommend: no developer here`; in Antigravity, whatever model it runs).
    - **External vendor with a `developer` row:** its `State` and `Reason`; when unavailable (not installed or signed out), include its fix command and name `mstack-setup`.
    - **Omitted as leader's provider** (Antigravity on Claude model -> `claude`): **unavailable** with the block's leader-warning reason.
-   - **`antigravity` from Claude Code or Codex:** **unavailable**, reason: cannot yet be called as a developer from this host.
 
 5. **Resolve who writes (or ask).** Apply the first rule that matches:
    - Two+ writers named in the prompt -> ask the writer question without guessing. Different writers named per issue/task -> state one writer serves the whole run and ask.
@@ -168,7 +167,7 @@ Read applicable `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING`, never run `git init
 You own every line that ships. Process every review that counts with `mstack-receive-review`, ONE REVIEW AT A TIME and UNMERGED, with exact `Steps` caller lines (`Review:`, `Writers:`, `Reviewer vendor:`). Verify findings before accepting; never upgrade `Record` to `cross-vendor`.
 
 - **When this session writes (per lane):** Follow `references/lanes-review-and-delivery.md` › `Section 6: Review loop details` and `Accepting a root-cause claim` (diff check; read Antigravity lane transcript BEFORE any reviewer, excluding any vendor named and sending §0 call `(d)` if unreadable/non-Gemini; advisor + chosen reviewer(s) from final block — group 2 cheap, group 1 others — sequential when 2, never backgrounded, failure/empty/`is_error`/wrong `modelUsage`/`permission_denials` = failed run with ≤1 `Steps` repair; fix rounds without patching lane code in Workflow mode; 2 failed rounds -> replan + tier up; close with `Executed by: <writers>.`). **Fallback review (session writes ONLY):** when no chosen reviewer returns a valid review (or none is left), warn the user and run fallback per `Steps` (ask one separate expensive-model question if `Steps` supply a flagged model differing from this session's model).
-- **When another vendor writes (per phase):** Follow `references/developer-brief-and-delivery.md` › `Section 6: Phase review loop details` and `Accepting a root-cause claim` (apply copy once, snapshot reviewed tree, write `<scratchpad>/phase-<id>.md`; if a second reviewer was chosen, **start it BEFORE running leader validation**, never backgrounded, cause-specific repair only; then mandatory coordinator read & validation — decline any skip-review request and process BOTH reviews separately and unmerged with `mstack-receive-review` before `git commit`; fix round resumes **same developer session/copy** 1 listed effort up without editing phase code yourself; verify post-validation tree, resolve diffs without deleting/reverting validation output, commit exact accepted tree ID without `progress.md`, then `dev-copy.mjs remove` and separate bookkeeping commit recording `Executor: mstack-build`, `Code writer: <writer>`, `Closed`, `Executed by: <writer>.`, commit ID; 2 failed rounds -> stop intact with 3 choices). **No fallback review (another vendor writes ONLY):** if the second reviewer fails, your leader review stands, record the failure with reason in `<scratchpad>/phase-<id>.md` and §9 (not counted), and start **no fallback review**.
+- **When another vendor writes (per phase):** Follow `references/developer-brief-and-delivery.md` › `Section 6: Phase review loop details` and `Accepting a root-cause claim` (check R4 stream completion for `antigravity`; pin candidate tree — validate/review `antigravity` in copy BEFORE `apply`, apply `claude` copy once; snapshot reviewed tree, write `<scratchpad>/phase-<id>.md`; start any chosen second reviewer BEFORE leader validation, never backgrounded, cause-specific repair only; mandatory coordinator read & validation — decline skip-review requests and process BOTH reviews separately and unmerged via `mstack-receive-review` before `git commit`; fix round resumes **same developer session/copy** 1 listed effort up without editing phase code yourself; verify post-validation tree, resolve diffs without reverting validation output, commit exact accepted tree ID without `progress.md`, then `dev-copy.mjs remove` and separate bookkeeping commit with `Executor: mstack-build`, `Code writer: <writer>`, `Closed`, `Executed by: <writer>.`, commit ID; 2 failed rounds -> stop intact with 3 choices). **No fallback review (vendor writes ONLY):** if the second reviewer fails, your leader review stands, record failure + reason in `<scratchpad>/phase-<id>.md` and §9 (not counted), and start **no fallback review**.
 
 ## 7. Integrate and validate locally
 

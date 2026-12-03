@@ -2,10 +2,10 @@
 # Report which skills and tools mstack-build needs, in three parts:
 #   bash check-required-skills.sh --host claude|codex|antigravity --part common [--github]
 #   bash check-required-skills.sh --host claude|codex|antigravity --part session-writes [--web-ui]
-#   bash check-required-skills.sh --host claude|codex|antigravity --part developer --developer claude|codex [--web-ui]
+#   bash check-required-skills.sh --host claude|codex|antigravity --part developer --developer claude|codex|antigravity [--web-ui]
 #     --host       claude (Claude Code), codex (Codex) or antigravity (Antigravity)
 #     --part       common (before writer is known), session-writes (this session writes), or developer (another vendor writes)
-#     --developer  required with --part developer: claude or codex (never the host's own)
+#     --developer  required with --part developer: claude, codex or antigravity (never the host's own)
 #     --github     --part common only: also gh, logged in (GitHub issues or a GitHub PR)
 #     --web-ui     --part session-writes or --part developer only: also ui-ux-pro-max and Python 3 on PATH
 # Exit 0 when every checked item is present, 1 otherwise, 2 on a usage error.
@@ -14,7 +14,7 @@ set -u
 [ -n "${HOME:-}" ] || { echo "HOME is not set, so the skill folders cannot be found" >&2; exit 2; }
 
 usage() {
-  echo "usage: check-required-skills.sh --host claude|codex|antigravity --part common [--github] | --part session-writes [--web-ui] | --part developer --developer claude|codex [--web-ui]" >&2
+  echo "usage: check-required-skills.sh --host claude|codex|antigravity --part common [--github] | --part session-writes [--web-ui] | --part developer --developer claude|codex|antigravity [--web-ui]" >&2
   exit 2
 }
 
@@ -54,13 +54,13 @@ while [ $# -gt 0 ]; do
     --developer)
       [ $# -ge 2 ] || usage
       value="$2"; shift
-      case "$value" in claude|codex) ;; *) usage ;; esac
+      case "$value" in claude|codex|antigravity) ;; *) usage ;; esac
       [ -z "$developer" ] || usage
       developer="$value"
       ;;
     --developer=*)
       value="${1#--developer=}"
-      case "$value" in claude|codex) ;; *) usage ;; esac
+      case "$value" in claude|codex|antigravity) ;; *) usage ;; esac
       [ -z "$developer" ] || usage
       developer="$value"
       ;;
@@ -229,6 +229,26 @@ has_antigravity_skill() {
   return 1
 }
 
+# For an Antigravity developer running in a dev-copy (built from HEAD tracked files + user config),
+# untracked workspace skills under ./.agents/ do not reach the copy.
+has_antigravity_dev_skill() {
+  local p rel
+  [ -f "$HOME/.gemini/config/skills/$1/SKILL.md" ] && return 0
+  compgen -G "$HOME/.gemini/config/plugins/*/skills/$1/SKILL.md" >/dev/null && return 0
+  rel=".agents/skills/$1/SKILL.md"
+  if [ -f "./$rel" ] && git cat-file -e "HEAD:$rel" >/dev/null 2>&1; then
+    return 0
+  fi
+  for p in ./.agents/plugins/*/skills/"$1"/SKILL.md; do
+    [ -f "$p" ] || continue
+    rel="${p#./}"
+    if git cat-file -e "HEAD:$rel" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 has_host_skill() {
   if [ "$host" = claude ]; then
     has_claude_skill "$1"
@@ -316,6 +336,22 @@ else
     check "mstack-receive-review (Codex side)"      "has_codex_skill mstack-receive-review"  "mstack-receive-review"
     if [ "$webui" = 1 ]; then
       check "ui-ux-pro-max (Codex side)"            "has_codex_skill ui-ux-pro-max"
+      check "Python 3 on PATH"                      "python3 -c 'import sys' 2>/dev/null || python -c 'import sys; sys.exit(sys.version_info[0] < 3)' 2>/dev/null"
+    fi
+  elif [ "$developer" = antigravity ]; then
+    check "ponytail (Antigravity side)"             "has_antigravity_dev_skill ponytail"
+    if has_antigravity_dev_skill ponytail; then
+      echo "note     ponytail: its hooks do not run in Antigravity"
+    fi
+    check "mstack-diagnose (Antigravity side)"      "has_antigravity_dev_skill mstack-diagnose"        "mstack-diagnose"
+    check "mstack-best-model-for (Antigravity side)" "has_antigravity_dev_skill mstack-best-model-for" "mstack-best-model-for"
+    check "mstack-receive-review (Antigravity side)" "has_antigravity_dev_skill mstack-receive-review" "mstack-receive-review"
+    if [ "$webui" = 1 ]; then
+      if has_antigravity_dev_skill ui-ux-pro-max; then
+        echo "ok       ui-ux-pro-max (Antigravity side)"
+      else
+        echo "WARN     ui-ux-pro-max: not installed (Antigravity has no install for ui-ux-pro-max; web UI phases run without it)"
+      fi
       check "Python 3 on PATH"                      "python3 -c 'import sys' 2>/dev/null || python -c 'import sys; sys.exit(sys.version_info[0] < 3)' 2>/dev/null"
     fi
   else

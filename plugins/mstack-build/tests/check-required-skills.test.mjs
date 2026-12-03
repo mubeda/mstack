@@ -380,6 +380,38 @@ test('developer plugin cache requires install record, active installPath, and bo
   }
 });
 
+test('claude/codex host, antigravity developer: passes with all 4 skills, warns on missing ui-ux-pro-max, fails when missing a required skill', () => {
+  for (const host of ['claude', 'codex']) {
+    const mOk = machine({ hostSkills: { antigravity: devCore }, withPython: true });
+    const rOk = record(runCheck(mOk, ['--host', host, '--part', 'developer', '--developer', 'antigravity', '--web-ui']));
+    assert.equal(rOk.status, 0, `${host}: ${rOk.out}`);
+    assert.match(rOk.out, /^WARN\s+ui-ux-pro-max:/m, rOk.out);
+
+    const mMiss = machine({ hostSkills: { antigravity: devCore.filter((s) => s !== 'mstack-receive-review') } });
+    const rMiss = record(runCheck(mMiss, ['--host', host, '--part', 'developer', '--developer', 'antigravity']));
+    assert.equal(rMiss.status, 1, `${host}: ${rMiss.out}`);
+    assert.match(rMiss.out, /MISSING\s+mstack-receive-review/, rMiss.out);
+    assert.match(rMiss.out, /agy plugin install https:\/\/github\.com\/mubeda\/mstack\/tree\/main\/plugins\/mstack-receive-review/, rMiss.out);
+  }
+});
+
+test('antigravity developer rejects untracked workspace .agents/skills that dev-copy excludes, accepts tracked ones', () => {
+  const mUntracked = machine({
+    hostSkills: { antigravity: devCore.filter((s) => s !== 'mstack-diagnose') },
+    untracked: ['.agents/skills/mstack-diagnose/SKILL.md'],
+  });
+  const rUntracked = record(runCheck(mUntracked, ['--host', 'codex', '--part', 'developer', '--developer', 'antigravity']));
+  assert.equal(rUntracked.status, 1, `untracked workspace skill should not satisfy copy developer:\n${rUntracked.out}`);
+  assert.match(rUntracked.out, /MISSING\s+mstack-diagnose/, rUntracked.out);
+
+  const mTracked = machine({
+    hostSkills: { antigravity: devCore.filter((s) => s !== 'mstack-diagnose') },
+    tracked: ['.agents/skills/mstack-diagnose/SKILL.md'],
+  });
+  const rTracked = record(runCheck(mTracked, ['--host', 'codex', '--part', 'developer', '--developer', 'antigravity']));
+  assert.equal(rTracked.status, 0, `tracked workspace skill reaches dev-copy:\n${rTracked.out}`);
+});
+
 test('missing third-party dependency prints remediation naming mstack-setup', () => {
   const m = machine({ hostSkills: { claude: devCore.filter((s) => s !== 'ponytail') } });
   const r = record(runCheck(m, ['--host', 'codex', '--part', 'developer', '--developer', 'claude']));
@@ -395,7 +427,7 @@ for (const args of [
   ['--part', 'common'],
   ['--host', 'claude', '--part', 'bogus'],
   ['--host', 'claude', '--part', 'developer'],
-  ['--host', 'claude', '--part', 'developer', '--developer', 'antigravity'],
+  ['--host', 'antigravity', '--part', 'developer', '--developer', 'antigravity'],
   ['--host', 'claude', '--part', 'developer', '--developer', 'claude'],
   ['--host', 'codex', '--part', 'developer', '--developer', 'codex'],
   ['--host', 'claude', '--part', 'common', '--web-ui'],

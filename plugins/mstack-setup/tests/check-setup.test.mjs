@@ -927,18 +927,34 @@ for (const host of ['claude', 'codex', 'antigravity']) {
   });
 }
 
+const AGY_CLI_DETAIL = 'Antigravity command-line tool (optional reviewer and developer client across mstack skills)';
+
 for (const host of ['claude', 'codex']) {
-  test(`${host}: agy-cli is an optional row, ok with agy on PATH and MISSING without one`, () => {
+  test(`${host}: agy-cli is an optional row across mstack skills, never blocking under --needs reviewer`, () => {
     const missing = run(machine(), ['--host', host]);
     const rowMissing = item(missing, 'agy-cli');
     assert.ok(rowMissing, `${host}: missing agy-cli row`);
     assert.deepEqual([rowMissing.tier, rowMissing.blocking, rowMissing.state, rowMissing.detail],
-      ['optional', false, 'MISSING', 'Antigravity command-line tool (a reviewer in mstack-code-review)']);
+      ['optional', false, 'MISSING', AGY_CLI_DETAIL]);
+    assert.doesNotMatch(rowMissing.detail, /a reviewer in mstack-code-review/i);
+
     const present = run(machine().stub('agy'), ['--host', host]);
     const rowPresent = item(present, 'agy-cli');
     assert.deepEqual([rowPresent?.tier, rowPresent?.blocking, rowPresent?.state], ['optional', false, 'ok']);
+
+    const withNeeds = run(machine().stub('node'), ['--host', host, '--needs', 'reviewer']);
+    const needsRow = item(withNeeds, 'agy-cli');
+    assert.equal(needsRow?.blocking, false, `${host}: --needs reviewer must not make agy-cli blocking`);
   });
 }
+
+test('dependencies.md documents agy-cli across mstack skills as a manual install and interactive sign-in step', () => {
+  const deps = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../skills/mstack-setup/references/dependencies.md'), 'utf8');
+  assert.doesNotMatch(deps, /a reviewer in `mstack-code-review`/i);
+  assert.match(deps, /`agy-cli`[^\n]*reviewer and developer/i);
+  assert.match(deps, /start it interactively once to sign in/i);
+  assert.match(deps, /never runs/i);
+});
 
 test('antigravity: there is no agy-cli row', () => {
   const r = run(agy(machine()), ANTI);

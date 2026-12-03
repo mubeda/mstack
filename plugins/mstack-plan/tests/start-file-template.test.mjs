@@ -76,3 +76,30 @@ test('filled production execute-plan-template.md passes check-plan.mjs, names ms
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('execute-plan-template.md, plan-review.md, and resume migration implement R7 and R9 for antigravity', () => {
+  const tpl = extractTemplate();
+  const planReview = readFileSync(join(skill, 'references/plan-review.md'), 'utf8');
+  const resumeDoc = readFileSync(join(skill, 'references/resume.md'), 'utf8');
+  const oldStartDoc = readFileSync(join(skill, 'references/old-start-file.md'), 'utf8');
+
+  assert.match(tpl, /Vendor: all/, 'execute-plan-template must request Vendor: all from mstack-best-model-for');
+  assert.doesNotMatch(tpl, /Vendor: both/, 'execute-plan-template must not restrict inline review lookup to Vendor: both');
+  assert.doesNotMatch(tpl, /never offer `antigravity`/i, 'execute-plan-template must not ban antigravity');
+  assert.match(tpl, /codex.*antigravity|antigravity.*codex/i, 'execute-plan-template must include antigravity on Claude Code and Codex');
+  assert.match(tpl, /extra/i, 'execute-plan-template must offer non-recommended available reviewers as extra (R7)');
+  assert.match(tpl, /available` reviewer row|every `available`/i, 'execute-plan-template must run every available reviewer row of the confirmed block (R7)');
+  assert.match(tpl, /parallel/i, 'execute-plan-template must state parallel allowed on Claude Code and Codex and sequential on Antigravity');
+
+  assert.doesNotMatch(planReview, /never offer `antigravity`/i, 'plan-review.md must not ban antigravity');
+  assert.match(planReview, /codex.*antigravity|antigravity.*codex/i, 'plan-review.md must include antigravity on Claude Code and Codex');
+  assert.match(planReview, /extra/i, 'plan-review.md must offer other available reviewer(s) as extra (R7)');
+  assert.match(planReview, /available` reviewer row|every `available`/i, 'plan-review.md must run every available reviewer row of the final block (R7)');
+  assert.match(planReview, /parallel/i, 'plan-review.md must state parallel allowed on Claude Code and Codex and sequential on Antigravity');
+
+  assert.match(resumeDoc, /Vendor: both/i, 'resume.md must handle saved start files with Vendor: both / never offer antigravity');
+  assert.match(resumeDoc, /ask.*user|user.*yes/i, 'resume.md must ask the user once before widening reviewer options in a saved start file');
+  assert.match(oldStartDoc, /Vendor: all/, 'old-start-file.md must carry the updated inline review migration passage');
+  assert.match(oldStartDoc, /Read-only code review\. Do not edit or run anything that changes files\./, 'old-start-file.md must preserve the fenced review prompt');
+  assert.match(tpl, /accepting `Recommend:` alone with a plain "yes"/i, 'execute-plan-template must require refresh when accepting Recommend alone among multiple available reviewers');
+});

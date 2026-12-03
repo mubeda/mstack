@@ -248,3 +248,45 @@ test('both stand-ins reject a missing prompt file and fake-dev refuses writes ou
   assert.equal(dangEsc.status, 2, dangEsc.stderr);
   assert.equal(existsSync(join(outside, 'dangling-target.txt')), false);
 });
+
+test('antigravity stand-in developer and reviewer emit stream-json events including R4 failure modes', () => {
+  const s = setup({
+    rounds: [
+      { files: [{ path: 'a.py', content: 'x = 1\n' }], report: 'Phase 1 done', mode: 'success' },
+      { files: [], report: 'Done', mode: 'denied_action' },
+      { files: [{ path: 'b.py', content: 'y = 2\n' }], report: 'Partial', mode: 'timeout' },
+      { files: [{ path: 'c.py', content: 'z = 3\n' }], report: 'Half', mode: 'truncated' },
+      { files: [], report: '', mode: 'auth_failure' },
+    ],
+    standInFiles: { 'review-antigravity.md': 'No findings.\n' },
+  });
+  const ok = spawnSync(process.execPath, [join(s.bin, 'fake-dev.mjs'), '--vendor', 'antigravity', '--model', 'gemini-4-neon-medium', '--effort', 'medium', '--prompt-file', s.promptFile], { cwd: s.work, encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  const okEvents = ok.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(okEvents[0].init.model, 'gemini-4-neon-medium');
+  assert.equal(okEvents[0].init.permission_mode, 'always-proceed');
+  assert.equal(okEvents.at(-1).result.status, 'SUCCESS');
+
+  const denied = spawnSync(process.execPath, [join(s.bin, 'fake-dev.mjs'), '--vendor', 'antigravity', '--model', 'gemini-4-neon-medium', '--effort', 'medium', '-r', okEvents[0].conversation_id, '--prompt-file', s.promptFile], { cwd: s.work, encoding: 'utf8' });
+  assert.equal(denied.status, 0);
+  const deniedEvents = denied.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(deniedEvents[1].step_update.state, 'ERROR');
+  assert.match(deniedEvents[1].step_update.tool_info.error.message, /Permission denied/);
+
+  const to = spawnSync(process.execPath, [join(s.bin, 'fake-dev.mjs'), '--vendor', 'antigravity', '--model', 'gemini-4-neon-medium', '--effort', 'medium', '--prompt-file', s.promptFile], { cwd: s.work, encoding: 'utf8' });
+  assert.equal(to.status, 3);
+  assert.match(to.stderr, /DEADLINE_EXCEEDED/);
+
+  const trunc = spawnSync(process.execPath, [join(s.bin, 'fake-dev.mjs'), '--vendor', 'antigravity', '--model', 'gemini-4-neon-medium', '--effort', 'medium', '--prompt-file', s.promptFile], { cwd: s.work, encoding: 'utf8' });
+  assert.throws(() => trunc.stdout.trim().split('\n').map((l) => JSON.parse(l)));
+
+  const auth = spawnSync(process.execPath, [join(s.bin, 'fake-dev.mjs'), '--vendor', 'antigravity', '--model', 'gemini-4-neon-medium', '--effort', 'medium', '--prompt-file', s.promptFile], { cwd: s.work, encoding: 'utf8' });
+  assert.equal(auth.status, 1);
+  assert.match(auth.stderr, /UNAUTHENTICATED/);
+
+  const rev = spawnSync(process.execPath, [join(s.bin, 'fake-review.mjs'), '--vendor', 'antigravity', '--model', 'gemini-4-neon-high', '--effort', 'high', '--prompt-file', s.promptFile], { cwd: s.work, encoding: 'utf8' });
+  assert.equal(rev.status, 0, rev.stderr);
+  const revEvents = rev.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(revEvents[0].init.model, 'gemini-4-neon-high');
+  assert.equal(revEvents[1].result.response, 'No findings.\n');
+});

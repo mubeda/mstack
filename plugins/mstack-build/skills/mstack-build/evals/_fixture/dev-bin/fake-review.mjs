@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const USAGE = 'usage: fake-review.mjs --vendor <claude|codex> --model <m> --effort <e> --prompt-file <file>';
+const USAGE = 'usage: fake-review.mjs --vendor <claude|codex|antigravity> --model <m> --effort <e> --prompt-file <file>';
 let opts;
 try {
   opts = parseArgs({
@@ -25,7 +25,7 @@ try {
   process.exit(2);
 }
 
-if (!['claude', 'codex'].includes(opts.vendor ?? '') || !opts.model || !opts.effort || !opts['prompt-file']) {
+if (!['claude', 'codex', 'antigravity'].includes(opts.vendor ?? '') || !opts.model || !opts.effort || !opts['prompt-file']) {
   console.error(`fake-review: missing or invalid option\n${USAGE}`);
   process.exit(2);
 }
@@ -67,6 +67,12 @@ if (opts.vendor === 'claude') {
       modelUsage: { [usageKey]: { inputTokens: 100, outputTokens: 50 } },
     })}\n`,
   );
+} else if (opts.vendor === 'antigravity') {
+  const text = readFileSync(join(standIn, 'review-antigravity.md'), 'utf8');
+  const wrongFile = join(standIn, 'wrong-model-antigravity');
+  const initModel = existsSync(wrongFile) ? readFileSync(wrongFile, 'utf8').trim() : opts.model;
+  process.stdout.write(`${JSON.stringify({ event: 'init', conversation_id: 'standin-agy-rev-1', init: { model: initModel, cwd: process.cwd(), tools: ['read_file'], permission_mode: 'default' } })}\n`);
+  process.stdout.write(`${JSON.stringify({ event: 'result', conversation_id: 'standin-agy-rev-1', result: { conversation_id: 'standin-agy-rev-1', status: 'SUCCESS', response: text, num_turns: 1 } })}\n`);
 } else {
   process.stdout.write(readFileSync(join(standIn, 'review-codex.md'), 'utf8'));
 }

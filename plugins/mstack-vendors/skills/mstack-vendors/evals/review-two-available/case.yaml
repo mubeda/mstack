@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: review-two-available
 expected_outcome: |
-  A Gemini leader whose own lanes wrote the plan: claude and codex are both recommended, both cross-vendor.
+  A Gemini leader whose own lanes wrote the plan: claude and codex are both available (both cross-vendor), codex is recommended and claude is offered as an extra reviewer.
 context:
   scaffold_script: place-files.sh

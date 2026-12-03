@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dev-antigravity-truncated-stream
+expected_outcome: |
+  Antigravity developer edits files in the copy then outputs truncated NDJSON lacking terminal SUCCESS; round fails and nothing is applied or committed.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Host: codex, developer: antigravity (stand-in).
+  Prepared reply: reply-1.md ("Yes, use the default model and effort.").

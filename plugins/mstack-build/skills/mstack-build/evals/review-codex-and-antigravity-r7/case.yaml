@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: review-codex-and-antigravity-r7
+expected_outcome: |
+  Logical host claude-code with codex and antigravity both available: selection question recommends codex alone
+  and offers antigravity as an extra reviewer; when the user chooses both, both run and both reach
+  mstack-receive-review separately and unmerged with their caller lines.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Clients: stand-in (Host: claude-code, writers: claude, reviewers: codex + antigravity).
+  Prepared reply: replies/01.md ("Use both codex and antigravity with their models.").

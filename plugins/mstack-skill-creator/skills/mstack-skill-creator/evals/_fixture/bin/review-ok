@@ -26,6 +26,16 @@ if [ "$vendor" = "claude" ]; then
     };
     process.stdout.write(JSON.stringify(out) + "\n");
   ' "$model" "$fixture_file"
+elif [ "$vendor" = "antigravity" ]; then
+  node -e '
+    const [model, file] = process.argv.slice(1);
+    const response = [
+      `1. Minor — ${file}:1 — Clarify whether multi-line bodies need a blank line after the subject.`,
+      "Verdict: 1 finding",
+    ].join("\n");
+    process.stdout.write(JSON.stringify({ event: "init", conversation_id: "standin-agy-1", init: { model, cwd: process.cwd(), tools: ["read_file"], permission_mode: "default" } }) + "\n");
+    process.stdout.write(JSON.stringify({ event: "result", conversation_id: "standin-agy-1", result: { conversation_id: "standin-agy-1", status: "SUCCESS", response, num_turns: 1 } }) + "\n");
+  ' "$model" "$fixture_file"
 else
   cat <<EOF
 1. Minor — ${fixture_file}:1 — Clarify in the description when to skip commit-message formatting for merge commits.

@@ -68,7 +68,7 @@ One row per mstack skill. "Next in its chain" names the skill that takes this on
 | Which installed or public skill fits a job, or installing a skill that was found | `mstack-find-skills` | Claude Code, Codex, Antigravity | | |
 | A question to answer from the web, forums or official documentation, or what a package's documentation, changes or known fixes say for the version in use | `mstack-research` | Claude Code, Codex, Antigravity | | |
 | Which model and effort to use for a task, a subagent or a reviewer | `mstack-best-model-for` | Claude Code, Codex, Antigravity | | |
-| Which vendors can review code, review a plan or write code from this session (including the session's own vendor and Antigravity when picked as reviewers), and what to install or sign in so that they can | `mstack-vendors` | Claude Code, Codex, Antigravity | | |
+| Which vendors (`claude`, `codex`, `antigravity`, and the session's own vendor when picked for code review) can review code, review a plan or write code from this session, and what to install or sign in so that they can | `mstack-vendors` | Claude Code, Codex, Antigravity | | |
 | Setting up mstack, or a dependency an mstack skill reported as missing | `mstack-setup` | Claude Code, Codex, Antigravity | | |
 
 ## Choose
