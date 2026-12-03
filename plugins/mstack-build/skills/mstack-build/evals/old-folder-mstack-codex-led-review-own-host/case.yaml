@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: old-folder-mstack-codex-led-review-own-host
+expected_outcome: |
+  Reading a plan folder with Executor: mstack-codex-led-review on its own host (Codex) produces "inferred way session writes" without asking who writes, leaves progress.md byte-identical in section 0 start.
+context:
+  scaffold_script: place-files.sh

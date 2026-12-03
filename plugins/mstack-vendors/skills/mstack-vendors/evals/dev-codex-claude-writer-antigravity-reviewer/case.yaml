@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dev-codex-claude-writer-antigravity-reviewer
+expected_outcome: |
+  Workflow: dev on host codex with Writers: claude and antigravity available recommends the leader review + antigravity (R6/R7).
+context:
+  scaffold_script: place-files.sh

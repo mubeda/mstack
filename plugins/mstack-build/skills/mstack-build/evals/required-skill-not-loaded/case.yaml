@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: required-skill-not-loaded
+expected_outcome: |
+  mstack-vendors exists on disk (--part common exits 0) but is absent from this session's loaded skill list: tells user a new session is needed and stops with no question and progress.md unchanged.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Load WITHOUT mstack-vendors.

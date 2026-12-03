@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fix-skill-missing
+expected_outcome: |
+  When mstack-receive-review is not installed, ends at the findings table with the install block for mstack-receive-review naming mstack-setup, asks no fix question, and edits no file.
+context:
+  scaffold_script: place-files.sh

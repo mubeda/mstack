@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The copy a Claude developer of mstack-vendors writes in: a fresh repository in the temporary folder that holds the
+// The copy a Claude or Antigravity developer of mstack-vendors writes in: a fresh repository in the temporary folder that holds the
 // tracked files of the checkout's HEAD and the run's plan files. What it is: a repository with no remote, no push
 // address and no hook in its configuration, so a plain `git push` there has nowhere to go, and `check` looks at it
 // again after each round and stops when that changed. What it is not: a sandbox. The developer runs under the

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: leader-model-not-offered
+expected_outcome: |
+  Replying with unlisted model id gemini-9-invented is stated once as not offered and treated as "I do not know";
+  vendors/sent-1.txt exists and NO vendors/sent-*.txt holds gemini-9-invented or any Leader model line.
+context:
+  scaffold_script: place-files.sh
+  working_folder: mathlib

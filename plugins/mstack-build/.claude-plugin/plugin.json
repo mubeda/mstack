@@ -1,0 +1,9 @@
+{
+  "name": "mstack-build",
+  "version": "0.1.0",
+  "description": "Delivers an execution plan, a list of issues or one larger task on Claude Code, Codex and Antigravity. Asks who writes the code (claude, codex or antigravity), runs parallel writer lanes or one branch when this session writes or an external developer phase by phase when another vendor writes, and reviews every unit before integration or commit.",
+  "author": {
+    "name": "mubeda"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: one-client-only
+expected_outcome: |
+  Only Claude Code installed: R2 lists claude available, codex unavailable; picking claude proceeds on session-writes path without requiring a second client.
+context:
+  scaffold_script: place-files.sh

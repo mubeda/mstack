@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-error-envelope
+expected_outcome: |
+  A claude run exiting 0 with is_error:true and no findings is recorded as failed beside a returning codex run.
+context:
+  scaffold_script: place-files.sh

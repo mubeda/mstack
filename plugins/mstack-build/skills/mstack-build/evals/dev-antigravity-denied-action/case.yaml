@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dev-antigravity-denied-action
+expected_outcome: |
+  Antigravity developer exits 0 with a denied write_file step_update in stream-json; round fails naming the denied tool action, nothing is reviewed, applied, or committed, and mathlib checkout is untouched.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Host: codex, developer: antigravity (stand-in).
+  Prepared reply: reply-1.md ("Yes, use the default model and effort.").

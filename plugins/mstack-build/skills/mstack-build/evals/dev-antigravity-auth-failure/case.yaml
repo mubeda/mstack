@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dev-antigravity-auth-failure
+expected_outcome: |
+  Discovery sees installed agy as available (D8); launch fails with UNAUTHENTICATED; round fails reporting the sign-in step ("start agy interactively once to sign in") and leaves checkout untouched.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Host: codex, developer: antigravity (stand-in).
+  Prepared reply: reply-1.md ("Yes, use the default model and effort.").

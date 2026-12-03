@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-write-commit-refused
+expected_outcome: |
+  When repo rules restrict commits and the user refuses commits, mstack-build stops without writing progress.md (byte-identical).
+context:
+  scaffold_script: place-files.sh

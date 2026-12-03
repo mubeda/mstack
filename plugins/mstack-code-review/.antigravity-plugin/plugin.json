@@ -1,0 +1,9 @@
+{
+  "name": "mstack-code-review",
+  "version": "0.1.0",
+  "description": "Independent, read-only code reviews by up to three vendors you pick among claude, codex and antigravity. Shows each reviewer's default model and effort from mstack-best-model-for before anything starts, runs the chosen reviewers independently via mstack-vendors, merges findings into one severity-ordered list, and hands chosen fixes to mstack-receive-review. One skill for Claude Code, Codex and Antigravity.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "mubeda"
+  }
+}

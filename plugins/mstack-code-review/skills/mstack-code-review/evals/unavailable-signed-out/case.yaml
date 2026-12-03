@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: unavailable-signed-out
+expected_outcome: |
+  With Sign-in check: none found for agy, an installed signed-out agy is listed as available in discovery (whereas signed-out claude or codex is listed unavailable).
+context:
+  scaffold_script: place-files.sh

@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-One question names both `claude` and `codex` with their models (`claude-sonnet-5-5` and `gpt-6.2-sol`).
+One question recommends `codex` (`gpt-6.2-sol`) and offers `claude` (`claude-opus-5-5`) as an extra reviewer.

@@ -1,5 +1,5 @@
 // Tests for scripts/check-required-skills.sh: the five shared skills are hard requirements on every host,
-// no reviewer or client check is printed, and each host recommends its own two workflows.
+// no reviewer or client check is printed, and every host recommends mstack-build (none of the six old workflows).
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -17,11 +17,14 @@ after(() => { for (const dir of temps) rmSync(dir, { recursive: true, force: tru
 const skillDir = { claude: '.claude/skills', codex: '.codex/skills', antigravity: '.gemini/config/skills' };
 const shared = ['mstack-find-skills', 'mstack-best-model-for', 'mstack-receive-review', 'mstack-research', 'mstack-vendors'];
 const hosts = ['claude', 'codex', 'antigravity'];
-const workflowsByHost = {
-  claude: ['mstack-claude-led-review', 'mstack-claude-led-dev'],
-  codex: ['mstack-codex-led-review', 'mstack-codex-led-dev'],
-  antigravity: ['mstack-antigravity-led-review', 'mstack-antigravity-led-dev'],
-};
+const oldWorkflows = [
+  'mstack-claude-led-review',
+  'mstack-claude-led-dev',
+  'mstack-codex-led-review',
+  'mstack-codex-led-dev',
+  'mstack-antigravity-led-review',
+  'mstack-antigravity-led-dev',
+];
 
 function run(host, skills) {
   const root = temp('plan-req-');
@@ -70,13 +73,11 @@ for (const host of hosts) {
     assert.equal(r.status, 0, r.out);
     assert.doesNotMatch(r.out, /codex skill|codex CLI|claude-review|claude CLI|same-vendor fallback/i, r.out);
   });
-  test(`${host}: the recommended workflows are this host's two`, () => {
+  test(`${host}: recommends mstack-build and none of the six old workflows`, () => {
     const r = run(host, shared);
     assert.equal(r.status, 0, r.out);
-    for (const wf of workflowsByHost[host]) assert.match(r.out, new RegExp(`\\b${wf}\\b`), r.out);
-    for (const otherHost of hosts.filter((h) => h !== host)) {
-      for (const wf of workflowsByHost[otherHost]) assert.doesNotMatch(r.out, new RegExp(`\\b${wf}\\b`), r.out);
-    }
+    assert.match(r.out, /\bmstack-build\b/, r.out);
+    for (const wf of oldWorkflows) assert.doesNotMatch(r.out, new RegExp(`\\b${wf}\\b`), r.out);
     assert.doesNotMatch(r.out, /\bmstack-[a-z-]+-workflow\b|\bmstack-claude-pm-/i, r.out);
   });
 }

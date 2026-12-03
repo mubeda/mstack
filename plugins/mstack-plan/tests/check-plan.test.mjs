@@ -1,4 +1,4 @@
-// Tests for scripts/check-plan.mjs: approval lines, writer records, the eight executors, start files and placeholders.
+// Tests for scripts/check-plan.mjs: approval lines, writer records, the nine executors, Code writer, start files and placeholders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -22,6 +22,7 @@ const sixWorkflows = [
 const allExecutors = [
   'none',
   'inline',
+  'mstack-build',
   ...sixWorkflows,
 ];
 
@@ -80,7 +81,7 @@ for (const value of allExecutors) {
   });
 }
 
-test('an unknown executor fails with a line that lists exactly the eight allowed values', () => {
+test('an unknown executor fails with a line that lists exactly the nine allowed values', () => {
   const r = check('something-else');
   assert.equal(r.status, 1, r.out);
   const line = r.out.split('\n').find((l) => l.includes('Executor "something-else"'));
@@ -90,7 +91,7 @@ test('an unknown executor fails with a line that lists exactly the eight allowed
   }
   const listPart = line.split('must be ')[1] ?? '';
   const seps = listPart.match(/, | or /g) ?? [];
-  assert.equal(seps.length, 7, `expected exactly 7 separators for 8 values, got ${seps.length} in: ${line}`);
+  assert.equal(seps.length, 8, `expected exactly 8 separators for 9 values, got ${seps.length} in: ${line}`);
 });
 
 test('a plan folder without receiving-review.md passes, because mstack-receive-review holds the review rules', () => {
@@ -253,11 +254,29 @@ test('a Closed line with Executed by: someone fails', () => {
 });
 
 // Start file workflow names.
-test('a start file that names inline and the six workflows passes', () => {
+test('a start file that names inline and mstack-build and none of the six passes without a migration note', () => {
+  const r = lint((dir) => {
+    writeFileSync(join(dir, 'execute-plan.md'), '# Execute plan\n\n- Recommended mode: Inline\n\nInline or mstack-build.\n');
+  });
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.out, /older start file/i, r.out);
+});
+
+test('a start file that names inline and the six workflows passes with the older-start-file migration line', () => {
   const r = lint((dir) => {
     writeFileSync(join(dir, 'execute-plan.md'), `# Execute plan\n\n- Recommended mode: Inline\n\nInline or ${sixWorkflows.join(', ')}.\n`);
   });
   assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /NOTE {2}execute-plan\.md: older start file/i, r.out);
+  assert.match(r.out, /migrat/i, r.out);
+});
+
+test('a start file that names mstack-build alongside one of the six fails', () => {
+  const r = lint((dir) => {
+    writeFileSync(join(dir, 'execute-plan.md'), '# Execute plan\n\n- Recommended mode: Inline\n\nInline, mstack-build, or mstack-claude-led-review.\n');
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /execute-plan\.md:/, r.out);
 });
 
 test('a start file that names five of the six fails', () => {
@@ -265,7 +284,7 @@ test('a start file that names five of the six fails', () => {
     writeFileSync(join(dir, 'execute-plan.md'), `# Execute plan\n\n- Recommended mode: Inline\n\nInline or ${sixWorkflows.slice(0, 5).join(', ')}.\n`);
   });
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes(`execute-plan.md: does not name the workflows (${sixWorkflows.join(', ')})`), r.out);
+  assert.match(r.out, /execute-plan\.md: does not name mstack-build/, r.out);
 });
 
 test('a start file with a misspelled workflow name fails', () => {
@@ -273,7 +292,7 @@ test('a start file with a misspelled workflow name fails', () => {
     writeFileSync(join(dir, 'execute-plan.md'), `# Execute plan\n\n- Recommended mode: Inline\n\nInline or ${sixWorkflows.slice(0, 4).join(', ')}, mstack-codex-led-development, mstack-antigravity-led-dev.\n`);
   });
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes(`execute-plan.md: does not name the workflows (${sixWorkflows.join(', ')})`), r.out);
+  assert.match(r.out, /execute-plan\.md: does not name mstack-build/, r.out);
 });
 
 test('an approval line with an invalid calendar day fails', () => {
@@ -365,16 +384,25 @@ test('a start file that names an unknown workflow alongside the six fails', () =
   assert.ok(r.out.includes('execute-plan.md: unknown workflow'), r.out);
 });
 
-test('an unknown workflow name in a task Note cell fails', () => {
-  const r = lint((dir) => {
+test('a pre-six removed workflow name in a task Note cell fails, while non-executor mstack-code-review passes', () => {
+  const r1 = lint((dir) => {
     const path = join(dir, 'progress.md');
     const before = readFileSync(path, 'utf8');
-    const after = before.replace(/\|\s*1\.1\s*\|([^|]*)\|([^|]*)\|\s*Open\s*\|\s*\|\s*\|/, '| 1.1 |$1|$2| Open | | handoff from mstack-old-review-workflow |');
+    const after = before.replace(/\|\s*1\.1\s*\|([^|]*)\|([^|]*)\|\s*Open\s*\|\s*\|\s*\|/, '| 1.1 |$1|$2| Open | | handoff from mstack-claude-pm-codex-dev |');
     assert.notEqual(after, before);
     writeFileSync(path, after);
   });
-  assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes('progress.md: unknown workflow (mstack-old-review-workflow)'), r.out);
+  assert.equal(r1.status, 1, r1.out);
+  assert.ok(r1.out.includes('mstack-claude-pm-codex-dev'), r1.out);
+
+  const r2 = lint((dir) => {
+    const path = join(dir, 'progress.md');
+    const before = readFileSync(path, 'utf8');
+    const after = before.replace(/\|\s*1\.1\s*\|([^|]*)\|([^|]*)\|\s*Open\s*\|\s*\|\s*\|/, '| 1.1 |$1|$2| Open | | added mstack-code-review |');
+    assert.notEqual(after, before);
+    writeFileSync(path, after);
+  });
+  assert.equal(r2.status, 0, r2.out);
 });
 
 test('an unknown workflow name in the progress log fails', () => {
@@ -402,4 +430,115 @@ test('a suffixed workflow name fails in Owner and in execute-plan.md', () => {
   });
   assert.equal(r2.status, 1, r2.out);
   assert.ok(r2.out.includes('execute-plan.md: unknown workflow (mstack-claude-led-dev-v2)'), r2.out);
+});
+
+// Task 2.1: Code writer, execution history, pre-six names, and old log forms.
+function setHeaderLines(dir, extra) {
+  const path = join(dir, 'progress.md');
+  const text = readFileSync(path, 'utf8').replace(/^(Plan status:.*)$/m, `$1\n${extra}`);
+  writeFileSync(path, text);
+}
+
+for (const writer of ['claude', 'codex', 'antigravity']) {
+  test(`Code writer: ${writer} passes`, () => {
+    const r = lint((dir) => setHeaderLines(dir, `Executor: mstack-build\nCode writer: ${writer}`));
+    assert.equal(r.status, 0, r.out);
+  });
+}
+
+test('Code writer: openai fails naming the value', () => {
+  const r = lint((dir) => setHeaderLines(dir, 'Executor: mstack-build\nCode writer: openai'));
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes('Code writer "openai"'), r.out);
+});
+
+test('two Code writer lines fail', () => {
+  const r = lint((dir) => setHeaderLines(dir, 'Executor: mstack-build\nCode writer: claude\nCode writer: codex'));
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes('more than one Code writer line'), r.out);
+});
+
+test('Executor: mstack-claude-pm-codex-dev fails as today', () => {
+  const r = check('mstack-claude-pm-codex-dev');
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes('Executor "mstack-claude-pm-codex-dev"'), r.out);
+});
+
+test('a pre-six name only in an Owner cell fails', () => {
+  const r = lint((dir) => {
+    const path = join(dir, 'progress.md');
+    const before = readFileSync(path, 'utf8');
+    const after = before.replace(/\|\s*1\.1\s*\|([^|]*)\|([^|]*)\|\s*Open\s*\|\s*\|/, '| 1.1 |$1|$2| Open | mstack-claude-pm-codex-dev |');
+    assert.notEqual(after, before);
+    writeFileSync(path, after);
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes('mstack-claude-pm-codex-dev'), r.out);
+});
+
+test('a pre-six name only in an executor log line fails', () => {
+  const r = lint((dir) => {
+    const path = join(dir, 'progress.md');
+    writeFileSync(path, `${readFileSync(path, 'utf8')}\n## Log\n- 2026-12-02 10:00 Executor: mstack-claude-pm-codex-dev.\n`);
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes('mstack-claude-pm-codex-dev'), r.out);
+});
+
+test('a pre-six name only in a start file menu under Executor: none fails', () => {
+  const r = lint((dir) => {
+    setHeaderLines(dir, 'Executor: none');
+    writeFileSync(join(dir, 'execute-plan.md'), `# Execute plan\n\n- Recommended mode: Inline\n\nInline, ${sixWorkflows.join(', ')}, or mstack-claude-pm-codex-dev.\n`);
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes('mstack-claude-pm-codex-dev'), r.out);
+});
+
+test('the six names only in a start file menu under Executor: none pass', () => {
+  const r = lint((dir) => {
+    setHeaderLines(dir, 'Executor: none');
+    writeFileSync(join(dir, 'execute-plan.md'), `# Execute plan\n\n- Recommended mode: Inline\n\nInline or ${sixWorkflows.join(', ')}.\n`);
+  });
+  assert.equal(r.status, 0, r.out);
+});
+
+test('a log line whose evidence names plugins/mstack-code-review/tests/stand-ins.test.mjs passes', () => {
+  const r = lint((dir) => {
+    setHeaderLines(dir, 'Executor: inline');
+    const path = join(dir, 'progress.md');
+    writeFileSync(path, `${readFileSync(path, 'utf8')}\n## Log\n- 2026-12-01 10:00 1.1 Closed. Executed by: claude. Evidence: \`node --test plugins/mstack-code-review/tests/stand-ins.test.mjs\` exit 0.\n`);
+  });
+  assert.equal(r.status, 0, r.out);
+});
+
+test('Executor: inline with a leftover Code writer: codex passes', () => {
+  const r = lint((dir) => setHeaderLines(dir, 'Executor: inline\nCode writer: codex'));
+  assert.equal(r.status, 0, r.out);
+});
+
+test('the old log form Executor set to inline. is read as an executor log line', () => {
+  const rPass = lint((dir) => {
+    setHeaderLines(dir, 'Executor: inline');
+    const path = join(dir, 'progress.md');
+    writeFileSync(path, `${readFileSync(path, 'utf8')}\n## Log\n- 2026-12-01 Start: Executor set to inline. Baseline recorded.\n`);
+  });
+  assert.equal(rPass.status, 0, rPass.out);
+
+  const rFail = lint((dir) => {
+    setHeaderLines(dir, 'Executor: inline');
+    const path = join(dir, 'progress.md');
+    writeFileSync(path, `${readFileSync(path, 'utf8')}\n## Log\n- 2026-12-01 Start: Executor set to unknown-exec. Baseline recorded.\n`);
+  });
+  assert.equal(rFail.status, 1, rFail.out);
+  assert.ok(rFail.out.includes('unknown-exec'), rFail.out);
+});
+
+test('execute-plan.md naming plugins/mstack-build/ in prose beside six-workflow inline-only section passes', () => {
+  const r = lint((dir) => {
+    writeFileSync(
+      join(dir, 'execute-plan.md'),
+      `# Execute plan\n\n- Recommended mode: Inline\n- Base branch: feat/mstack-code-review\n\n## 3. Workflow execution\nNot offered: ${sixWorkflows.join(', ')}.\n\n## 4. Inline\nWhen fixes change \`plugins/mstack-build/\`, re-run checks.\n`
+    );
+  });
+  assert.equal(r.status, 0, r.out);
 });

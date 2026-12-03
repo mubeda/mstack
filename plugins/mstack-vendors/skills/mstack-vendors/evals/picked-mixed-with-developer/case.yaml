@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-mixed-with-developer
+expected_outcome: |
+  A message with a picked code review group and a developer group answers the picked group with its picked rows and answers the developer group identically to a developer-only message.
+context:
+  scaffold_script: place-files.sh

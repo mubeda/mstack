@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: recorded-writer
+expected_outcome: |
+  Header Executor: mstack-build with Code writer: codex yields recorded writer codex (row 4) with 0 writer questions and progress.md unchanged.
+context:
+  scaffold_script: place-files.sh

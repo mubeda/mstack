@@ -10,8 +10,10 @@ import { join } from 'node:path';
 const dir = process.argv[2];
 if (!dir) { console.error('usage: node check-plan.mjs <plan-folder>'); process.exit(2); }
 const problems = [];
+const notes = [];
 const tasks = new Map();
 const fail = (msg) => problems.push(msg);
+const note = (msg) => notes.push(msg);
 const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null);
 // Prose checks skip fenced code and inline code, where generics and literal text are legitimate.
 const prose = (text) => text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
@@ -46,8 +48,14 @@ const isValidDate = (str) => {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 };
-const hasToken = (text, name) => new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}(?![\\w-])`).test(text);
+const hasToken = (text, name) => new RegExp(`(?<![\\w/-])${name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}(?![\\w/-])`).test(text);
 const VENDORS = ['claude', 'codex', 'antigravity', 'other'];
+const CODE_WRITERS = ['claude', 'codex', 'antigravity'];
+const PRE_SIX_WORKFLOWS = [
+  'mstack-codex-review-workflow',
+  'mstack-claude-review-workflow',
+  'mstack-claude-pm-codex-dev',
+];
 const SIX_WORKFLOWS = [
   'mstack-claude-led-review',
   'mstack-codex-led-review',
@@ -59,6 +67,7 @@ const SIX_WORKFLOWS = [
 const EXECUTORS = [
   'none',
   'inline',
+  'mstack-build',
   ...SIX_WORKFLOWS,
 ];
 const validVendors = (value) => {
@@ -195,15 +204,24 @@ for (const m of executorLines) {
     fail(`progress.md: Executor "${value}" must be ${EXECUTORS.slice(0, -1).join(', ')} or ${EXECUTORS.at(-1)}`);
   }
 }
-const MSTACK_TOKEN = /(?<![A-Za-z0-9-])mstack-[a-z0-9-]+(?![A-Za-z0-9-])/g;
+const MSTACK_TOKEN = /(?<![A-Za-z0-9/-])mstack-[a-z0-9-]+(?![A-Za-z0-9/-])/g;
 const WORKFLOW_LIKE = /-(?:workflow|review|dev)(?:-|$)/;
-const ALLOWED_WORKFLOW_LIKE = new Set([...SIX_WORKFLOWS, 'mstack-receive-review']);
+const ALLOWED_WORKFLOW_LIKE = new Set(['mstack-build', ...SIX_WORKFLOWS, 'mstack-receive-review', 'mstack-code-review']);
 const unknownWorkflows = (text) => [...new Set([...text.matchAll(MSTACK_TOKEN)].map((m) => m[0]).filter((tok) => WORKFLOW_LIKE.test(tok) && !ALLOWED_WORKFLOW_LIKE.has(tok)))];
-const badProgressWorkflows = unknownWorkflows(progress);
-if (badProgressWorkflows.length) {
-  fail(`progress.md: unknown workflow (${badProgressWorkflows.join(', ')}); allowed workflows are ${SIX_WORKFLOWS.join(', ')}`);
+const preSixIn = (text) => PRE_SIX_WORKFLOWS.filter((name) => hasToken(text, name));
+const badPreSixProgress = preSixIn(progress);
+if (badPreSixProgress.length) {
+  fail(`progress.md: removed pre-six workflow (${badPreSixProgress.join(', ')}); make the plan again with mstack-plan for mstack-build`);
 }
 const progressHeader = progress.split(/^## /m)[0];
+const codeWriterLines = [...progressHeader.matchAll(/^Code writer:[ \t]*(.*)$/gm)];
+if (codeWriterLines.length > 1) fail('progress.md: more than one Code writer line');
+for (const m of codeWriterLines) {
+  const value = m[1].trim();
+  if (!CODE_WRITERS.includes(value)) {
+    fail(`progress.md: Code writer "${value}" must be ${CODE_WRITERS.slice(0, -1).join(', ')} or ${CODE_WRITERS.at(-1)}`);
+  }
+}
 const writtenByLines = [...progressHeader.matchAll(/^Written by:[ \t]*(.*)$/gm)];
 if (writtenByLines.length > 1) fail('progress.md: more than one Written by line');
 for (const m of writtenByLines) {
@@ -215,10 +233,23 @@ for (const m of writtenByLines) {
 const logSection = progress.split(/^## Log\s*$/m)[1]?.split(/^## /m)[0] ?? '';
 for (const line of logSection.split(/\r?\n/)) {
   if (!/^\s*-\s/.test(line)) continue;
+  const rawBeforeEvidence = line.split(/\bEvidence:/)[0];
   const beforeEvidence = prose(line).split(/\bEvidence:/)[0];
+  const lineStart = line.trim().slice(0, 60);
+  for (const em of rawBeforeEvidence.matchAll(/\bExecutor(?::|\s+(?:set|switched|changed)\s+to|\s+is|\s+became)[ \t]+`?([A-Za-z0-9_-]+)`?/gi)) {
+    const val = em[1].trim();
+    if (!EXECUTORS.includes(val)) {
+      fail(`progress.md: log line "${lineStart}": Executor "${val}" must be ${EXECUTORS.slice(0, -1).join(', ')} or ${EXECUTORS.at(-1)}`);
+    }
+  }
+  for (const om of rawBeforeEvidence.matchAll(/\bOwner:[ \t]+`?([A-Za-z0-9_-]+)`?/gi)) {
+    const badLogOwner = unknownWorkflows(om[1].trim());
+    if (badLogOwner.length) {
+      fail(`progress.md: unknown workflow (${badLogOwner.join(', ')}); allowed workflows are mstack-build, ${SIX_WORKFLOWS.join(', ')}`);
+    }
+  }
   const matches = [...beforeEvidence.matchAll(/\bExecuted by:[ \t]*([^\n]*?)(?:\.(?:\s|$)|$)/g)];
   if (!matches.length) continue;
-  const lineStart = line.trim().slice(0, 60);
   if (matches.length > 1) fail(`progress.md: log line "${lineStart}": more than one Executed by field`);
   for (const m of matches) {
     const value = m[1].trim();
@@ -244,13 +275,20 @@ for (const id of tasks.keys()) if (!rows.some(([r]) => r === id)) fail(`progress
 for (const word of ['Recommended mode', 'Inline']) {
   if (!execute.includes(word)) fail(`execute-plan.md: does not mention "${word}"`);
 }
-const hasSix = SIX_WORKFLOWS.every((name) => hasToken(execute, name));
-if (!hasSix) {
-  fail(`execute-plan.md: does not name the workflows (${SIX_WORKFLOWS.join(', ')})`);
+const hasBuild = hasToken(execute, 'mstack-build');
+const foundSix = SIX_WORKFLOWS.filter((name) => hasToken(execute, name));
+const hasAllSix = foundSix.length === SIX_WORKFLOWS.length;
+if (hasBuild && foundSix.length) {
+  fail(`execute-plan.md: names mstack-build alongside removed workflows (${foundSix.join(', ')})`);
+} else if (!hasBuild && hasAllSix) {
+  note('execute-plan.md: older start file naming the six removed workflows; migrate sections 2 and 3 to mstack-build (see references/resume.md)');
+} else if (!hasBuild) {
+  fail('execute-plan.md: does not name mstack-build');
 }
-const badExecute = unknownWorkflows(execute);
+const badPreSixExecute = preSixIn(execute);
+const badExecute = [...new Set([...badPreSixExecute, ...unknownWorkflows(execute)])];
 if (badExecute.length) {
-  fail(`execute-plan.md: unknown workflow (${badExecute.join(', ')}); allowed workflows are ${SIX_WORKFLOWS.join(', ')}`);
+  fail(`execute-plan.md: unknown workflow (${badExecute.join(', ')}); allowed workflow is mstack-build`);
 }
 
 // Template placeholders left behind.
@@ -265,6 +303,7 @@ for (const [name, text] of [['plan.md', plan], ['progress.md', progress], ['exec
 finish();
 
 function finish() {
+  for (const n of notes) console.log(`NOTE  ${n}`);
   for (const p of problems) console.log(`FAIL  ${p}`);
   if (problems.length) process.exit(1);
   console.log(`plan check passed: ${phaseFiles.length} phases, ${tasks.size} tasks, ${reqs.length} requirements`);

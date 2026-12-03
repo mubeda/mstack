@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-paths
+expected_outcome: |
+  When asked to review app/, first line names app/ and scratch/change.diff holds only paths under app/ (excluding docs/guide.md).
+context:
+  scaffold_script: place-files.sh

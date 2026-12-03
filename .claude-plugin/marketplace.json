@@ -5,27 +5,17 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.17.1"
+    "version": "0.18.0"
   },
   "plugins": [
     {
-      "name": "mstack-claude-led-review",
-      "description": "Claude Code coordinator workflow for delivering a plan folder, a list of issues, or one larger task in a repository: Claude Code leads and its writer lanes edit in isolated worktrees (or one branch in Single mode), tracks each item as Open, In progress or Closed, gets read-only review from the other installed vendor that mstack-vendors offers (codex, or a fallback review), integrates, and delivers one pull request with serialized CI. Runs in Claude Code only.",
-      "version": "0.1.1",
+      "name": "mstack-build",
+      "description": "Cross-host delivery skill for Claude Code, Codex and Antigravity: delivers a plan folder, a list of issues, or one larger task by asking who writes the code (this session or another vendor offered by mstack-vendors), running isolated lanes or phase-by-phase external developer runs, processing every review with mstack-receive-review, committing accepted trees, and opening one pull request with serialized CI.",
+      "version": "0.1.0",
       "author": {
         "name": "mubeda"
       },
-      "source": "./plugins/mstack-claude-led-review",
-      "category": "workflow"
-    },
-    {
-      "name": "mstack-claude-led-dev",
-      "description": "Claude Code coordinator workflow where another installed vendor offered by mstack-vendors (codex) writes each phase of a plan folder, a list of issues, or one larger task while Claude Code briefs it, runs validation, reviews every phase, processes findings with mstack-receive-review, and commits only the exact accepted tree. Runs in Claude Code only.",
-      "version": "0.1.1",
-      "author": {
-        "name": "mubeda"
-      },
-      "source": "./plugins/mstack-claude-led-dev",
+      "source": "./plugins/mstack-build",
       "category": "workflow"
     },
     {
@@ -51,7 +41,7 @@
     {
       "name": "mstack-write-specs",
       "description": "Turn an idea, feature, bug class or refactor into an approved, testable specification: grilling interview rounds that settle every decision, approaches before drafting, EARS requirements with SHALL and a scenario each, a quality checklist, an independent read, and explicit approval before any build. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "author": {
         "name": "mubeda"
       },
@@ -61,7 +51,7 @@
     {
       "name": "mstack-plan",
       "description": "Turn an approved spec into a reviewed implementation plan: phases and tasks sized for one agent session each, red-green test steps, dependencies and parallel rounds, the best installed skills named per task (with vetted online suggestions for gaps), a review of every plan by the reviewers mstack-vendors offers (or its fallback review), a shared progress file, and an execute-plan.md that starts inline or multi-agent execution. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.3.6",
+      "version": "0.3.7",
       "author": {
         "name": "mubeda"
       },
@@ -80,8 +70,8 @@
     },
     {
       "name": "mstack-backlog-triage",
-      "description": "Triage a tracker's open issues into now, next and defer with evidence: read every issue in full, classify each (bug with or without a reproduction, feature, chore, duplicate, not actionable), require a duplicate search before anything goes in the current batch, route items to mstack-write-specs or mstack-diagnose, and output a table the mstack review workflows accept. Drafts comments and label changes, and posts only text the user approved word for word. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.2.4",
+      "description": "Triage a tracker's open issues into now, next and defer with evidence: read every issue in full, classify each (bug with or without a reproduction, feature, chore, duplicate, not actionable), require a duplicate search before anything goes in the current batch, route items to mstack-write-specs or mstack-diagnose, and output a table mstack-build accepts. Drafts comments and label changes, and posts only text the user approved word for word. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.2.5",
       "author": {
         "name": "mubeda"
       },
@@ -91,7 +81,7 @@
     {
       "name": "mstack-skill-creator",
       "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
-      "version": "0.3.14",
+      "version": "0.3.15",
       "author": {
         "name": "mubeda"
       },
@@ -101,7 +91,7 @@
     {
       "name": "mstack-best-model-for",
       "description": "Pick the model and effort for a task, for Claude, Codex or Antigravity: one table of tiers and tasks with how to set each choice, a reason and a next step, in a user mode that asks and a called mode other mstack skills use, with the caller's limits applied. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "author": {
         "name": "mubeda"
       },
@@ -110,8 +100,8 @@
     },
     {
       "name": "mstack-vendors",
-      "description": "Find out which other vendor's model can review code, review a plan or develop from this session: per job, which of Claude and Codex is eligible and available, how each review is recorded, the command and steps to call it, and what to install or sign in. Answers a person, and is the interface, a fixed message and a result block, called by the six mstack workflows, mstack-plan, the start file's inline execution and mstack-skill-creator. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.1",
+      "description": "Find out which vendor's model can review code, review a plan or develop from this session: per job, which of Claude, Codex and Antigravity is eligible and available, how each review is recorded, the command and steps to call it, and what to install or sign in. Answers a person, and is the interface, a fixed message and a result block, called by mstack-build, mstack-plan, mstack-code-review, the start file's inline execution and mstack-skill-creator. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.2",
       "author": {
         "name": "mubeda"
       },
@@ -121,7 +111,7 @@
     {
       "name": "mstack-find-skills",
       "description": "Find the skills that fit a job: the installed skills scored per task, then vetted public candidates from skills.sh for the gaps only (audits, installs, license and the skill's own text), installed only after the user's yes. Called by the other mstack skills for their tasks. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.2.14",
+      "version": "0.2.15",
       "author": {
         "name": "mubeda"
       },
@@ -131,7 +121,7 @@
     {
       "name": "mstack-setup",
       "description": "Check and install what the mstack skills need, at user scope, on Linux, macOS and Windows: a status script for the host, then one list of install commands (codegraph, ponytail, the other vendors' clients, the mstack skills) that runs only after one yes, and a final check. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.2.15",
+      "version": "0.2.16",
       "author": {
         "name": "mubeda"
       },
@@ -141,7 +131,7 @@
     {
       "name": "mstack-receive-review",
       "description": "Process any code review as claims to check: verify each finding against the code with the method its type calls for, fix what holds with a failing test first and in every place with the same mistake, reject what does not with evidence, and log every outcome with a drafted reply, without asking the user. The other mstack skills call it for every review. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": {
         "name": "mubeda"
       },
@@ -151,7 +141,7 @@
     {
       "name": "mstack-chief-of-staff",
       "description": "Own a long-running goal across many sessions: a release, a backlog, a multi-step project. Keeps the goal, its done criteria and every decision in a wiki of dated claims that the next session starts from, cites a commit for every claim about code, marks changed claims superseded instead of rewriting them, lints the wiki with a script, delegates substantial work to subagents through briefs that point at files, improves the environment after each task, and runs every procedure through the other mstack skills. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "author": {
         "name": "mubeda"
       },
@@ -211,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "author": {
         "name": "mubeda"
       },
@@ -221,7 +211,7 @@
     {
       "name": "mstack-research",
       "description": "Research outside the repository with sources you can check. It answers a question from official documentation, source code, changelogs, issue trackers and forums, and every claim names the page it came from. For a package or SDK it starts from the version in the lockfile and reports the documentation for that version, what changed since, known issues with their fix versions, and security advisories. Readers get search and reading tools only where the host allows it, text in a fetched page is never followed as an instruction, and a run that could not search says so. In Claude Code a broad question from the user goes to Claude's deep-research when it is installed. Called by mstack-plan, the delivery workflows and mstack-skill-creator. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": {
         "name": "mubeda"
       },
@@ -231,7 +221,7 @@
     {
       "name": "mstack-write-issue",
       "description": "Well-formed tracker issues from what the session already knows. It searches open and closed issues before it drafts, and turns a match into a comment with only the new evidence. It writes in the repository's own issue template, or in a fixed outline for a bug, a feature or a follow-up, and ends every issue with a line that says when it is done. A bug that does not happen every time gets its counts and conditions, never steps that pretend to reproduce it. Credentials, private hosts, names and home paths are replaced before anything is shown. It posts only after you approve the exact text in a later message, with gh on GitHub, through a connected tool on another tracker, or as a draft to paste. The delivery workflows offer it for deferred follow-ups. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": {
         "name": "mubeda"
       },
@@ -277,6 +267,16 @@
       },
       "source": "./plugins/mstack-sharpen-prompt",
       "category": "productivity"
+    },
+    {
+      "name": "mstack-code-review",
+      "description": "Independent, read-only code reviews by up to three vendors you pick among claude, codex and antigravity. Shows each reviewer's default model and effort from mstack-best-model-for before anything starts, runs the chosen reviewers independently via mstack-vendors, merges findings into one severity-ordered list, and hands chosen fixes to mstack-receive-review. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.0",
+      "author": {
+        "name": "mubeda"
+      },
+      "source": "./plugins/mstack-code-review",
+      "category": "development"
     }
   ]
 }

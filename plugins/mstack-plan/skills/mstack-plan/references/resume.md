@@ -11,13 +11,31 @@ Then the Draft continues from its first unfinished phase of this skill. An Appro
 
 ## Migrating an older `execute-plan.md`
 
-This check applies **only** when the folder's `execute-plan.md` holds an old review-step failure bullet (a bullet beginning `An empty output or a non-zero exit` or `An empty output, a non-zero exit`). A current start file written with `mstack-vendors` has no such bullet: leave it completely untouched and log nothing.
+Three narrow migrations apply to older start files; leave any passage untouched when its trigger does not match.
 
-When `execute-plan.md` holds that failure bullet AND still carries the earlier auto-switching wording (telling the inline executor to switch to another reviewer model when the chosen one is rejected, or missing `a reviewer model that was rejected` in rule 3):
+### 1. Older auto-switching failure bullet
+
+This check applies **only** when the folder's `execute-plan.md` holds an old review-step failure bullet (a bullet beginning `An empty output or a non-zero exit` or `An empty output, a non-zero exit`) AND still carries the earlier auto-switching wording (telling the inline executor to switch to another reviewer model when the chosen one is rejected, or missing `a reviewer model that was rejected` in rule 3):
 
 1. Read `references/old-start-file.md`.
 2. Replace **only** those two passages of `execute-plan.md` — rule 3 of "Rules for the whole run" and that whole failure bullet — with the verbatim text of `references/old-start-file.md`, filling `<fallback reviewer: claude>` and `<fallback reviewer: codex>` from the old file. Keep `- Plan reviewed by:` and any recorded reviewer model unchanged, and change nothing else in `execute-plan.md`.
 3. A value copied from the old file is no consent: before the edit writes a flagged fallback model into that instruction (also in an Approved plan), ask that slot's question of rule 8 once, and after a no write the alternative.
 4. Append one log entry to `progress.md` recording the migration of those two passages in `execute-plan.md`. This edit does not set an Approved plan back to Draft.
 
-When `execute-plan.md` already holds the two passages of `references/old-start-file.md` verbatim (or has no such failure bullet), leave `execute-plan.md` untouched and add no migration entry to `progress.md`.
+### 2. Older workflow menu naming the six removed host-led workflows
+
+This check applies when `execute-plan.md` names any of the six removed workflows (`mstack-claude-led-review`, `mstack-codex-led-review`, `mstack-antigravity-led-review`, `mstack-claude-led-dev`, `mstack-codex-led-dev`, `mstack-antigravity-led-dev`) in sections 2 or 3 (skip when section 3 explicitly states that workflow execution is not offered for this plan — preserve that inline-only rule):
+
+1. Read `references/old-start-file.md`.
+2. Replace **only** question 1 of section 2 and all of section 3 in `execute-plan.md` with the `mstack-build` passages of `references/old-start-file.md`, preserving the old file's recommendation letter and reason, its other questions (commit question, and any reviewer-model question in a pre-`mstack-vendors` file), `- Plan reviewed by:`, and section 4 intact. Tell the user once in your reply what changed; nothing wider follows from the old text.
+3. Append one log entry to `progress.md` recording the migration of sections 2 and 3 in `execute-plan.md` to `mstack-build`. This edit does not set an Approved plan back to Draft.
+
+### 3. Older inline review block restricting reviewers (`Vendor: both` / `never offer antigravity`)
+
+This check applies when `execute-plan.md`'s section 4 (`### After the last task`) still says `Vendor: both` or `never offer \`antigravity\`` (or omits `antigravity` from Claude Code / Codex inline review `Models:`):
+
+1. Preserve all recorded choices (`- Plan reviewed by:`, branch, mode, and any already-recorded reviewer decisions) untouched.
+2. Ask the user once with your question tool whether to widen the saved start file's inline review step to include `antigravity` (`Vendor: all`) and the single-recommendation-plus-extra rule (`Recommend:` + extra available reviewer), or keep the saved start file as written.
+3. On an explicit yes, read `references/old-start-file.md` › `## Section 4: Inline review step (Vendor: all + R7)` and replace **only** the `Look up reviewer models`, `Offer or fall back` and `Run the final block` bullets of `execute-plan.md` (preserving `<base>` and `<plan-folder>` from the saved start file in the fenced review prompt and `git diff` command), then append one log entry to `progress.md` recording the migration (this edit does not set an Approved plan back to Draft). On no, leave `execute-plan.md` untouched and continue.
+
+When none of the three triggers matches (the file already names `mstack-build`, holds none of the six old workflows, has no auto-switching failure bullet, and already uses `Vendor: all` without `never offer \`antigravity\``), leave `execute-plan.md` untouched and add no migration entry to `progress.md`.

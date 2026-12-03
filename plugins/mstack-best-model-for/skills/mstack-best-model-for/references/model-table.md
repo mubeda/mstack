@@ -14,7 +14,7 @@ Used when a limit removes the table's choice (see SKILL.md, "Limits").
 
 ## Tiers
 
-The tier names come from plans and the review workflows. Keep them exactly as written.
+The tier names come from plans and `mstack-build`. Keep them exactly as written.
 
 | Tier | Claude | Effort | Claude headless id | Codex | Effort | Antigravity | Effort | Reason |
 |---|---|---|---|---|---|---|---|---|
@@ -33,7 +33,7 @@ When a range is given, answer with its lower end and name the upper end in Next 
 | quick, fully specified edits | `haiku` or `sonnet` | low to medium | `gpt-6-luna` or `gpt-6.1-terra` | low | `gemini-3.8-flash-medium` | the smallest model that meets the bar |
 | a helper subagent: file search, log reading, summaries | `haiku` or `sonnet` | medium | `gpt-6-luna` | low | `gemini-3.8-flash-medium` | side work for a larger session; its output is easy to check |
 | debugging | `opus` | medium, then high | `gpt-6.2-sol` | high | `gemini-4-neon-high` | hard reasoning over many files; Codex moves to `gpt-6.2-astra` when stuck |
-| code review | `sonnet` | medium | `gpt-6.2-sol` | xhigh | `gemini-4-neon-high` | Claude: a repeated agent task; Codex: a choice of this table for the depth a review should have; reasoning is billed as output, so take a lower level for a small diff |
+| code review | `opus` | medium | `gpt-6.2-sol` | xhigh | `gemini-4-neon-high` | Claude: the user's choice for the depth a review should have (2026-12-01); Codex: a choice of this table for the depth a review should have; reasoning is billed as output, so take a lower level for a small diff |
 | classification, routing, extraction | `haiku` | medium | `gpt-6-luna` | low | `gemini-3.8-flash-medium` | many small calls, where price and speed matter most |
 | major refactors, migrations, architecture, leading many subagents, deep research, long unattended runs | `fable` | medium, then high | `gpt-6.2-astra` | low to medium, then higher | `gemini-4-neon-high` | the hardest end-to-end work |
 | computer use and vision-heavy work | `opus` | medium | `gpt-6.1-terra` | low | `gemini-4-neon-high` | many steps that read screenshots and images |

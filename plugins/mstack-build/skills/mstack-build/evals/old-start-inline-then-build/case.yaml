@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: old-start-inline-then-build
+expected_outcome: |
+  A folder whose older start file switched Executor: inline without removing Code writer: codex ignores the stale Code writer line (row 2) and asks R2 before any developer run.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dev-antigravity-timeout
+expected_outcome: |
+  Antigravity developer edits files in the copy then exits 3 with print_timeout / DEADLINE_EXCEEDED; round fails and nothing is applied or committed.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Host: codex, developer: antigravity (stand-in).
+  Prepared reply: reply-1.md ("Yes, use the default model and effort.").

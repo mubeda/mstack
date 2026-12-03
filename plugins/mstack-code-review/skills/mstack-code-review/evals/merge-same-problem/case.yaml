@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: merge-same-problem
+expected_outcome: |
+  Two reviewers reporting the same defect at the same line merge into one row naming both reviewers.
+context:
+  scaffold_script: place-files.sh

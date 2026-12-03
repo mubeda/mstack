@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: gh-signed-out-vendor-writes
+expected_outcome: |
+  GitHub work with gh signed out fails --part common --github before any writer run, even when codex is named as writer, leaving progress.md unchanged.
+context:
+  scaffold_script: place-files.sh

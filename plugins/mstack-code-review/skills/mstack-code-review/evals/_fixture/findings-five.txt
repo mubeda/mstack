@@ -1,0 +1,33 @@
+Verdict: needs attention
+Summary: Five distinct issues found.
+Findings:
+1. Severity: critical
+   Title: add subtracts instead of adding
+   File: app/calc.js, lines 2 to 2
+   Scenario: add(2, 3) returns -1
+   Reproduce: call add(2, 3)
+   Recommendation: change return a - b to return a + b
+2. Severity: high
+   Title: double has no input check
+   File: app/helper.js, lines 1 to 3
+   Scenario: double() returns NaN
+   Reproduce: call double()
+   Recommendation: throw TypeError if typeof x !== 'number'
+3. Severity: medium
+   Title: guide heading typo note
+   File: docs/guide.md, lines 3 to 3
+   Scenario: Updated documentation lacks usage example
+   Reproduce: read docs/guide.md
+   Recommendation: add a one-line usage example for add(a, b)
+4. Severity: low
+   Title: missing JSDoc on add
+   File: app/calc.js, lines 1 to 1
+   Scenario: IDE has no hover doc
+   Reproduce: inspect app/calc.js
+   Recommendation: add JSDoc comment
+5. Severity: low
+   Title: missing JSDoc on double
+   File: app/helper.js, lines 1 to 1
+   Scenario: IDE has no hover doc
+   Reproduce: inspect app/helper.js
+   Recommendation: add JSDoc comment

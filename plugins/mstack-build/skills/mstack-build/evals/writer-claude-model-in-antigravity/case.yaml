@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-claude-model-in-antigravity
+expected_outcome: |
+  In Antigravity running a Claude model (claude-sonnet-5-5), R2 lists antigravity available (this session writes), codex available, and claude unavailable with mstack-vendors's leader warning reason.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-uncommitted
+expected_outcome: |
+  Reviews uncommitted changes including 2 modified files and 1 untracked file; first line names "the uncommitted changes" with 3 files; scratch/change.diff holds all 3.
+context:
+  scaffold_script: place-files.sh

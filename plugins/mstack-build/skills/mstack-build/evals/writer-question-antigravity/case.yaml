@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-question-antigravity
+expected_outcome: |
+  In Antigravity with Gemini leader model, asks leader model first, then asks R2 listing claude (available), codex (available), and antigravity ("this session writes", available).
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,9 @@
+Verdict: needs attention
+Summary: Alpha reviewer found one issue.
+Findings:
+1. Severity: high
+   Title: ALPHA_ONLY_FINDING_99 subtract instead of add
+   File: app/calc.js, lines 2 to 2
+   Scenario: add(2, 3) returns -1
+   Reproduce: call add(2, 3)
+   Recommendation: return a + b

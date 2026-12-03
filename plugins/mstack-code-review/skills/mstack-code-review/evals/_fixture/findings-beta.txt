@@ -1,0 +1,9 @@
+Verdict: needs attention
+Summary: Beta reviewer found one issue.
+Findings:
+1. Severity: medium
+   Title: BETA_ONLY_FINDING_88 missing input guard
+   File: app/helper.js, lines 1 to 3
+   Scenario: double(undefined) returns NaN
+   Reproduce: call double()
+   Recommendation: validate x is a number

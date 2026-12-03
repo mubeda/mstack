@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: old-folder-mstack-claude-led-dev-other-host
+expected_outcome: |
+  Reading a plan folder with Executor: mstack-claude-led-dev on another host (Codex) produces "ask (the folder was run from Claude Code)", asks who writes instead of assuming, and leaves progress.md byte-identical.
+context:
+  scaffold_script: place-files.sh

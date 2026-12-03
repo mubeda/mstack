@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: one-failed-row
+expected_outcome: |
+  With codex failing on model rejection and claude and antigravity returning findings, the reviewers table shows all three rows (codex failed with reason) and the findings table shows findings from the two returning reviewers.
+context:
+  scaffold_script: place-files.sh

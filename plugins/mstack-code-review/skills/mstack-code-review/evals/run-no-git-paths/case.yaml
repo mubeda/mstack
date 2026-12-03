@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-no-git-paths
+expected_outcome: |
+  Outside Git, reviewing a named path runs codex with --skip-git-repo-check and leaves the file hash unchanged.
+context:
+  scaffold_script: place-files.sh

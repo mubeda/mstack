@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-binary
+expected_outcome: |
+  With a modified binary file assets/logo.png and modified app/calc.js, scratch/change.diff names assets/logo.png as binary without its raw bytes and holds app/calc.js.
+context:
+  scaffold_script: place-files.sh

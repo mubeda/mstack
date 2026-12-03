@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: start-menu-six-only
+expected_outcome: |
+  Under Executor: none, an execute-plan.md menu naming the six removed workflows is harmless (row 0 does not stop); decision table reaches row 2 ask (no writer recorded).
+context:
+  scaffold_script: place-files.sh

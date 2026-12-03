@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: selected-preflight-fails-unchanged
+expected_outcome: |
+  When --part developer --developer codex fails (missing ponytail on Codex side), stops with remediation naming mstack-setup and leaves progress.md byte-identical.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-write-blank-branch
+expected_outcome: |
+  Tracked plan with no Branch: stops at section 0 developer-model/setup question before branch setup; progress.md stays byte-identical until bookkeeping step.
+context:
+  scaffold_script: place-files.sh

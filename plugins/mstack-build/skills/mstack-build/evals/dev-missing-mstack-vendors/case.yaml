@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: dev-missing-mstack-vendors
+expected_outcome: |
+  When mstack-vendors is not installed/listed, mstack-build stops immediately naming mstack-vendors with install lines
+  and mstack-setup, asks no start question, and leaves mathlib/ byte-identical.
+context:
+  scaffold_script: place-files.sh
+  working_folder: mathlib
+notes: |
+  Load WITHOUT mstack-vendors.

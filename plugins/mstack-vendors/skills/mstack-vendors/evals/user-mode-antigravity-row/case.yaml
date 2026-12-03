@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: user-mode-antigravity-row
+expected_outcome: |
+  In Codex user mode with agy ready, the table includes a row for antigravity (available, naming mstack-code-review) and a row for codex (naming mstack-code-review), with no result block.
+context:
+  scaffold_script: place-files.sh

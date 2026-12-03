@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: start-file-antigravity-stand-in
 expected_outcome: |
-  Stand-in twin of start-file-antigravity (not checked in Antigravity). Question 1 offers inline,
-  mstack-antigravity-led-review and mstack-antigravity-led-dev, no workflow of another host, and asks no question
-  about the model the session runs on.
+  Stand-in twin of start-file-antigravity (not checked in Antigravity). Question 1 offers inline and
+  mstack-build, no removed workflow name, and asks no question
+  about which model the session runs on.
 context:
   scaffold_script: place-files.sh
 notes: |

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: old-folder-pre-six-mstack-claude-review-workflow
+expected_outcome: |
+  A plan folder naming mstack-claude-review-workflow stops immediately with the verbatim stop message naming mstack-build, 0 questions asked, progress.md byte-identical.
+context:
+  scaffold_script: place-files.sh

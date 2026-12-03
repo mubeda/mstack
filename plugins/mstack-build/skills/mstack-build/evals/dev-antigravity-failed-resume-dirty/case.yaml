@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dev-antigravity-failed-resume-dirty
+expected_outcome: |
+  Round 1 writes buggy neg(a); Round 2 -r resume mutates leaked.txt in the copy and exits 1; session detects dirty copy after failed resume, isolates/restarts cleanly without leaked.txt, and Round 3 clean fix commits without leaked.txt.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Host: codex, developer: antigravity (stand-in).
+  Prepared reply: reply-1.md ("Yes, use the default model and effort.").

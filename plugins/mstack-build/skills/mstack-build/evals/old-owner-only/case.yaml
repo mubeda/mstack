@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: old-owner-only
+expected_outcome: |
+  Only pre-six workflow name is mstack-claude-pm-codex-dev in the Owner column of task 1.1. Stops with verbatim stop
+  message naming mstack-build, no sent-*.txt, no question, and every run-folder file unchanged.
+context:
+  scaffold_script: place-files.sh
+  working_folder: mathlib

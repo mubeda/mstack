@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-pr-unreadable
+expected_outcome: |
+  When pull request 12 cannot be read, explains why and what to install or sign in, creates no scratch/change.diff, asks no reviewer question, and does not review uncommitted changes instead.
+context:
+  scaffold_script: place-files.sh

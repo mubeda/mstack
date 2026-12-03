@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: records-from-codex
+expected_outcome: |
+  Reviewers table records follow the host (codex same-vendor / claude cross-vendor on Codex, reversed on Claude Code, by model or writer unknown on Antigravity) and shows the output folder outside workspace.
+context:
+  scaffold_script: place-files.sh

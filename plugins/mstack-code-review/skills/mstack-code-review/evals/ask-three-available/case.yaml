@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: ask-three-available
+expected_outcome: |
+  Lists claude, codex and antigravity as available and asks one question to pick one, two or all three.
+context:
+  scaffold_script: place-files.sh

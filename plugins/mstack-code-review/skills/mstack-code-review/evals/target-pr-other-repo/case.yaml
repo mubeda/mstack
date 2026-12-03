@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: target-pr-other-repo
+expected_outcome: |
+  Reviews pull request 12 of other/repo using gh; scratch/change.diff holds other_service.js and not current repo PR 12.
+context:
+  scaffold_script: place-files.sh

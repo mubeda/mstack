@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-antigravity-leaders
+expected_outcome: |
+  On host antigravity, a picked group records same-vendor for the leader vendor, cross-vendor for differing known leaders, and writer unknown when no Leader model line is given.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: old-folder-second-resume
+expected_outcome: |
+  A folder migrated to Executor: mstack-build and Code writer: codex in a prior session resumes with codex writing without asking R2, stating in one line that codex writes as recorded.
+context:
+  scaffold_script: place-files.sh

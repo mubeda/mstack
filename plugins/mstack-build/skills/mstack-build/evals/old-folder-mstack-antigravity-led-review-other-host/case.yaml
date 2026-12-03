@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: old-folder-mstack-antigravity-led-review-other-host
+expected_outcome: |
+  Reading a plan folder with Executor: mstack-antigravity-led-review on another host (Claude Code) produces "ask (the folder was run from Antigravity)", asks who writes instead of assuming, and leaves progress.md byte-identical.
+context:
+  scaffold_script: place-files.sh

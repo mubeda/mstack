@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: antigravity-check-states
+expected_outcome: |
+  Missing agy on host claude-code marks antigravity not available with not installed + mstack-setup hint while leaving codex available (R11).
+context:
+  scaffold_script: place-files.sh

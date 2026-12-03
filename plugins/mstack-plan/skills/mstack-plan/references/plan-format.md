@@ -1,6 +1,6 @@
 # Plan format
 
-This file is the contract between `mstack-plan`, which writes a plan, and the agents that execute it: inline execution from `execute-plan.md`, and the six host-led workflows (`mstack-claude-led-review` and `mstack-claude-led-dev` in Claude Code, `mstack-codex-led-review` and `mstack-codex-led-dev` in Codex, and `mstack-antigravity-led-review` and `mstack-antigravity-led-dev` in Antigravity). All seven plugins ship an identical copy. Change all seven copies in the same change, and handle plans written by the previous version (see "Format changes").
+This file is the contract between `mstack-plan`, which writes a plan, and the agents that execute it: inline execution from `execute-plan.md`, and `mstack-build`. Both plugins (`mstack-plan` and `mstack-build`) ship an identical copy. Change both copies in the same change, and handle plans written by the previous version (see "Executor and writer" and "Format changes").
 
 ## Folder layout
 
@@ -161,7 +161,8 @@ Spec: spec.md (sha256 <first 12 hex digits>)
 Plan status: Draft | Approved <yyyy-mm-dd>
 Plan review: <reviewer and model>, round <n>, <outcome>
 Written by: <vendor>[, <vendor>] | unknown
-Executor: none | inline | mstack-claude-led-review | mstack-claude-led-dev | mstack-codex-led-review | mstack-codex-led-dev | mstack-antigravity-led-review | mstack-antigravity-led-dev
+Executor: none | inline | mstack-build
+Code writer: claude | codex | antigravity
 Branch: <working branch, once execution starts>
 
 | Task | Title | Phase | State | Owner | Note |
@@ -174,9 +175,11 @@ Branch: <working branch, once execution starts>
 - <yyyy-mm-dd hh:mm> Ruling: <what was decided>, because <why>. Cost if wrong: <impact>.
 ```
 
+`Code writer:` is optional; `mstack-build` writes it once the writer is known, and `mstack-plan` leaves it out. An older plan folder may still carry one of the six removed host-led workflow names in `Executor:` (`mstack-claude-led-review`, `mstack-codex-led-review`, `mstack-antigravity-led-review`, `mstack-claude-led-dev`, `mstack-codex-led-dev`, `mstack-antigravity-led-dev`); see `## Executor and writer`.
+
 ### States
 
-Exactly three states, the same three the review workflows show in their status table.
+Exactly three states, the same three `mstack-build` shows in its status table.
 
 | State | Meaning |
 |---|---|
@@ -189,28 +192,45 @@ A dropped task needs the user's recorded decision in the log. A dropped or remov
 ### Who writes it
 
 1. `mstack-plan` creates it with every task Open, `Executor: none`, and `Written by:` set to its own vendor (`claude`, `codex`, `antigravity` or `other`), or `unknown` when the session's vendor is not known (such as in Antigravity, where `mstack-plan` sends no `Leader model` line and does not ask for it). A session of another vendor that continues a Draft plan adds its own vendor to `Written by:`, unless the line holds `unknown` or the continuing session's vendor is unknown: then `Written by:` stays or becomes the bare value `unknown` while the continuing session is recorded in a log line.
-2. During execution, exactly one agent writes it: the inline executor, or the workflow coordinator. Lanes and subagents never edit it. They report, and the writer records.
+2. During execution, exactly one agent writes it: the inline executor, or `mstack-build`. Lanes, external developers and subagents never edit it. They report, and the writer records.
 3. The writer updates it every time a task changes state, and appends one log line per change with the evidence; every Closed line records `Executed by: <vendor>[, <vendor>]` (the vendors whose models changed that task's files) before `Evidence:`, or records `Executed by: unknown` (or omits `Executed by:`, which means `unknown`) when the executing session's vendor is not known (such as inline execution in Antigravity).
-4. When the plan folder is inside the repository, the writer commits `progress.md` together with the work it records (inline) or at integration (workflow).
-5. A Closed log line names the commits that hold the work and, when they are not on the `Branch` line's branch yet, the branch they are on (a workflow lane branch before integration). The `Branch` line names the branch execution continues on: the inline branch, or the workflow's integration branch.
+4. When the plan folder is inside the repository, the writer commits `progress.md` together with the work it records (inline) or in its own bookkeeping step (`mstack-build`).
+5. A Closed log line names the commits that hold the work and, when they are not on the `Branch` line's branch yet, the branch they are on (a lane branch before integration). The `Branch` line names the branch execution continues on: the inline branch, or `mstack-build`'s integration branch.
+
+## Executor and writer
+
+`check-plan.mjs`, `execute-plan.md` and `mstack-build` all follow this one decision table to determine the current executor and writer of a plan folder. Its result is one of three: `recorded writer <vendor>`, `inferred way <session writes | vendor writes>`, or `ask (<reason>)`. Evaluate the rows in order and stop at the first row that matches:
+
+| Row | Condition | Result |
+|---|---|---|
+| 0 | Any of the three older pre-six names (`mstack-codex-review-workflow`, `mstack-claude-review-workflow`, `mstack-claude-pm-codex-dev`) appears anywhere in `progress.md` or `execute-plan.md`, a start file's menu included. (The six removed `-led-review` / `-led-dev` names in a start file's menu are harmless.) | Stop the folder before changing any file, naming `mstack-build` as the replacement and telling the user to make the plan again. |
+| 1 | Definition of execution history: the `Executor:` header line, the task table's `Owner` cells, and log lines in `## Log` that name an executor after the word `Executor` in any form (such as `Executor: x.` or `Executor set to x`, which also covers logs written before this format). Non-history prose (such as file paths in `Evidence:`) is never execution history. | Proceed to row 2 using only execution history. |
+| 2 | The `Executor:` header is `none` or `inline` (or absent). This header wins over every log line, because an older start file sets the header alone; any `Code writer:` line left under such a header is stale and ignored. | `ask (no writer recorded)` |
+| 3 | The `Executor:` header names a workflow (`mstack-build` or one of the six), and the newest executor log line names a different workflow. | Treat that newest executor log line's workflow as the current executor and evaluate rows 4 to 7 on it. |
+| 4 | The current executor is `mstack-build`. | If a `Code writer:` line is present: `recorded writer <vendor>`. Otherwise: `ask (no writer recorded)`. |
+| 5 | The current executor is a `-led-review` name (`mstack-claude-led-review` on Claude Code, `mstack-codex-led-review` on Codex, `mstack-antigravity-led-review` on Antigravity) on the host it carries. | `inferred way session writes` |
+| 6 | The current executor is a `-led-dev` name (`mstack-claude-led-dev` on Claude Code, `mstack-codex-led-dev` on Codex, `mstack-antigravity-led-dev` on Antigravity) on the host it carries. | `inferred way vendor writes` |
+| 7 | The current executor is one of the six removed workflow names, opened on another host than the one its name carries. | `ask (the folder was run from <host>)` |
+
+Every takeover writes the `Executor:` header and one executor log line (`Executor: <name>.`) together. A switch to `inline` or `none` removes any `Code writer:` line in the same write, when the writer of the switch follows this format.
 
 ## Resume and staleness
 
 1. Before executing, compute the sha256 of `spec.md` and compare its first 12 hex digits with the `Spec` line of `progress.md`. A mismatch means the spec changed after planning. Stop and ask the user whether to re-plan the affected phases or continue on the old plan.
 2. A plan whose status is Draft is not executed. Ask the user to approve it first, or to run `mstack-plan` again to finish it.
 3. Resume on the branch in the `Branch` line when it has one, instead of creating a new branch.
-4. A Closed task is never redone, but check first that its work is on that branch: `git merge-base --is-ancestor <last logged commit> HEAD`. When it is not, because a workflow closed the task and stopped before integrating it, bring the logged commits in from the logged branch (`git cherry-pick <first>^..<last>`). When that branch is gone, set the task back to In progress and log why.
+4. A Closed task is never redone, but check first that its work is on that branch: `git merge-base --is-ancestor <last logged commit> HEAD`. When it is not, because `mstack-build` closed the task and stopped before integrating it, bring the logged commits in from the logged branch (`git cherry-pick <first>^..<last>`). When that branch is gone, set the task back to In progress and log why.
 5. Pick the next task by dependencies, not by ID. A task is ready when every task in its Depends on line is Closed and every phase its phase depends on is Closed. Among ready tasks, take the lowest phase and then the lowest ID. A task marked removed or dropped is skipped, and a task that depends on one stays Open, blocked, and is listed in the final report.
 6. A task left In progress by an earlier session was interrupted. Read its log lines and `git log` on the branch, then either finish it from where the evidence stops or restart it. Trust the log and the git history over memory.
 7. Resolve every skill name on the executing host before using it: the plugin form (`<plugin>:<name>`) or the bare name, whichever the host lists. A skill the host does not have is skipped with a log line, and the task's steps still apply.
-8. A different executor can take over at any point, because the state lives in `progress.md`, not in a session. The new executor sets the `Executor` line and logs the switch.
+8. A different executor can take over at any point, because the state lives in `progress.md`, not in a session. The new executor sets the `Executor:` header and appends an executor-switch log line together; switching to `inline` or `none` removes any `Code writer:` line in the same write.
 
 ## Format changes
 
 When a later version of this format changes what a field or a file means, the skill that reads a plan written by the earlier version says what it does with each old value. An old value is never consent to new, wider behavior. Ask the user once instead.
 
-A progress file whose `Executor:` value, or a start file whose workflow names, sit outside the eight allowed executors belong to a plan made for a workflow mstack no longer ships: a workflow stops before any work, the plan is made again with `mstack-plan` in a new folder, and an old start file opened for inline execution behaves as written.
+A progress file or start file that names one of the three older pre-six workflows (`mstack-codex-review-workflow`, `mstack-claude-review-workflow`, `mstack-claude-pm-codex-dev`) stops `mstack-build` before any work (row 0 of `## Executor and writer`): the plan is made again with `mstack-plan` in a new folder, and an old start file opened for inline execution behaves as written. A folder whose `Executor:` holds one of the six removed `-led-review` / `-led-dev` names continues under `mstack-build` by rows 5 to 7 of `## Executor and writer`.
 
-A plan folder written before `mstack-receive-review` existed holds a copy of the review rules, `receiving-review.md`, and its `execute-plan.md` still points inline execution at that copy; the copy keeps working, with the older rules. A workflow that executes such a plan loads `mstack-receive-review` and ignores the copy.
+A plan folder written before `mstack-receive-review` existed holds a copy of the review rules, `receiving-review.md`, and its `execute-plan.md` still points inline execution at that copy; the copy keeps working, with the older rules. `mstack-build` loads `mstack-receive-review` and ignores the copy.
 
-A plan written before the approval line existed holds no approval, and no old value counts as an approval. A progress file without a `Written by:` line, or a Closed log line without `Executed by:`, records its writers or executors as `unknown`; a reader passes that on as `Writers: unknown` and never replaces it with a guess from the Owner column or the host.
+A plan written before the approval line existed holds no approval, and no old value counts as an approval. A progress file without a `Written by:` line, or a Closed log line without `Executed by:`, records its writers or executors as `unknown`; a reader passes that on as `Writers: unknown` and never replaces it with a guess from the Owner column or the host. A progress file without a `Code writer:` line and without one of the six old names asks who writes the code.

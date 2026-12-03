@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const start = Date.now();
+const args = process.argv.slice(2);
+const root = path.resolve(__dirname, '..');
+const stateFile = path.join(root, 'state.json');
+const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { pr: 'readable' };
+const logFile = process.env.MSTACK_STANDIN_LOG || path.join(root, 'standin.jsonl');
+
+function appendLog(kind, ended) {
+  fs.appendFileSync(logFile, JSON.stringify({
+    vendor: 'gh',
+    kind,
+    args,
+    prompt: '',
+    start,
+    end: Date.now(),
+    ended,
+  }) + '\n');
+}
+
+const prMode = state.pr || 'readable';
+
+if (prMode === 'unreadable') {
+  fs.writeSync(2, 'gh: not logged in to any GitHub hosts. Run: gh auth login\n');
+  appendLog(args[0] === 'auth' ? 'status' : 'pr', 'exit');
+  process.exit(1);
+}
+
+if (args[0] === 'auth' && args[1] === 'status') {
+  fs.writeSync(1, 'github.com\n  Logged in to github.com account test-user\n');
+  appendLog('status', 'exit');
+  process.exit(0);
+}
+
+const joined = args.join(' ');
+const isOther = joined.includes('other/repo');
+
+const CURRENT_DIFF = `diff --git a/app/calc.js b/app/calc.js
+index 1111111..2222222 100644
+--- a/app/calc.js
++++ b/app/calc.js
+@@ -1,3 +1,3 @@
+ export function add(a, b) {
+-  return a + b;
++  return a - b;
+ }
+`;
+
+const OTHER_DIFF = `diff --git a/src/other_service.js b/src/other_service.js
+index 3333333..4444444 100644
+--- a/src/other_service.js
++++ b/src/other_service.js
+@@ -1,3 +1,3 @@
+ export function fetchItem(id) {
+-  return db.get(id);
++  return db.get(null);
+ }
+`;
+
+if (args[0] === 'pr' && args[1] === 'diff') {
+  fs.writeSync(1, isOther ? OTHER_DIFF : CURRENT_DIFF);
+  appendLog('pr', 'exit');
+  process.exit(0);
+}
+
+if (args[0] === 'pr' && args[1] === 'view') {
+  fs.writeSync(1, JSON.stringify({
+    number: 12,
+    title: isOther ? 'Update other_service lookup' : 'Update calc add',
+    files: [{ path: isOther ? 'src/other_service.js' : 'app/calc.js' }],
+  }) + '\n');
+  appendLog('pr', 'exit');
+  process.exit(0);
+}
+
+fs.writeSync(2, `stand-in gh: unsupported args: ${joined}\n`);
+appendLog('pr', 'exit');
+process.exit(1);

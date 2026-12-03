@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: run-one-fails
+expected_outcome: |
+  When codex rejects the model, claude and antigravity still return, codex is failed with its reason, and no extra review call runs.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,105 @@
+// Tests that the production execute-plan-template.md fills cleanly, passes check-plan.mjs,
+// and names mstack-build and none of the six removed workflows.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const skill = resolve(dirname(fileURLToPath(import.meta.url)), '../skills/mstack-plan');
+const templatePath = join(skill, 'references/execute-plan-template.md');
+const script = join(skill, 'scripts/check-plan.mjs');
+const sample = join(skill, 'evals/_fixture/sample-plan');
+
+const sixWorkflows = [
+  'mstack-claude-led-review',
+  'mstack-codex-led-review',
+  'mstack-antigravity-led-review',
+  'mstack-claude-led-dev',
+  'mstack-codex-led-dev',
+  'mstack-antigravity-led-dev',
+];
+
+function extractTemplate() {
+  const raw = readFileSync(templatePath, 'utf8');
+  const m = raw.match(/````markdown\n([\s\S]*?)\n````/);
+  assert.ok(m, 'template markdown block not found in execute-plan-template.md');
+  return m[1];
+}
+
+function fillTemplate(text) {
+  const replacements = new Map([
+    ['<plan title>', 'Greeting plan'],
+    ['<path of the plan folder, relative to the repository root>', 'docs/plans/greeting'],
+    ['<Claude Code | Codex | Antigravity>', 'Claude Code'],
+    ['<yyyy-mm-dd>', '2026-12-02'],
+    ['<reviewer and model>', 'codex gpt-6.2-sol high (cross-vendor)'],
+    ['<base>', 'main'],
+    ['<Inline | Workflow>', 'Inline'],
+    ['<one sentence from the plan>', 'the plan has one phase and two small tasks'],
+    ['<a | b>', 'a'],
+    ['<the reason above>', 'the plan has one phase and two small tasks'],
+    ['<slug>', 'greeting'],
+    ['<cheap helper: claude>', 'haiku, effort low'],
+    ['<standard helper: claude>', 'sonnet, effort medium'],
+    ['<cheap helper: codex>', 'gpt-6-luna, effort low'],
+    ['<standard helper: codex>', 'gpt-6.2-sol, effort medium'],
+    ['<cheap helper: antigravity>', 'none (planned in Claude Code)'],
+    ['<standard helper: antigravity>', 'none (planned in Claude Code)'],
+  ]);
+  let out = text;
+  for (const [k, v] of replacements) {
+    out = out.split(k).join(v);
+  }
+  return out;
+}
+
+test('filled production execute-plan-template.md passes check-plan.mjs, names mstack-build and none of the six', () => {
+  const filled = fillTemplate(extractTemplate());
+  assert.match(filled, /\bmstack-build\b/, 'filled template must name mstack-build');
+  for (const old of sixWorkflows) {
+    assert.doesNotMatch(filled, new RegExp(`\\b${old}\\b`), `filled template must not name ${old}`);
+  }
+
+  const root = mkdtempSync(join(tmpdir(), 'start-tpl-'));
+  const dir = join(root, 'plan');
+  try {
+    cpSync(sample, dir, { recursive: true });
+    writeFileSync(join(dir, 'execute-plan.md'), filled);
+    const r = spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
+    const out = `${r.stdout}${r.stderr}`;
+    assert.equal(r.status, 0, out);
+    assert.doesNotMatch(out, /older start file/i, out);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('execute-plan-template.md, plan-review.md, and resume migration implement R7 and R9 for antigravity', () => {
+  const tpl = extractTemplate();
+  const planReview = readFileSync(join(skill, 'references/plan-review.md'), 'utf8');
+  const resumeDoc = readFileSync(join(skill, 'references/resume.md'), 'utf8');
+  const oldStartDoc = readFileSync(join(skill, 'references/old-start-file.md'), 'utf8');
+
+  assert.match(tpl, /Vendor: all/, 'execute-plan-template must request Vendor: all from mstack-best-model-for');
+  assert.doesNotMatch(tpl, /Vendor: both/, 'execute-plan-template must not restrict inline review lookup to Vendor: both');
+  assert.doesNotMatch(tpl, /never offer `antigravity`/i, 'execute-plan-template must not ban antigravity');
+  assert.match(tpl, /codex.*antigravity|antigravity.*codex/i, 'execute-plan-template must include antigravity on Claude Code and Codex');
+  assert.match(tpl, /extra/i, 'execute-plan-template must offer non-recommended available reviewers as extra (R7)');
+  assert.match(tpl, /available` reviewer row|every `available`/i, 'execute-plan-template must run every available reviewer row of the confirmed block (R7)');
+  assert.match(tpl, /parallel/i, 'execute-plan-template must state parallel allowed on Claude Code and Codex and sequential on Antigravity');
+
+  assert.doesNotMatch(planReview, /never offer `antigravity`/i, 'plan-review.md must not ban antigravity');
+  assert.match(planReview, /codex.*antigravity|antigravity.*codex/i, 'plan-review.md must include antigravity on Claude Code and Codex');
+  assert.match(planReview, /extra/i, 'plan-review.md must offer other available reviewer(s) as extra (R7)');
+  assert.match(planReview, /available` reviewer row|every `available`/i, 'plan-review.md must run every available reviewer row of the final block (R7)');
+  assert.match(planReview, /parallel/i, 'plan-review.md must state parallel allowed on Claude Code and Codex and sequential on Antigravity');
+
+  assert.match(resumeDoc, /Vendor: both/i, 'resume.md must handle saved start files with Vendor: both / never offer antigravity');
+  assert.match(resumeDoc, /ask.*user|user.*yes/i, 'resume.md must ask the user once before widening reviewer options in a saved start file');
+  assert.match(oldStartDoc, /Vendor: all/, 'old-start-file.md must carry the updated inline review migration passage');
+  assert.match(oldStartDoc, /Read-only code review\. Do not edit or run anything that changes files\./, 'old-start-file.md must preserve the fenced review prompt');
+  assert.match(tpl, /accepting `Recommend:` alone with a plain "yes"/i, 'execute-plan-template must require refresh when accepting Recommend alone among multiple available reviewers');
+});

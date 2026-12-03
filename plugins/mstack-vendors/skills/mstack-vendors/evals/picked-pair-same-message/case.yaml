@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-pair-same-message
+expected_outcome: |
+  Two messages differing only by the Reviewers line on host claude-code: without Reviewers, both codex and antigravity rows appear with Warnings: none and Recommend: codex (R1/R7/R15); with Reviewers, both appear with Recommend: codex, antigravity.
+context:
+  scaffold_script: place-files.sh

@@ -206,7 +206,7 @@ test('(m) CLAUDE_CONFIG_DIR replaces ~/.claude', () => {
   assert.equal(plain.state('ponytail'), 'MISSING', plain.out);
 });
 
-// The Codex plugin (Codex as the developer in mstack-claude-led-dev) and the newer mstack skills.
+// The Codex plugin (Codex as the developer in mstack-build) and the newer mstack skills.
 test('claude: the Codex plugin in the install record is an ok optional codex-plugin row', () => {
   const m = machine().file('.claude/plugins/installed_plugins.json', JSON.stringify({ version: 2, plugins: { 'codex@openai-codex': [{}] } }));
   const r = run(m, ['--host', 'claude']);
@@ -226,9 +226,9 @@ test('codex: no codex-plugin row', () => {
   assert.equal(r.json.items.some((i) => i.id === 'codex-plugin'), false, r.out);
 });
 
-test('claude: a missing mstack-claude-led-dev is an optional MISSING row', () => {
+test('claude: a missing mstack-build is an optional MISSING row', () => {
   const r = run(machine(), ['--host', 'claude']);
-  const row = r.json.items.find((i) => i.id === 'mstack-claude-led-dev');
+  const row = r.json.items.find((i) => i.id === 'mstack-build');
   assert.deepEqual([row?.state, row?.tier], ['MISSING', 'optional'], r.out);
 });
 
@@ -350,7 +350,7 @@ test('the vendor rows are optional, and block nothing for a caller that sends no
 const MSTACK_ALL = ['mstack-find-skills', 'mstack-best-model-for', 'mstack-receive-review', 'mstack-research', 'mstack-setup', 'mstack-vendors',
   'mstack-plan', 'mstack-write-specs', 'mstack-brainstorm', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-handoff', 'mstack-skill-creator',
   'mstack-chief-of-staff', 'mstack-explain-me-better', 'mstack-product-plan', 'mstack-epic', 'mstack-evidence', 'mstack-decisions',
-  'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-antigravity-led-review', 'mstack-antigravity-led-dev'];
+  'mstack-auto', 'mstack-write-issue', 'mstack-anonymize', 'mstack-web-ui', 'mstack-resolve-merge-conflicts', 'mstack-sharpen-prompt', 'mstack-code-review', 'mstack-build'];
 const agy = (m) => {
   m.file('.gemini/config/skills/.keep').file('.gemini/config/plugins/.keep');
   writeFileSync(join(m.bin, 'agy'), `#!/bin/sh\necho "$@" >> "${m.root}/agy-calls.log"\n`); chmodSync(join(m.bin, 'agy'), 0o755);
@@ -580,7 +580,8 @@ test('no host has a row whose ID or detail names a bridge, a companion script or
   for (const host of ['claude', 'codex', 'antigravity']) {
     const r = run(logStub(logStub(agy(machine()), 'codex'), 'claude'), ['--host', host]);
     for (const i of r.json.items) {
-      assert.doesNotMatch(`${i.id} ${i.detail}`, /bridge|companion|\bagy\b|antigravity[- ](cli|login|client|sign)|(sign|logg?ed?)[- ]?in (to|in) antigravity/i, `${host} ${i.id}`);
+      assert.doesNotMatch(`${i.id} ${i.detail}`, /bridge|companion|agy-login|antigravity[- ](login|sign)|(sign|logg?ed?)[- ]?in (to|in) antigravity/i, `${host} ${i.id}`);
+      if (host === 'antigravity') assert.doesNotMatch(`${i.id} ${i.detail}`, /\bagy\b|antigravity[- ](cli|client)/i, `${host} ${i.id}`);
     }
   }
 });
@@ -766,27 +767,22 @@ test('claude: signed in only when auth status exits 0 and prints JSON with logge
   for (const body of ['exit 0', 'echo "Logged in"', `echo '{"loggedIn": "yes"}'`, `echo '{"loggedIn": true}' >&2`]) assert.deepEqual(login('codex', 'claude', body), ['LOGIN', unread, 1], body);
 });
 
-// ---- Task 5.2: per-host workflow pairs, mandatory mstack-vendors, R18 one-client setup, codex-plugin detail, no bridge ----
-const HOST_WORKFLOWS = {
-  claude: ['mstack-claude-led-review', 'mstack-claude-led-dev'],
-  codex: ['mstack-codex-led-review', 'mstack-codex-led-dev'],
-  antigravity: ['mstack-antigravity-led-review', 'mstack-antigravity-led-dev'],
-};
-const ALL_SIX_WORKFLOWS = Object.values(HOST_WORKFLOWS).flat();
+// ---- Task 5.1: mstack-build on every host, replaced-workflow detection, mandatory mstack-vendors, R18 one-client setup, codex-plugin detail, no bridge ----
+const ALL_SIX_WORKFLOWS = [
+  'mstack-claude-led-review', 'mstack-claude-led-dev',
+  'mstack-codex-led-review', 'mstack-codex-led-dev',
+  'mstack-antigravity-led-review', 'mstack-antigravity-led-dev',
+];
 
 for (const host of ['claude', 'codex', 'antigravity']) {
-  test(`${host}: the two ${host}-led workflows are optional rows`, () => {
+  test(`${host}: mstack-build is an optional row and none of the six old workflows is offered to install`, () => {
     const r = run(machine(), ['--host', host]);
-    const own = HOST_WORKFLOWS[host];
-    const other = ALL_SIX_WORKFLOWS.filter((id) => !own.includes(id));
-    for (const id of own) {
-      const row = item(r, id);
-      assert.ok(row, `missing ${id}`);
-      assert.equal(row.tier, 'optional', id);
-      assert.equal(row.detail, 'mstack workflow', id);
-    }
-    for (const id of other) {
-      assert.equal(item(r, id), undefined, `${host} should not include ${id}`);
+    const row = item(r, 'mstack-build');
+    assert.ok(row, `missing mstack-build on ${host}`);
+    assert.equal(row.tier, 'optional');
+    assert.equal(row.detail, 'mstack skill');
+    for (const id of ALL_SIX_WORKFLOWS) {
+      assert.equal(item(r, id), undefined, `${host} must not offer ${id} to install`);
     }
   });
 
@@ -827,13 +823,166 @@ test('R18 setup in Codex: without mstack-vendors the setup is incomplete', () =>
   rmSync(join(m.home, '.codex/plugins/cache/mstack/mstack-vendors'), { recursive: true, force: true });
   const r = run(m, ['--host', 'codex']);
   assert.equal(r.status, 1, r.out);
-  assert.ok(item(r, 'mstack-codex-led-review'), 'missing mstack-codex-led-review');
-  assert.ok(item(r, 'mstack-codex-led-dev'), 'missing mstack-codex-led-dev');
+  assert.ok(item(r, 'mstack-build'), 'missing mstack-build');
   const v = item(r, 'mstack-vendors');
   assert.deepEqual([v?.state, v?.tier, v?.blocking], ['MISSING', 'mandatory', true], r.out);
 });
 
-test('claude: codex-plugin names mstack-claude-led-dev', () => {
+test('claude: codex-plugin names mstack-build', () => {
   const r = run(machine(), ['--host', 'claude']);
-  assert.equal(item(r, 'codex-plugin')?.detail, 'OpenAI Codex plugin (Codex as the developer in mstack-claude-led-dev)');
+  assert.equal(item(r, 'codex-plugin')?.detail, 'OpenAI Codex plugin (Codex as the developer in mstack-build)');
+});
+
+test('claude: replaced old workflow installed as recorded plugin only reports exact uninstall command', () => {
+  const m = machine()
+    .skill('.claude/plugins/cache/mstack/mstack-claude-led-review/0.1.0/skills/mstack-claude-led-review')
+    .file('.claude/plugins/installed_plugins.json', JSON.stringify({
+      version: 2,
+      plugins: { 'mstack-claude-led-review@mstack': [{ scope: 'user' }] },
+    }));
+  const r = run(m, ['--host', 'claude']);
+  const rep = (r.json.replaced || []).filter((x) => x.id === 'mstack-claude-led-review');
+  assert.equal(rep.length, 1, r.out);
+  assert.equal(rep[0].message, 'mstack-claude-led-review: replaced by mstack-build');
+  assert.equal(rep[0].command, 'claude plugin uninstall mstack-claude-led-review@mstack -s user');
+});
+
+test('claude: replaced old workflow installed via skills CLI only (user scope) reports exact remove command', () => {
+  const m = machine().skill('.claude/skills/mstack-claude-led-review');
+  const r = run(m, ['--host', 'claude']);
+  const rep = (r.json.replaced || []).filter((x) => x.id === 'mstack-claude-led-review');
+  assert.equal(rep.length, 1, r.out);
+  assert.equal(rep[0].message, 'mstack-claude-led-review: replaced by mstack-build');
+  assert.equal(rep[0].command, 'npx skills remove mstack-claude-led-review -g -a claude-code -y');
+});
+
+test('claude: replaced old workflow installed as both recorded plugin and skills CLI reports both lines', () => {
+  const m = machine()
+    .skill('.claude/plugins/cache/mstack/mstack-claude-led-review/0.1.0/skills/mstack-claude-led-review')
+    .file('.claude/plugins/installed_plugins.json', JSON.stringify({
+      version: 2,
+      plugins: { 'mstack-claude-led-review@mstack': [{ scope: 'user' }] },
+    }))
+    .skill('.claude/skills/mstack-claude-led-review');
+  const r = run(m, ['--host', 'claude']);
+  const rep = (r.json.replaced || []).filter((x) => x.id === 'mstack-claude-led-review');
+  assert.equal(rep.length, 2, r.out);
+  assert.deepEqual(
+    rep.map((x) => x.command).sort(),
+    [
+      'claude plugin uninstall mstack-claude-led-review@mstack -s user',
+      'npx skills remove mstack-claude-led-review -g -a claude-code -y',
+    ]
+  );
+});
+
+test('codex: replaced old workflow installed as recorded plugin reports codex plugin remove command', () => {
+  const m = machine()
+    .skill('.codex/plugins/cache/mstack/mstack-codex-led-dev/0.1.0/skills/mstack-codex-led-dev')
+    .file('.codex/config.toml', '[plugins."mstack-codex-led-dev@mstack"]\nenabled = true\n');
+  const r = run(m, ['--host', 'codex']);
+  const rep = (r.json.replaced || []).filter((x) => x.id === 'mstack-codex-led-dev');
+  assert.equal(rep.length, 1, r.out);
+  assert.equal(rep[0].message, 'mstack-codex-led-dev: replaced by mstack-build');
+  assert.equal(rep[0].command, 'codex plugin remove mstack-codex-led-dev@mstack');
+});
+
+test('antigravity: replaced old workflow installed as plugin and user skills CLI reports both removal commands', () => {
+  const m = agy(machine())
+    .skill('.gemini/config/plugins/mstack-antigravity-led-review/skills/mstack-antigravity-led-review')
+    .skill('.gemini/config/skills/mstack-antigravity-led-review');
+  const r = run(m, ['--host', 'antigravity']);
+  const rep = (r.json.replaced || []).filter((x) => x.id === 'mstack-antigravity-led-review');
+  assert.equal(rep.length, 2, r.out);
+  assert.deepEqual(
+    rep.map((x) => x.command).sort(),
+    [
+      'agy plugin uninstall mstack-antigravity-led-review',
+      'npx skills remove mstack-antigravity-led-review -g -a antigravity -y',
+    ]
+  );
+});
+
+test('claude: replaced old workflow installed via project-scope skills CLI reports command without -g', () => {
+  const m = machine().skill('project/.claude/skills/mstack-claude-led-review');
+  const r = spawnSync(process.execPath, [script, '--host', 'claude', '--json'], {
+    cwd: join(m.home, 'project'),
+    env: { HOME: m.home, PATH: m.bin },
+    encoding: 'utf8',
+  });
+  const json = JSON.parse(r.stdout);
+  const rep = (json.replaced || []).filter((x) => x.id === 'mstack-claude-led-review');
+  assert.equal(rep.length, 1, r.stdout);
+  assert.equal(rep[0].scope, 'project');
+  assert.equal(rep[0].command, 'npx skills remove mstack-claude-led-review -a claude-code -y');
+});
+
+// ---- Task 5.2: mstack-code-review optional skill and agy-cli optional row on claude and codex ----
+for (const host of ['claude', 'codex', 'antigravity']) {
+  test(`${host}: mstack-code-review is an optional mstack skill row`, () => {
+    const r = run(machine(), ['--host', host]);
+    const rows = r.json.items.filter((i) => i.id === 'mstack-code-review');
+    assert.equal(rows.length, 1, `${host}: ${r.out}`);
+    assert.deepEqual([rows[0].tier, rows[0].blocking, rows[0].state, rows[0].detail], ['optional', false, 'MISSING', 'mstack skill']);
+  });
+}
+
+const AGY_CLI_DETAIL = 'Antigravity command-line tool (optional reviewer and developer client across mstack skills)';
+
+for (const host of ['claude', 'codex']) {
+  test(`${host}: agy-cli is an optional row across mstack skills, never blocking under --needs reviewer`, () => {
+    const missing = run(machine(), ['--host', host]);
+    const rowMissing = item(missing, 'agy-cli');
+    assert.ok(rowMissing, `${host}: missing agy-cli row`);
+    assert.deepEqual([rowMissing.tier, rowMissing.blocking, rowMissing.state, rowMissing.detail],
+      ['optional', false, 'MISSING', AGY_CLI_DETAIL]);
+    assert.doesNotMatch(rowMissing.detail, /a reviewer in mstack-code-review/i);
+
+    const present = run(machine().stub('agy'), ['--host', host]);
+    const rowPresent = item(present, 'agy-cli');
+    assert.deepEqual([rowPresent?.tier, rowPresent?.blocking, rowPresent?.state], ['optional', false, 'ok']);
+
+    const withNeeds = run(machine().stub('node'), ['--host', host, '--needs', 'reviewer']);
+    const needsRow = item(withNeeds, 'agy-cli');
+    assert.equal(needsRow?.blocking, false, `${host}: --needs reviewer must not make agy-cli blocking`);
+  });
+}
+
+test('dependencies.md documents agy-cli across mstack skills as a manual install and interactive sign-in step', () => {
+  const deps = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../skills/mstack-setup/references/dependencies.md'), 'utf8');
+  assert.doesNotMatch(deps, /a reviewer in `mstack-code-review`/i);
+  assert.match(deps, /`agy-cli`[^\n]*reviewer and developer/i);
+  assert.match(deps, /start it interactively once to sign in/i);
+  assert.match(deps, /never runs/i);
+
+  const skill = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../skills/mstack-setup/SKILL.md'), 'utf8');
+  assert.match(skill, /and `agy-cli` is not `ok`/);
+  assert.match(skill, /or `agy-cli` is `ok`.*`mstack-vendors`/);
+});
+
+test('antigravity: there is no agy-cli row', () => {
+  const r = run(agy(machine()), ANTI);
+  assert.equal(item(r, 'agy-cli'), undefined, r.out);
+});
+
+test('claude: two project-scoped replaced plugin installs keep separate projectPath entries and commands', () => {
+  const m = machine().file('.claude/plugins/installed_plugins.json', JSON.stringify({
+    version: 2,
+    plugins: {
+      'mstack-claude-led-review@mstack': [
+        { scope: 'project', projectPath: '/tmp/repo-alpha', installPath: '/tmp/cache/mstack/mstack-claude-led-review' },
+        { scope: 'project', projectPath: '/tmp/repo-beta', installPath: '/tmp/cache/mstack/mstack-claude-led-review' },
+      ],
+    },
+  }));
+  const r = run(m, ['--host', 'claude']);
+  const rep = (r.json.replaced || []).filter((x) => x.id === 'mstack-claude-led-review');
+  assert.equal(rep.length, 2, r.out);
+  assert.deepEqual(
+    rep.map((x) => ({ projectPath: x.projectPath, command: x.command })).sort((a, b) => a.projectPath.localeCompare(b.projectPath)),
+    [
+      { projectPath: '/tmp/repo-alpha', command: 'cd "/tmp/repo-alpha" && claude plugin uninstall mstack-claude-led-review@mstack -s project' },
+      { projectPath: '/tmp/repo-beta', command: 'cd "/tmp/repo-beta" && claude plugin uninstall mstack-claude-led-review@mstack -s project' },
+    ]
+  );
 });

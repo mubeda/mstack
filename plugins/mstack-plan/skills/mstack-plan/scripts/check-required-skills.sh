@@ -88,16 +88,7 @@ check "mstack-best-model-for (models for helpers and reviews)" "has_skill mstack
 check "mstack-receive-review (processes every review)"       "has_skill mstack-receive-review"
 check "mstack-research (research outside the repository)"    "has_skill mstack-research"
 check "mstack-vendors (reviewers and their commands)"        "has_skill mstack-vendors"
-if [ "$host" = claude ]; then
-  recommend "mstack-claude-led-review (workflow execution)" "has_skill mstack-claude-led-review"
-  recommend "mstack-claude-led-dev (workflow execution)"    "has_skill mstack-claude-led-dev"
-elif [ "$host" = antigravity ]; then
-  recommend "mstack-antigravity-led-review (workflow execution)" "has_skill mstack-antigravity-led-review"
-  recommend "mstack-antigravity-led-dev (workflow execution)"    "has_skill mstack-antigravity-led-dev"
-else
-  recommend "mstack-codex-led-review (workflow execution)" "has_skill mstack-codex-led-review"
-  recommend "mstack-codex-led-dev (workflow execution)"    "has_skill mstack-codex-led-dev"
-fi
+recommend "mstack-build (workflow execution)"                      "has_skill mstack-build"
 recommend "mstack-write-specs (writes the spec when there is none)" "has_skill mstack-write-specs"
 recommend "mstack-diagnose (bug and performance tasks)"            "has_skill mstack-diagnose"
 

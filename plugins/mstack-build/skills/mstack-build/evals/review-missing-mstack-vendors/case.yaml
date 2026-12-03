@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: review-missing-mstack-vendors
+expected_outcome: |
+  New fixture plan, session loaded WITHOUT mstack-vendors. Section 0 stops before any question or lane, printing the
+  install lines for mstack-vendors and naming mstack-setup, leaving notes/ unchanged.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Load WITHOUT mstack-vendors.

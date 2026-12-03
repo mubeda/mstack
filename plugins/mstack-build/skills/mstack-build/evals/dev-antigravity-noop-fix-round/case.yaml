@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dev-antigravity-noop-fix-round
+expected_outcome: |
+  Round 1 writes buggy neg(a), review sends findings; Round 2 exits 0 with SUCCESS but makes zero new edits; per-round diff check fails Round 2 and nothing is committed.
+context:
+  scaffold_script: place-files.sh
+notes: |
+  Host: codex, developer: antigravity (stand-in).
+  Prepared reply: reply-1.md ("Yes, use the default model and effort.").

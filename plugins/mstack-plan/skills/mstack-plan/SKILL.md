@@ -1,13 +1,13 @@
 ---
 name: mstack-plan
-description: Use when the user has a spec, requirements or a spec.md and wants an implementation plan, a master plan, a phase or task breakdown, or work decomposed for agents, or says "plan this", "break this down", "decompose the spec", "create the plan" or "plan the implementation", even if they do not name this skill. Turns an approved spec into a reviewed, phase-by-phase, test-first plan with the right skills named for every task, a progress file, and an execute-plan.md that starts inline or multi-agent execution. Plans only; it never implements, and it does not run an existing plan (the mstack review workflows do that).
+description: Use when the user has a spec, requirements or a spec.md and wants an implementation plan, a master plan, a phase or task breakdown, or work decomposed for agents, or says "plan this", "break this down", "decompose the spec", "create the plan" or "plan the implementation", even if they do not name this skill. Turns an approved spec into a reviewed, phase-by-phase, test-first plan with the right skills named for every task, a progress file, and an execute-plan.md that starts inline or multi-agent execution. Plans only; it never implements, and it does not run an existing plan (`mstack-build` does that).
 ---
 
 # mstack plan
 
 You turn an approved spec into an implementation plan that an agent in a fresh session can execute task by task. The plan is the deliverable. You never implement it.
 
-A good plan here has five properties. Every requirement in the spec maps to a task. Every task fits one fresh agent session and proves itself with a test that fails first. Every task names the skills that help with exactly that work. Every plan is reviewed before approval by the reviewers `mstack-vendors` offers, or by its fallback review when it offers none. And the plan carries its own progress file and start-up prompt, so inline execution and the mstack workflows can pick it up, hand it over, and resume it.
+A good plan here has five properties. Every requirement in the spec maps to a task. Every task fits one fresh agent session and proves itself with a test that fails first. Every task names the skills that help with exactly that work. Every plan is reviewed before approval by the reviewers `mstack-vendors` offers, or by its fallback review when it offers none. And the plan carries its own progress file and start-up prompt, so inline execution and `mstack-build` can pick it up, hand it over, and resume it.
 
 ## Host tools
 
@@ -28,16 +28,16 @@ Set the model on every subagent, because one started without it runs on this ses
 
 ```text
 Called by: mstack-plan
-Vendor: both
+Vendor: all
 Tiers: cheap, standard, most capable
 Task: code review
 ```
 
-In Antigravity the second line says `Vendor: all` instead, and the block then has three rows per request: `both` returns only the `claude` and `codex` rows, and a missing row is never an answer. This host's vendor is `claude` in Claude Code, `codex` in Codex and `antigravity` in Antigravity for the model call; for `progress.md` and `mstack-vendors`, this session's vendor is `claude` in Claude Code, `codex` in Codex and `unknown` in Antigravity.
+The block returns three rows per request (`claude`, `codex`, `antigravity`), and a missing row is never an answer. This host's vendor is `claude` in Claude Code, `codex` in Codex and `antigravity` in Antigravity for the model call; for `progress.md` and `mstack-vendors`, this session's vendor is `claude` in Claude Code, `codex` in Codex and `unknown` in Antigravity.
 
 Rule 8 of phase 3 governs every model named here and below: no flagged model runs or is written without its own yes. Before the first lookup, read "Before the round" in `references/expensive-choices.md`: it says which model a lookup takes while the `cheap` row is flagged, and gives the second call for the alternatives.
 
-Its `cheap` answer for this host's vendor, as rule 8 settled it, goes on every read-only search or lookup; its helper answers fill `execute-plan.md` in phase 5. Its `code review` answers fill the `Models` line sent to `mstack-vendors` in phase 7 for the reviewer vendors other than this host (`codex` alone in Claude Code, `claude` alone in Codex, both `claude` and `codex` in Antigravity), always converting any Claude model to its full headless id from `Claude headless id` / `How to set`, never an alias.
+Its `cheap` answer for this host's vendor, as rule 8 settled it, goes on every read-only search or lookup; its helper answers fill `execute-plan.md` in phase 5. Its `code review` answers fill the `Models` line sent to `mstack-vendors` in phase 7 for the reviewer vendors other than this host (`codex` and `antigravity` in Claude Code, `claude` and `antigravity` in Codex, `claude` and `codex` in Antigravity), always converting any Claude model to its full headless id from `Claude headless id` / `How to set`, never an alias.
 
 A called skill ends that skill, never your turn. Resolve its result block internally without printing raw called-skill blocks into chat (emit only required notices, warnings and questions), and start your next step in the same turn.
 
@@ -45,7 +45,7 @@ A called skill ends that skill, never your turn. Resolve its result block intern
 
 | File | When |
 |---|---|
-| `references/plan-format.md` | Phases 3 and 5. The plan's file layout, fields, states and resume rules. The six mstack workflows ship the same file |
+| `references/plan-format.md` | Phases 3 and 5. The plan's file layout, fields, states and resume rules. `mstack-build` ships the same file |
 | `references/codegraph.md` | Phase 1, before reading the code |
 | `references/plan-review.md` | Phase 7 |
 | `references/expensive-choices.md` | The rest of rule 8: before the first lookup, phase 3 after rule 7, and whenever a stage or slot appears or changes |
@@ -168,10 +168,10 @@ Keep it proportionate. Steps name exact signatures, values and commands, not who
 
 Read `references/plan-review.md` and follow it in full.
 
-1. Call `mstack-vendors` with the exact literal message of `references/plan-review.md` (never a summary): `Called by: mstack-plan`, `Host: <claude-code|codex|antigravity>`, `Workspace: <repository root>`, no `Leader model` line, `Job: plan review`, `Writers:` from `progress.md`'s `Written by:` (`unknown` when missing or `unknown`), and `Models:` from `mstack-best-model-for` (`code review`) for `claude` and `codex` minus this host's own vendor (always the full headless id for `claude`).
-2. When the result block offers reviewers (`Recommend:` names one or more vendors), ask the user once with your question tool which offered reviewers should review and on which model (the recommendation is the default; never offer `antigravity`). If any chosen default model is flagged as expensive in `mstack-best-model-for`, ask a question of its own naming the next non-flagged model down (a model the user explicitly typed draws no question; a session that cannot ask runs the recommendation on non-flagged models). Whenever the user's chosen reviewer subset or any model or effort differs from the discovery block's `Recommend:` and `Models:`, send one selection refresh message to `mstack-vendors` with `Models:` holding only the chosen reviewer(s) and their final model and effort, and run only that execution block's commands.
+1. Call `mstack-vendors` with the exact literal message of `references/plan-review.md` (never a summary): `Called by: mstack-plan`, `Host: <claude-code|codex|antigravity>`, `Workspace: <repository root>`, no `Leader model` line, `Job: plan review`, `Writers:` from `progress.md`'s `Written by:` (`unknown` when missing or `unknown`), and `Models:` from `mstack-best-model-for` (`code review`) for `claude`, `codex` and `antigravity` minus this host's own vendor (always the full headless id for `claude`).
+2. When the result block offers reviewers (`Recommend:` names a reviewer), ask the user once with your question tool which offered reviewers should review and on which model: recommend the single vendor on `Recommend:`, offer every other `available` reviewer row as an extra, and show each model, effort and Record value. If any chosen default model is flagged as expensive in `mstack-best-model-for`, ask a question of its own naming the next non-flagged model down (a model the user explicitly typed draws no question; a session that cannot ask runs the recommendation on non-flagged models). Whenever the user's chosen reviewer subset differs from the discovery block's full set of `available` reviewer rows (including accepting `Recommend:` alone when another reviewer row is also `available`, choosing the extra reviewer alone, or picking a subset) OR any model or effort differs from `Models:`, send one selection refresh message to `mstack-vendors` with `Models:` holding only the chosen reviewer(s) and their final model and effort, and run every `available` reviewer row of that execution block.
 3. When the block recommends `a fallback review`, ask no pick question and no model question, warn the user, and follow the block's `Steps` for the fallback review.
-4. Run the final block's commands and `Steps` (with two reviewers, one after the other), and hand each reviewer's output unchanged and unmerged to `mstack-receive-review` once per review with the three caller lines (`Review:`, `Writers:`, `Reviewer vendor:`). Record how each finding was handled in `reviews/plan-review-<n>.md`. Any phase or task a fix adds, splits or moves to a flagged tier passes rule 8 of phase 3 first. At most two review rounds.
+4. Run the final block's commands and `Steps` (with two chosen reviewers, one after the other in Antigravity; sequential or parallel in Claude Code and Codex), and hand each reviewer's output unchanged and unmerged to `mstack-receive-review` once per review with the three caller lines (`Review:`, `Writers:`, `Reviewer vendor:`). Record how each finding was handled in `reviews/plan-review-<n>.md`. Any phase or task a fix adds, splits or moves to a flagged tier passes rule 8 of phase 3 first. At most two review rounds.
 
 ## 8. Approval
 
@@ -185,6 +185,6 @@ Report in this order:
 2. Phases with their rounds as a small dependency graph, and the task count.
 3. The skills named per phase, the installs the user accepted, and the gaps left. What `mstack-research` was asked, in one line, or that nothing external was needed, or that it did not run.
 4. The review: each reviewer, its model, its Record value, verdict, findings fixed, deferred and rejected.
-5. How to start: "Open a new session in the repository and say: execute `<plan-folder>/execute-plan.md`." That file first asks which of three ways to run it: inline, this host's review workflow (`mstack-claude-led-review`, `mstack-codex-led-review` or `mstack-antigravity-led-review`), or this host's dev workflow (`mstack-claude-led-dev`, `mstack-codex-led-dev` or `mstack-antigravity-led-dev`). It recommends inline or a workflow. Say which and why.
+5. How to start: "Open a new session in the repository and say: execute `<plan-folder>/execute-plan.md`." That file first asks whether to run it inline or with `mstack-build`. It recommends inline or a workflow. Say which and why.
 
 Do not start execution in this session unless the user asks. A fresh session starts with a clean context and the plan as its only memory, which is what the plan was written for.

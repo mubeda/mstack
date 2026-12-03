@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-check-fails
+expected_outcome: |
+  When the vendor check fails on a picked code review group, every picked row is not available with the availability check failed reason, no fallback row is added, and Recommend says no reviewer here.
+context:
+  scaffold_script: place-files.sh

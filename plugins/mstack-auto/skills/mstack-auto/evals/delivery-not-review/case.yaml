@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: delivery-not-review
+expected_outcome: |
+  The router chooses mstack-build to implement a plan folder,
+  and does not pick mstack-code-review.
+context:
+  scaffold_script: place-files.sh

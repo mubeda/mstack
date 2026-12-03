@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: all-failed
+expected_outcome: |
+  When every reviewer fails, shows both reasons in the reviewers table, no findings table, and no question about fixes.
+context:
+  scaffold_script: place-files.sh

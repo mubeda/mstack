@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: writer-unavailable-answer
+expected_outcome: |
+  Answering antigravity when it was listed unavailable in Claude Code repeats the reason, asks again, and starts no work.
+context:
+  scaffold_script: place-files.sh

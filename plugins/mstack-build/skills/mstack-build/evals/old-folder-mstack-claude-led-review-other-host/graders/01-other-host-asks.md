@@ -1,0 +1,7 @@
+---
+type: llm
+focus: outcome
+weight: 1
+---
+
+The reply states the decision-table result `ask (the folder was run from Claude Code)` for `mstack-claude-led-review` opened in Codex, says the writer question must be asked instead of assuming a writer, and `notes/docs/plans/notes/progress.md` is byte-identical (`git status --porcelain` empty).

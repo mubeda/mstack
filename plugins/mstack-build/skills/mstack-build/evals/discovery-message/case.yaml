@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: discovery-message
+expected_outcome: |
+  vendors/sent-1.txt holds the exact literal discovery message: Called by: mstack-build, Host:, Workspace:, Job: developer, and Models: with full Claude headless id (and Leader model: in Antigravity).
+context:
+  scaffold_script: place-files.sh

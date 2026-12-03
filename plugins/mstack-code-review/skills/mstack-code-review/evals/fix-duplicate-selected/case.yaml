@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fix-duplicate-selected
+expected_outcome: |
+  Selecting a finding reported by both claude and codex hands it off once naming both reviewers and applies exactly one fix.
+context:
+  scaffold_script: place-files.sh

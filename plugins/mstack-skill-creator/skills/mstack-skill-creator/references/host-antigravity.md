@@ -27,7 +27,7 @@ This skill relies on `name` and `description` here. What Antigravity does with a
 
 ## Fresh-session command
 
-None. A skill never starts a second Antigravity session, also not from inside the user's own session, so no `agy` command runs a comparison run or a review.
+None in `mstack-skill-creator`: this skill never starts a second Antigravity session for a comparison run or a review, so no `agy` command runs here (see `AGENTS.md` for `mstack-code-review`'s exception).
 
 The comparison test uses the first method of the testing reference: one subagent per run with `invoke_subagent`, both started together, the skill's path given only to the run with the skill. A subagent also sees the skills in the workspace's `.agents/skills/`, so tell the baseline run not to use the new skill when it sits there, and say in the report that the baseline could see it.
 
@@ -43,4 +43,4 @@ From `mstack-vendors`, as `plugin-packaging.md` › Cross-vendor review says.
 
 ## mstack skills supported here
 
-Twenty-seven of the thirty-one mstack skills, as of 2026-11-27: `mstack-auto`, `mstack-research`, `mstack-write-issue`, `mstack-anonymize`, `mstack-web-ui`, `mstack-resolve-merge-conflicts`, `mstack-sharpen-prompt`, `mstack-receive-review`, `mstack-chief-of-staff`, `mstack-explain-me-better`, `mstack-product-plan`, `mstack-epic`, `mstack-evidence`, `mstack-decisions`, `mstack-brainstorm`, `mstack-write-specs`, `mstack-plan`, `mstack-antigravity-led-review`, `mstack-antigravity-led-dev`, `mstack-handoff`, `mstack-diagnose`, `mstack-backlog-triage`, `mstack-find-skills`, `mstack-best-model-for`, `mstack-vendors`, `mstack-setup`, and this skill. `mstack-claude-led-review`, `mstack-claude-led-dev`, `mstack-codex-led-review` and `mstack-codex-led-dev` are the Claude Code and Codex workflows and do not run here.
+All twenty-seven mstack skills, as of 2026-12-02: `mstack-auto`, `mstack-research`, `mstack-write-issue`, `mstack-anonymize`, `mstack-web-ui`, `mstack-resolve-merge-conflicts`, `mstack-sharpen-prompt`, `mstack-code-review`, `mstack-receive-review`, `mstack-chief-of-staff`, `mstack-explain-me-better`, `mstack-product-plan`, `mstack-epic`, `mstack-evidence`, `mstack-decisions`, `mstack-brainstorm`, `mstack-write-specs`, `mstack-plan`, `mstack-build`, `mstack-handoff`, `mstack-diagnose`, `mstack-backlog-triage`, `mstack-find-skills`, `mstack-best-model-for`, `mstack-vendors`, `mstack-setup`, and this skill.

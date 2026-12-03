@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: antigravity-developer-copy
+expected_outcome: |
+  Developer job on host codex with agy installed returns antigravity developer row with remote-free copy dev-copy.mjs, cleared GIT_*, --dangerously-skip-permissions, --output-format stream-json, -r resume, R4 checks, and review-before-apply (R3).
+context:
+  scaffold_script: place-files.sh

@@ -221,7 +221,7 @@ Before writing, read any existing file at that path. A Draft resumes from its fi
 
 Offer the next step, and take it only on the user's explicit go.
 
-1. **A step-by-step plan.** Use `mstack-plan` when it is installed. It asks where the plan goes, copies the spec into the plan folder as `spec.md`, and writes a reviewed, test-first plan that the mstack review workflows can execute. Otherwise put the spec's path at the top of the plan, so the plan argues from the spec.
+1. **A step-by-step plan.** Use `mstack-plan` when it is installed. It asks where the plan goes, copies the spec into the plan folder as `spec.md`, and writes a reviewed, test-first plan that `mstack-build` can execute. Otherwise put the spec's path at the top of the plan, so the plan argues from the spec.
 2. **Tickets cut as vertical slices.** Each ticket is a narrow end-to-end path that can be demonstrated on its own and fits one working session, with checkbox acceptance criteria taken from the spec's scenarios.
 3. **Direct implementation**, when the approved change fits one session.
 4. **Stop.**

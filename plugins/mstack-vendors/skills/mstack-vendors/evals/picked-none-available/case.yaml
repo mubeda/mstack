@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: picked-none-available
+expected_outcome: |
+  When none of the picked reviewers is available, Recommend says no reviewer here, there is no fallback row, and no warning that no other vendor reviews.
+context:
+  scaffold_script: place-files.sh
