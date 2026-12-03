@@ -220,11 +220,9 @@ test('mstack-build enables antigravity as developer and reviewer with R3/R4/R7/R
 
   const devRef = readFileSync(join(skillDir, 'references/developer-brief-and-delivery.md'), 'utf8');
   assert.doesNotMatch(devRef, /Never offer `antigravity` as an external reviewer/i);
-  assert.match(devRef, /always-proceed/);
-  assert.match(devRef, /permission check failed|Permission denied/);
-  assert.match(devRef, /pre-invocation|per-round/i);
-  assert.match(devRef, /byte-identical|preserve the failed copy/i);
-  assert.match(devRef, /status --porcelain --ignored/, 'failed-resume dirty check must include ignored files');
+  assert.doesNotMatch(devRef, /always-proceed|permission check failed|finished_reason|start agy interactively once to sign in/, 'mstack-build must delegate client-specific completion/error policy to mstack-vendors Steps');
+  assert.match(devRef, /mstack-vendors.*Steps/i, 'developer-brief-and-delivery must delegate completion and fix-round checks to mstack-vendors Steps');
+  assert.match(devRef, /new clean copy/i, 'failed antigravity resume must isolate in a new clean copy');
   assert.match(devRef, /\.mstack-plan\//, 'pinned candidate comparison must account for .mstack-plan/ outside-checkout plans');
   assert.match(devRef, /effort-suffixed/i, 'antigravity effort slots and fix rounds must use effort-suffixed model ids');
   assert.match(devRef, /pinned candidate tree|before.*apply/is);

@@ -43,3 +43,7 @@ test('mstack-code-review delegates reviewer result classification and Record pol
   assert.doesNotMatch(resultRefText, /under the picked-group rule, which depends on `Leader`/);
   assert.match(resultRefText, /take the row's `Record` cell unchanged from the execution block of `mstack-vendors`/i);
 });
+
+test('named branch reviews isolate in a detached worktree whenever the checkout is dirty', () => {
+  assert.match(skillText, /currently checked-out branch while the working tree is dirty/i);
+});

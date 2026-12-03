@@ -130,8 +130,8 @@ test('references/commands.md defines the Antigravity developer command and R3/R4
   assert.match(devCopySec, /always-proceed/);
   assert.match(devCopySec, /permission check failed|Permission denied/);
   assert.match(devCopySec, /pre-invocation|per-round/i);
-  assert.match(devCopySec, /byte-identical|preserve the failed copy/i);
-  assert.match(devCopySec, /status --porcelain --ignored/, 'failed-resume dirty check must include ignored files');
+  assert.match(devCopySec, /NEVER reuse that copy/i, 'failed -r resume must never reuse the failed copy');
+  assert.match(devCopySec, /new clean copy/i, 'fresh fallback after failed -r resume must start in a new clean copy');
   assert.match(devCopySec, /\.mstack-plan\//, 'pinned patch check must account for .mstack-plan/ outside-checkout plans');
   assert.match(devCopySec, /effort-suffixed|matching model id suffix/i, 'antigravity fix-round escalation must carry effort-suffixed model id');
   assert.match(devCopySec, /before.*apply|pinned candidate/i);
