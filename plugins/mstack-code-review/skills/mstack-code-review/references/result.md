@@ -12,7 +12,7 @@ Always show one row per accepted reviewer from Section 3 (including any reviewer
 | <vendor> | <model> | <effort> | <record> | <result> |
 ```
 
-- `Record`: take the row's Record from the execution block of `mstack-vendors` (under the picked-group rule, which depends on `Leader`, never on `Writers: unknown`): `same-vendor` when the reviewer's vendor equals this session's `Leader` vendor (`claude` on Claude Code, `codex` on Codex, or the resolved model vendor on Antigravity), `cross-vendor` when `Leader` is known and differs from the reviewer's vendor, and `writer unknown` ONLY when `Leader` is `unknown` (never `writer unknown` on Claude Code or Codex; use `-` if the row was `not available` in the execution block).
+- `Record`: take the row's `Record` cell unchanged from the execution block of `mstack-vendors` (use `-` if the row was `not available` in the execution block; never recompute or upgrade it here).
 - `Result`:
   - `no findings` when the reviewer returned with no findings;
   - `<n> finding` or `<n> findings` when the reviewer returned with findings;
