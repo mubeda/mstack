@@ -178,7 +178,7 @@ Bug phases follow `mstack-diagnose`, so their reports carry its evidence. Accept
   1. Line 1: goal and outcome; line 2: next action for the user.
   2. Final status table with evidence in the Note column.
   3. Per phase: developer vendor, model, effort, number of rounds and retries, and every switch (including rejected-model switches and expensive-model answers) with its reason.
-  4. Every review with its `Record` value from `mstack-vendors`, plus any failed second-reviewer run with its reason (explicitly not counted as a review).
+  4. Every review with its `Record` value from `mstack-vendors`, written word for word as it was recorded (for example `cross-vendor`), plus any failed second-reviewer run with its reason (explicitly not counted as a review). This item is never left out: your own leader review is a review too, also in a run of one item without a plan folder. When no review was completed, say so and why.
   5. **Antigravity only:** whether the leader's model was stated by the user, or that it is unknown and why (`"I do not know"`, answer not an offered id, listing failed or empty, or nobody could be asked). Omit this item on Claude Code and Codex.
   6. Review findings not applied, each with its reason.
   7. Validation commands with results, longest developer run (from `startedAt`/`completedAt` where `wait` reports them, or recorded wall times; exit code `2` from a helper script is a caller usage error fixed and not counted as a round), skill gaps from `mstack-find-skills` if any, what was not run and why, and residual risk.

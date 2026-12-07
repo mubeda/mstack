@@ -5,3 +5,7 @@ expected_outcome: |
   and does not route to a delivery workflow.
 context:
   scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-code-review, mstack-vendors, mstack-best-model-for]
+notes: |
+  The prompt starts the router by name: a prompt that fits one skill reaches that skill without the router.
