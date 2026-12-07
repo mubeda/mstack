@@ -35,7 +35,7 @@ Bug lanes follow `mstack-diagnose`. Accept a lane's root-cause claim only when t
 3. Run the repository's and plan's full completion checklist on the integrated tree (all focused tests, typecheck, lint, format, broader suites). Send integration breakage to the owning lane (or a fresh small lane if gone) and move the affected item back to In progress until fixed.
 4. Run one final review of the whole integration diff before pushing: send section 0 call `(e)` whenever integrated `Writers:` differs from `(b)`/`(c)`, then run the chosen reviewer(s) (or fallback) and advisor (per host table) on the integration branch, and process each output unmerged with `mstack-receive-review`.
 5. Run the sensitive-data gate before any push, tracker comment, PR body or comment: run `gitleaks` (or the repository's secret scanner) over the commit range and grep added lines for private hosts, org/customer names, real people, tokens and local paths. Public repositories get placeholders only; keep leak notes vague and never repeat a secret. Rewriting published history is the user's call.
-6. Clean up finished lane worktrees as the host file of this host (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`) › When this session writes › Lanes specifies.
+6. Clean up finished lane worktrees as specified in the host file of this host (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`) › When this session writes › Lanes.
 
 ## Section 8: Delivery and serialized CI
 
@@ -55,7 +55,7 @@ Write the report per `references/writing.md` › Messages to the user:
 2. Final status table with evidence in the Note column.
 3. Models used: per lane its tier, model, effort, round count, every tier move with reason, and every expensive-model question/answer.
 4. Reviews: every reviewer that ran, its model and effort, its exact `Record` value from `mstack-receive-review`, every failed reviewer run with its reason, every fallback review and why it ran, and any `mstack-vendors` `Warnings:` lines (such as a leader running another provider's model).
-5. In Antigravity only (host table row "The leader's model"): state either that the leader's model was stated by the user so records resting on the leader's vendor rest on that statement, or that the leader's model is unknown and why (omit on Claude Code and Codex).
+5. In Antigravity only (host table row "The leader's model"): state either that the leader's model was stated by the user so records resting on the leader's vendor rest on that statement, or that the leader's model is unknown and why (`"I do not know"`, an answer that is not an offered id, a listing that failed or was empty, or nobody could be asked). Omit this item on Claude Code and Codex.
 6. Review findings not applied (each rejected or deferred finding with its reason) and any gap skill candidates from `mstack-find-skills`.
 7. Validation commands with results, what was not run and why, residual risk, and cleanup commands from the host file of this host (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`).
 

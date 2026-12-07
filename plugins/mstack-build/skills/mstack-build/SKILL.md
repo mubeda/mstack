@@ -138,49 +138,47 @@ State chosen writer, mode or developer model/effort, and reviewer(s) after selec
 
 ## 1. Intake (you, not a lane or subagent)
 
-Read applicable `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING`, never run `git init`, follow `references/codegraph.md` once before reading code, read items in full, grill open decisions (`references/grilling.md`), set `<base>` and a fresh scratch folder, and print the status table.
-- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › Section 1 (and Work items).
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › Section 1 (and Work items). Before any developer runs: (1) run `git status --porcelain` — on unrecorded tracked changes, list them, stop, and ask whether to keep for a first review or discard (never stash, discard, commit, or tell the user to commit), recording pre-existing untracked paths as `<initial-untracked>`; (2) write `Executor: mstack-build`, `Code writer: <writer>`, `Branch:` and log line only after clean-start check, branch setup and commit approval, committing tracked plan-start bookkeeping on its own before the developer's check or `dev-copy.mjs make` (else stop/leave `progress.md` untouched).
+- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › `Work items` and `Section 1: Intake checklist`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Work items` and `Section 1: Intake checklist`.
 
 ## 2. Partition / order
 
-- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › Section 2 (disjoint files, reserve hot files, lane table with throughput checkpoint, never split one item).
-- **When another vendor writes:** Run phases in dependency order (round, then phase number; or one item per phase), one developer at a time (never overlap runs or open reviews; see host file › `When another vendor writes` › `Developer runs`). Never edit tracked `progress.md` between creating a copy and the phase commit (use `<scratchpad>/phase-<id>.md`, then one bookkeeping commit after).
+- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › `Section 2: Partition rules`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 2: Order of phases` and this host's file › `When another vendor writes` › `Developer runs`.
 
 ## 3. Models and effort
 
-- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › `Section 3: Lane models, effort and expensive-model gate` (`mstack-best-model-for` once per Host table `Lane model call`; max `medium` except §6 escalation; move up on capability failure). **Expensive lane models (separate turn, before `check-lanes.mjs`):** per lane on a flagged model (`Expensive: yes`), ask one question of its own naming it and next non-flagged down and wait (skip ONLY when every task in that lane has `- Approved models:` naming that exact model, or the user named that exact model for that exact lane — never for "recommended models", another model/lane, or partial approval). Write `<scratch>/lane-table.md` and pass `node <skill-dir>/scripts/check-lanes.mjs` before spawning.
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 3: Developer effort, rejected-model switch and helpers` (listed levels only; all-`cheap` phase 1 down; round-2 fix 1 up capped at `xhigh`; retries keep effort; rejected model switches tier with new `mstack-vendors` call and separate expensive-model question if flagged).
+- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › `Section 3: Lane models, effort and expensive-model gate`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 3: Developer effort, rejected-model switch and helpers`.
 
 ## 4. Assign reference files and skills
 
-- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › Section 4 (absolute paths, `ponytail`, `mstack-find-skills` once for non-plan items, paste §3 tiers).
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › Section 4 (absolute paths, `mstack-find-skills` once for non-plan items; repo/plan rules win).
+- **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › `Section 4: Reference files and skills table`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 4: Reference files and skills per phase`.
 
 ## 5. Brief and start
 
-- **When this session writes:** Follow this host's file › `When this session writes` › `Lanes` and `references/lanes-intake-and-briefs.md` › Section 5 (10-part brief, parallel worktrees in Workflow mode, move items `In progress`). In Antigravity without `review-lane` listed, print `Lanes need the plugin install of mstack-build; running the items one after another.` and run sequentially without lane subagents.
-- **When another vendor writes:** Never write phase code yourself. Follow `references/developer-brief-and-delivery.md` › `Brief structure` and `Section 5: Launch and collection` (write brief once with file tool quoting acceptance verbatim; pass `--safe-mode` paths for `claude`; run ONLY workspace-prep, command and parse `Steps`, deferring `check`/`diff`/`apply`/`snapshot`/review/resume/commit/`remove` to §6; never backgrounded; wrong thread/session = failed round, never accept/commit).
+- **When this session writes:** Follow this host's file › `When this session writes` › `Lanes` and `references/lanes-intake-and-briefs.md` › `Section 5: Lane brief template`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Brief structure` and `Section 5: Launch and collection`.
 
 ## 6. Review loop
 
-You own every line that ships. Process every review that counts with `mstack-receive-review`, ONE REVIEW AT A TIME and UNMERGED, with exact `Steps` caller lines (`Review:`, `Writers:`, `Reviewer vendor:`). Verify findings before accepting; never upgrade `Record` to `cross-vendor`.
+Process every review that counts with `mstack-receive-review`, ONE REVIEW AT A TIME and UNMERGED, with exact `Steps` caller lines (`Review:`, `Writers:`, `Reviewer vendor:`).
 
-- **When this session writes (per lane):** Follow `references/lanes-review-and-delivery.md` › `Section 6: Review loop details` and `Accepting a root-cause claim` (diff check; read Antigravity lane transcript BEFORE any reviewer, excluding any vendor named and sending §0 call `(d)` if unreadable/non-Gemini; advisor + chosen reviewer(s) from final block — group 2 cheap, group 1 others — sequential when 2, never backgrounded, failure/empty/`is_error`/wrong `modelUsage`/`permission_denials` = failed run with ≤1 `Steps` repair; fix rounds without patching lane code in Workflow mode; 2 failed rounds -> replan + tier up; close with `Executed by: <writers>.`). **Fallback review (session writes ONLY):** when no chosen reviewer returns a valid review (or none is left), warn the user and run fallback per `Steps` (ask one separate expensive-model question if `Steps` supply a flagged model differing from this session's model).
-- **When another vendor writes (per phase):** Follow `references/developer-brief-and-delivery.md` › `Section 6: Phase review loop details` and `Accepting a root-cause claim` (apply `mstack-vendors` `Steps` completion/per-round-change checks; pin candidate — validate/review `antigravity` in copy BEFORE `apply`, apply `claude` copy once; snapshot reviewed tree, write `<scratchpad>/phase-<id>.md`; start any chosen second reviewer BEFORE leader validation, never backgrounded, cause-specific repair only; mandatory coordinator read & validation — decline skip-review requests and process BOTH reviews separately and unmerged via `mstack-receive-review` before `git commit`; fix round resumes **same developer session/copy** 1 listed effort up without editing phase code yourself; verify post-validation tree, resolve diffs without reverting validation output, commit exact accepted tree ID without `progress.md`, then `dev-copy.mjs remove` and separate bookkeeping commit with `Executor: mstack-build`, `Code writer: <writer>`, `Closed`, `Executed by: <writer>.`, commit ID; 2 failed rounds -> stop intact with 3 choices). **No fallback review (vendor writes ONLY):** if the second reviewer fails, your leader review stands, record failure + reason in `<scratchpad>/phase-<id>.md` and §9 (not counted), and start **no fallback review**.
+- **When this session writes (per lane):** Follow `references/lanes-review-and-delivery.md` › `Section 6: Review loop details` and `Accepting a root-cause claim`.
+- **When another vendor writes (per phase):** Follow `references/developer-brief-and-delivery.md` › `Section 6: Phase review loop details` and `Accepting a root-cause claim`. **Never commit unreviewed code.** Decline any request to skip reviews: your own read and validation and every review that counts go through `mstack-receive-review` before `git commit`. **No fallback review (vendor writes ONLY):** if the second reviewer fails, your leader review stands and you start **no fallback review**.
 
 ## 7. Integrate and validate locally
 
-- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › Section 7 (integrate accepted commits, reserved files, checklist, §0 call `(e)` if `Writers:` changed, final review unmerged via `mstack-receive-review`, sensitive-data gate, cleanup).
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › Section 7 (reserved files, checklist, final review of `git diff <base>...HEAD`, sensitive-data gate).
+- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 7: Integration and local validation`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 7`.
 
 ## 8. Deliver: one PR, serialized CI
 
-- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › Section 8 (one PR or local stop without a remote, serialized CI with ≤1 run in flight, never push lane branches, `mstack-receive-review` on PR comments).
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › Section 8 (one PR stating writer and each review's `Record` or local stop, serialized CI, inline PR replies).
+- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 8: Delivery and serialized CI`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 8`.
 
 ## 9. Final report
 
-- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › Section 9 (handoff on stop, outcome, next action, status table, lane models/expensive answers, reviewers with `Record`/failures/fallbacks, findings, validation, risk, cleanup; `references/follow-up-issues.md` if deferred).
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › Section 9 (handoff on stop, status table, per-phase models/rounds/switches, reviews with `Record`/failures, findings, validation, longest run, risk; `references/follow-up-issues.md` if deferred).
-- **Antigravity only (both ways):** state whether the leader's model was stated by the user, or unknown and why (`"I do not know"`, not an offered id, listing failed/empty, or nobody could be asked); omit on Claude Code and Codex.
+- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 9: Final report checklist`.
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 9`.

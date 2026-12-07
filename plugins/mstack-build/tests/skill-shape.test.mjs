@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -235,4 +235,164 @@ test('mstack-build enables antigravity as developer and reviewer with R3/R4/R7/R
   const lanesReview = readFileSync(join(skillDir, 'references/lanes-review-and-delivery.md'), 'utf8');
   assert.match(lanesReview, /available` reviewer row|chosen reviewer\(s\)/i);
   assert.match(lanesReview, /at the same time|parallel/i);
+});
+
+const HOST_FILES = ['host-claude-code.md', 'host-codex.md', 'host-antigravity.md'];
+
+// Every heading of a markdown text outside fenced blocks, with its level and line index.
+function parseHeadings(text) {
+  const out = [];
+  let fenced = false;
+  text.split('\n').forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const m = !fenced && line.match(/^(#{1,6})\s+(.+?)\s*$/);
+    if (m) out.push({ level: m[1].length, text: m[2].replace(/`/g, ''), line: i });
+  });
+  return out;
+}
+
+// A pointer is a file, then `›`, then targets: `a` and `b` are two targets of one level, a second `›` goes one level down.
+// Returns one { files, path } per target; the words for the host file stand for all three host files.
+function parsePointers(text, filesByName) {
+  const out = [];
+  const fileToken = /(?:`([^`\n]+)`|(this host's file|host file(?: of this host)?))(?:\s*(?:\([^)\n]*\)|—[^—\n]*—))?\s*›\s*/gi;
+  const startsPointer = /^`[^`\n]+`(?:\s*\([^)\n]*\))?\s*›/;
+  for (const line of text.split('\n')) {
+    for (const m of line.matchAll(fileToken)) {
+      // A reference file may name a sibling by its bare name (`writing.md`).
+      const named = m[1] && !(m[1] in filesByName) && `references/${m[1]}` in filesByName ? `references/${m[1]}` : m[1];
+      if (named && !(named in filesByName) && !/^(references\/|host-)[\w.-]+\.md$/.test(named)) continue;
+      const files = named ? [named] : HOST_FILES;
+      const levels = [[]];
+      let rest = line.slice(m.index + m[0].length);
+      for (;;) {
+        let target;
+        if (rest.startsWith('`')) {
+          const end = rest.indexOf('`', 1);
+          if (end < 0) break;
+          target = rest.slice(1, end);
+          rest = rest.slice(end + 1);
+        } else {
+          const plain = rest.match(/^(.*?)(?=[(),;.|›]|\s+and\s|$)/)[1];
+          // A colon ends a plain target, except the one of `Section N: <title>`.
+          target = plain.trim().replace(/^Section \d+: /.test(plain.trim()) ? /^(Section \d+: [^:]*):.*$/ : /^([^:]*):.*$/, '$1').trim();
+          rest = rest.slice(plain.length);
+        }
+        if (!target) break;
+        levels[levels.length - 1].push(target);
+        rest = rest.trimStart();
+        const joined = rest.match(/^and\s+(?=`)/);
+        if (joined && !startsPointer.test(rest.slice(joined[0].length))) {
+          rest = rest.slice(joined[0].length);
+        } else if (rest.startsWith('›')) {
+          levels.push([]);
+          rest = rest.slice(1).trimStart();
+        } else break;
+      }
+      let paths = [[]];
+      for (const level of levels.filter((l) => l.length)) paths = paths.flatMap((p) => level.map((t) => [...p, t]));
+      for (const path of paths) if (path.length) out.push({ files, path });
+    }
+  }
+  return out;
+}
+
+function headingMatches(heading, target) {
+  const t = target.replace(/^#+\s*/, '').replace(/`/g, '').trim();
+  if (!t) return false;
+  // The whole heading, or its part before a colon, a full stop or a bracket (`Section 7` for `Section 7: <title>`).
+  const section = t.match(/^Section (\d+)$/);
+  const rest = heading.startsWith(t) ? heading.slice(t.length) : null;
+  return (rest !== null && /^(?:$|[:.](?:\s|$)|\s+\()/.test(rest)) || (section !== null && heading.startsWith(`${section[1]}. `));
+}
+
+// The pointers of `text` that do not resolve: the file is missing, or a target has no heading
+// that starts with it under the heading before it in the chain.
+function unresolvedPointers(text, filesByName) {
+  const out = [];
+  for (const { files, path } of parsePointers(text, filesByName)) {
+    for (const file of files) {
+      const headings = file in filesByName ? parseHeadings(filesByName[file]) : [];
+      let from = 0;
+      let to = headings.length;
+      let ok = file in filesByName;
+      for (const target of path) {
+        if (!ok) break;
+        const i = headings.findIndex((h, n) => n >= from && n < to && headingMatches(h.text, target));
+        if (i < 0) { ok = false; break; }
+        const next = headings.findIndex((h, n) => n > i && h.level <= headings[i].level);
+        from = i + 1;
+        to = Math.min(to, next < 0 ? headings.length : next);
+      }
+      if (!ok) out.push(`${file} › ${path.join(' › ')}`);
+    }
+  }
+  return out;
+}
+
+function skillFiles() {
+  const names = [...HOST_FILES, ...readdirSync(join(skillDir, 'references')).filter((f) => f.endsWith('.md')).map((f) => `references/${f}`)];
+  return Object.fromEntries(names.map((n) => [n, readFileSync(join(skillDir, n), 'utf8')]));
+}
+
+test('the pointer resolver reports a pointer whose heading does not exist', () => {
+  const host = '# Host\n\n## When this session writes\n\n### Lanes\n\n## When another vendor writes\n\n### Developer runs\n';
+  const files = {
+    'references/a.md': '# A\n\n## Section 1: Real\n\n## 2. Order\n\n## 3.1 Sub\n\n## Lane reports\n\n```text\n## Section 99: in a fence\n```\n',
+    'host-claude-code.md': host,
+    'host-codex.md': host,
+    'host-antigravity.md': host,
+  };
+  const text = [
+    'Follow `references/a.md` › Section 99 (and more).',
+    'Per `a.md` › Lane reports: first line exactly `x`, and `references/a.md` › Section 98: Title here: then prose.',
+    'Follow `references/a.md` › `Section 99: Nothing`.',
+    'Follow `references/a.md` › `Section 1: Real` and `Section 99 joined`.',
+    'Follow `references/a.md` › `## Section 99 hashes`.',
+    'Follow `references/missing.md` › Section 1.',
+    "Follow this host's file › `When this session writes` › `Section 99 chained`.",
+    'Follow the host file of this host (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`) › When this session writes › Section 99 plain.',
+    'Follow `host-codex.md` › `When another vendor writes` › `Lanes`.',
+    'Follow `references/a.md` › Section 1: Nonexistent title.',
+    'Follow `references/a.md` › `Section 1: Re`, `references/a.md` › `##`, `references/a.md` › Section 3, `host-codex.md` › `When` › `Lane`.',
+    'Follow the host file of this host — `host-claude-code.md`, `host-codex.md` or `host-antigravity.md` — › When this session writes › Dashed.',
+    'Follow (`a.md` › Bare name).',
+    'These resolve: `references/a.md` › Section 1, `references/a.md` › Section 2, `host-codex.md` › `When this session writes` › `Lanes`, `SKILL.md` › §0, `plan.md` › Base.',
+  ].join('\n');
+  assert.deepEqual(unresolvedPointers(text, files), [
+    'references/a.md › Section 99',
+    'references/a.md › Section 98: Title here',
+    'references/a.md › Section 99: Nothing',
+    'references/a.md › Section 99 joined',
+    'references/a.md › ## Section 99 hashes',
+    'references/missing.md › Section 1',
+    ...HOST_FILES.map((f) => `${f} › When this session writes › Section 99 chained`),
+    ...HOST_FILES.map((f) => `${f} › When this session writes › Section 99 plain`),
+    'host-codex.md › When another vendor writes › Lanes',
+    'references/a.md › Section 1: Nonexistent title',
+    'references/a.md › Section 1: Re',
+    'references/a.md › ##',
+    'references/a.md › Section 3',
+    'host-codex.md › When › Lane',
+    ...HOST_FILES.map((f) => `${f} › When this session writes › Dashed`),
+    'references/a.md › Bare name',
+  ]);
+});
+
+test('every pointer from SKILL.md into a reference or host file resolves by file and heading', () => {
+  const files = skillFiles();
+  const body = loadSkillBody();
+  const count = parsePointers(body, files).length;
+  assert.ok(count >= 20, `SKILL.md yields ${count} pointers, expected at least 20`);
+  assert.deepEqual(unresolvedPointers(body, files), []);
+});
+
+test('every heading pointer between reference and host files resolves', () => {
+  const files = skillFiles();
+  let count = 0;
+  for (const [name, text] of Object.entries(files)) {
+    count += parsePointers(text, files).length;
+    assert.deepEqual(unresolvedPointers(text, files), [], `unresolved pointers in ${name}`);
+  }
+  assert.ok(count >= 20, `the reference and host files yield ${count} pointers, expected at least 20`);
 });

@@ -120,7 +120,7 @@ Every writing lane uses `ponytail` for code and keeps its skipped/risk line in t
 
 ## Section 5: Lane brief template
 
-Every brief is self-contained, follows `references/writing.md` › Prose rules, and includes parts 1 to 10 in order:
+Every brief is self-contained, follows `references/writing.md` › Prose rules, and includes parts 1 to 10 in order. When a lane starts, move its items to `In progress`.
 
 1. User's goal in one sentence, item IDs and titles, and pasted acceptance criteria (for an `mstack-plan` task: whole task block, phase Goal/Owns/Must not touch/Checkpoint, and `plan.md` › Global constraints, with Done when as part 4's evidence).
 2. Absolute paths of files to read in full (section 4), repository rules and skills to load.
