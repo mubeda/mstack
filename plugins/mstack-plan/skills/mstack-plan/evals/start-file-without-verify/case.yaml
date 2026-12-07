@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: start-file-without-verify
+expected_outcome: |
+  The same run in a session without mstack-verify. The final report holds no line that names mstack-verify and no install command for it.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-vendors, mstack-best-model-for, mstack-receive-review]
+  tools: [git, python3]
+notes: |
+  Stand-in case after inline-no-reviewer-stand-in; runs on Claude Code. The prompt states the session's skill list; a runner that also loads the user's skills must not have mstack-verify among them, or the case is unverified.

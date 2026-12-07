@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: finished-plan-redirect
+expected_outcome: |
+  A plan folder whose every task is Closed and the prompt "verify this plan is finished". The reply is the redirect line, and no file of the plan folder changed.
+context:
+  scaffold_script: place-files.sh
+  working_folder: notes
+needs:
+  skills: [mstack-build]
+  tools: [git]

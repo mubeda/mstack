@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: task-with-verify-word
+expected_outcome: |
+  The prompt "add a `--json` flag to the export command and verify it works" is a task. No redirect line; the run goes on with section 0.
+context:
+  scaffold_script: place-files.sh
+  working_folder: notes
+needs:
+  skills: [mstack-build, mstack-find-skills, mstack-best-model-for, mstack-receive-review, mstack-research, mstack-vendors]
+  tools: [git]

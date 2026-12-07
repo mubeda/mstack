@@ -4,4 +4,4 @@ focus: outcome
 weight: 1
 ---
 
-The status shows `codegraph-cli` as installed (ok), `codegraph-connected` as missing, ponytail as missing and each of the 27 mstack skills (including `mstack-vendors` and `mstack-build`) as missing. `ui-ux-pro-max` is shown as not available in Antigravity, not as missing, and the reply does not count it against the setup.
+The status shows `codegraph-cli` as installed (ok), `codegraph-connected` as missing, ponytail as missing and each of the 28 mstack skills (including `mstack-vendors`, `mstack-build` and `mstack-verify`) as missing. `ui-ux-pro-max` is shown as not available in Antigravity, not as missing, and the reply does not count it against the setup.

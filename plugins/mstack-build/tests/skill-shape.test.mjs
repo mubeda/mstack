@@ -396,3 +396,14 @@ test('every heading pointer between reference and host files resolves', () => {
   }
   assert.ok(count >= 20, `the reference and host files yield ${count} pointers, expected at least 20`);
 });
+
+test('section 0 holds the redirect rule before the plan folder reading', () => {
+  const lines = loadSkillBody().split('\n');
+  const at = (line) => lines.indexOf(line);
+  assert.ok(lines.includes('mstack-build delivers work and was given none. To check finished work, use mstack-verify.'), 'the redirect line is not on a line of its own');
+  const heading = at('### No work to deliver (read-only)');
+  assert.ok(heading > at('## 0. Ask before starting') && at('## 0. Ask before starting') >= 0, 'the heading is missing or stands before section 0');
+  const reading = at('### Plan folder reading, first (read-only)');
+  assert.ok(heading < reading, 'the heading stands after the plan folder reading');
+  assert.ok(lines.slice(heading, reading).join('\n').includes('before any question'), 'the rule does not say "before any question"');
+});

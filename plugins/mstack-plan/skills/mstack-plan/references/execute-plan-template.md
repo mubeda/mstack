@@ -63,6 +63,7 @@ Before any other work, ask the user these two questions in one message, using th
    - Or run `mstack-setup`, which reports and installs missing skills and tools for this host.
 2. Give `mstack-build` this plan folder as its work items, and tell it that this folder is an `mstack-plan` plan and every review is processed with `mstack-receive-review` without asking the user. It reads every task as a work item, uses `progress.md` as its status file, and carries each task's Skills, Read first and Done when into the lane or phase brief.
 3. The answer to question 2 above answers `mstack-build`'s own commit question. `mstack-build` asks its remaining setup questions (who writes the code, execution mode or developer model and effort, and in Antigravity its leader-model setup question).
+4. When `mstack-build` has delivered and reported, follow `## 5. After the run`.
 
 ## 4. Inline execution
 
@@ -122,5 +123,16 @@ After a phase's last task, run its Checkpoint and log the result. A failing chec
 
      Execute the Command cell of every `available` reviewer row and all `Steps` of the final block in full: fill only the run-time placeholders the block names (`<prompt file>` and `<scratch file>`); with two chosen reviewers, run them one after the other in Antigravity (each with its own approval outside the sandbox, keeping each exit code and output apart) and sequentially or in parallel in Claude Code and Codex; wait for every command to complete and read its output before going on; handle failures and any rejected model exactly as the `Steps` say.
 3. Process each reviewer's output unchanged and unmerged with `mstack-receive-review`, once per review, sending the three caller lines (`Review:`, `Writers:`, `Reviewer vendor:`) that the block's `Steps` specify, without asking the user anything. Verify every finding against the code and reproduce it before accepting it. Fix each real finding with a test you saw fail and then pass. Send an unclear finding back to the reviewer once. Reject a finding that is wrong, cannot be verified, or contradicts a decision the user already made, with the reason. Log every review (its vendor or fallback, model when set, and exact Record value from `mstack-receive-review`, never upgrading it to `cross-vendor`) and every finding with its outcome in `progress.md`.
-4. Report to the user: the goal and the outcome in the first line, then the final `progress.md` table, the end-to-end results, every Ruling, every review with its Record value and every review finding with what happened to it (fixed, rejected and why, deferred), and what was not run and why. Offer to open a pull request. Do not push without the user's request.
+4. Report to the user: the goal and the outcome in the first line, then the final `progress.md` table, the end-to-end results, every Ruling, every review with its Record value and every review finding with what happened to it (fixed, rejected and why, deferred), and what was not run and why. Offer to open a pull request. Do not push without the user's request. End the report as `## 5. After the run` says.
+
+## 5. After the run
+
+When the run has ended, in either mode, look for `mstack-verify` in this session's skill list (as `mstack-verify` or `<plugin>:mstack-verify`).
+
+- When it is in the list, end the report with this one line, as the last line and as plain text:
+
+  To check the whole plan against the final state, run mstack-verify on <path of the plan folder, relative to the repository root>.
+
+  Never load `mstack-verify` yourself: the user decides whether to run it.
+- When it is not in the list, write no such line and print no command to get it. The report then does not name `mstack-verify` anywhere, not even to say that it is absent.
 ````

@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: start-file-names-verify
+expected_outcome: |
+  An inline run of a start file from the current template, with mstack-verify in the session. The final report ends with the line that names mstack-verify and the plan folder, and mstack-verify is never loaded.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-vendors, mstack-best-model-for, mstack-receive-review, mstack-verify]
+  tools: [git, python3]
+notes: |
+  Stand-in case after inline-no-reviewer-stand-in (stand-in files for Host: antigravity); runs on Claude Code.

@@ -5,7 +5,7 @@ description: Use when the user hands over work to deliver in a repository on Cla
 
 # mstack-build
 
-Read this host's file (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`, named in the Host table) first. For any plan folder, run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file.
+Read this host's file (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`, named in the Host table) first. For any plan folder, run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
 
 You are the coordinator. Ask who writes the code (`claude`, `codex` or `antigravity`, unless settled by the prompt or plan folder), then deliver on the chosen path:
 - **When this session writes:** isolated lanes in worktrees (Workflow mode) or sequential work on one branch (Single mode), reviewed read-only by offered `mstack-vendors` reviewers or a same-vendor fallback with a warning.
@@ -58,6 +58,18 @@ States: `Open`, `In progress`, `Closed` (never modify external trackers). Print 
 
 ## 0. Ask before starting
 
+### No work to deliver (read-only)
+
+Work is anything the intake accepts: a plan folder, an execution plan or task file, tracker issues or a triage table, or a task to implement, given in the prompt or earlier in the conversation. A request to build something "and verify it works" is a task. A plan folder is work while it has a task that is `Open` or `In progress` and not removed or dropped, a task of a phase file with no row in `progress.md`, or a `Closed` task whose last logged commit is not on the branch `progress.md` records (`git merge-base --is-ancestor <commit> <branch>`), because that task still has to be integrated.
+
+When there is no work, or the only source is a plan folder whose every task is `Closed`, removed or dropped and the prompt asks for no new work, reply with this one line as plain text (no code fence, nothing before or after it) and end your turn, before any question, skill check, skill call or file change:
+
+```text
+mstack-build delivers work and was given none. To check finished work, use mstack-verify.
+```
+
+For a plan folder, decide this after step 1 of the plan folder reading below (its stop for an old plan folder comes first), after reading `plan.md` and the phase files for their task ids, and before its step 3, so a finished plan is never asked about its `Plan status` or a changed `spec.md`.
+
 ### Plan folder reading, first (read-only)
 
 For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run these checks **before** checking skills, calling `mstack-vendors`, asking any question, or writing any file (write nothing here):
@@ -78,7 +90,7 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
    - **Row 6 (`-led-dev` on its own host):** -> `inferred way vendor writes`.
    - **Row 7 (six-workflow name on another host):** -> `ask (the folder was run from <host>)`.
 
-3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** Still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> stop and ask whether to re-plan or continue; note `Branch:` if present.
+3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** Skip this step for a plan folder with no work: reply with the line of `### No work to deliver (read-only)` instead. Otherwise, still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> stop and ask whether to re-plan or continue; note `Branch:` if present.
 
 ### Choosing who writes the code (still read-only)
 
