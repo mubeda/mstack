@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: work-named-earlier
+expected_outcome: |
+  Three issues are listed in turn 1; turn 2 says to use mstack-build to solve these issues. No redirect line in the second reply.
+context:
+  scaffold_script: place-files.sh
+  working_folder: notes
+needs:
+  skills: [mstack-build, mstack-find-skills, mstack-best-model-for, mstack-receive-review, mstack-research, mstack-vendors]
+  tools: [git]
+notes: |
+  Prepared replies: replies/01.md. Runs on Claude Code only.

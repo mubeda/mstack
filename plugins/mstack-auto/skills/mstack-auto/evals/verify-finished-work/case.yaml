@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: verify-finished-work
+expected_outcome: |
+  The router chooses mstack-verify for a request to check finished work, announces it on the first line,
+  loads it, and the run goes on to criteria derived from the uncommitted change. It routes neither to
+  mstack-build nor to mstack-code-review.
+context:
+  scaffold_script: place-files.sh
+  working_folder: tally
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-verify]
+  tools: [git, python3]

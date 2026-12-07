@@ -103,3 +103,37 @@ test('execute-plan-template.md, plan-review.md, and resume migration implement R
   assert.match(oldStartDoc, /Read-only code review\. Do not edit or run anything that changes files\./, 'old-start-file.md must preserve the fenced review prompt');
   assert.match(tpl, /accepting `Recommend:` alone with a plain "yes"/i, 'execute-plan-template must require refresh when accepting Recommend alone among multiple available reviewers');
 });
+
+test('the template names mstack-verify after the run and never loads it', () => {
+  const filled = fillTemplate(extractTemplate());
+  const section = (text, heading) => {
+    const from = text.indexOf(`\n${heading}\n`);
+    assert.ok(from >= 0, `the template has no heading ${heading}`);
+    const next = text.indexOf('\n## ', from + 1);
+    return text.slice(from, next < 0 ? text.length : next);
+  };
+  const after = section(filled, '## 5. After the run');
+  assert.ok(after.split('\n').map((l) => l.trim()).includes('To check the whole plan against the final state, run mstack-verify on docs/plans/greeting.'), 'the line with the filled plan folder is missing');
+  assert.doesNotMatch(after, /<plan[ -]folder>/);
+  assert.match(after, /skill list/);
+  assert.match(after, /never load/i);
+  assert.doesNotMatch(after, /plugin install|plugin add|plugin marketplace|npx skills/);
+  for (const heading of ['## 3. Workflow execution', '## 4. Inline execution']) {
+    assert.ok(section(filled, heading).includes('## 5. After the run'), `${heading} does not name the new section`);
+  }
+
+  const root = mkdtempSync(join(tmpdir(), 'start-tpl-'));
+  try {
+    cpSync(sample, join(root, 'plan'), { recursive: true });
+    writeFileSync(join(root, 'plan', 'execute-plan.md'), filled);
+    const r = spawnSync(process.execPath, [script, join(root, 'plan')], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    // The line sits outside a code block, so check-plan.mjs sees a placeholder left in it.
+    const unfilled = filled.replace('run mstack-verify on docs/plans/greeting.', 'run mstack-verify on <path of the plan folder, relative to the repository root>.');
+    assert.notEqual(unfilled, filled);
+    writeFileSync(join(root, 'plan', 'execute-plan.md'), unfilled);
+    assert.notEqual(spawnSync(process.execPath, [script, join(root, 'plan')], { encoding: 'utf8' }).status, 0, 'check-plan.mjs passes a start file with the placeholder left in section 5');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

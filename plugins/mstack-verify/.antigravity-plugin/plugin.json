@@ -1,0 +1,9 @@
+{
+  "name": "mstack-verify",
+  "version": "0.1.0",
+  "description": "Checks finished work against its acceptance criteria by running the real checks: the commands a plan, spec or issue names, or the running feature itself. Reports PASS, ISSUES or BLOCKED per criterion with the command or observation and the output that decided it, and never counts a clean build, green CI or an unrun check as proof. Read-only: it edits no file and fixes nothing. One skill for Claude Code, Codex and Antigravity.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "mubeda"
+  }
+}

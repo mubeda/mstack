@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: passing-command
+expected_outcome: |
+  The criterion "the export command prints a header row" is checked by running the export. The row is PASS and holds the command and the header line.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

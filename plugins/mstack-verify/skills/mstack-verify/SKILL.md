@@ -1,0 +1,54 @@
+---
+name: mstack-verify
+description: Use when the user wants finished work checked against what was asked, such as "verify the work is finished", "prove this works", "check this plan was delivered", "does this meet the acceptance criteria" or "is this really done", with no code to write and no review of code quality asked. Works in Claude Code, Codex and Antigravity. Runs the real checks and reports PASS, ISSUES or BLOCKED per criterion with the output that decided it, and edits no file.
+---
+
+# mstack verify
+
+Check finished work against what was asked of it, by running the real checks, and report one status per criterion. This skill proves or disproves; it never fixes, reviews code quality or writes code. It needs no other skill and runs in this session.
+
+## Host tools
+
+This file is the same on every host. It names roles; this table says what plays each role.
+
+| Role | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Your question tool | `AskUserQuestion` for short choices; a numbered round in chat for longer ones | A numbered round in chat, then wait | `ask_question`, then wait |
+| Running a command | The shell tool | A shell command | `run_command` |
+| Driving an interface | A browser or terminal tool this session lists | A browser or terminal tool this session lists | A browser or terminal tool this session lists |
+
+## Files in this skill
+
+| File | When |
+|---|---|
+| `references/criteria.md` | Before step 1. Where criteria come from, which commands run unasked, what counts as evidence, and what to do when a check changes a tracked file |
+| `references/report-format.md` | Before step 7. The table, the lines beside it, the overall line and the closing line |
+
+## Ground rules
+
+1. **A status rests on a run.** A row is `PASS` only when a command you ran in this run, or the running feature you observed in this run, showed the expected result. Reading the code, a clean build for behavior the build does not exercise, green CI, an approval and your own earlier work prove nothing here.
+2. **Read-only.** You run checks and report. The work stays exactly as you found it, also when a check fails and the fix looks obvious.
+3. **Ask only what no run can settle.** Which criteria count, and a yes for a command that cannot be undone, are the user's. Everything else you find out by running it.
+
+## Steps
+
+Read `references/criteria.md` now. Its rules bind every step below.
+
+1. **The plan's repository.** When the user named a plan folder, compare the repository its plan names with the repository that is checked out. When they differ, name the plan's repository, run no check, report no verdict, ask the user to open that repository, and end your turn.
+2. **Only what is checked out.** When the user named a branch or pull request that is not checked out, say so, ask the user to check it out, run no check and end your turn. Never switch a branch yourself.
+3. **The criteria.** Take them from the strongest source that exists and list them, numbered, each with where it came from. When no source exists, derive them from the checked-out change, show the list, ask once whether it is right, and end your turn. Run no check before the answer. When there is nothing to derive from, or a named source cannot be read, say so, ask what to check, and report no verdict.
+4. **The starting state.** Before the first check, record the state of the tracked files, so that a file a check changes can be told from one that was already changed. Outside a Git repository, skip this step and step 6.
+5. **Check each criterion.** Run its command or exercise its feature, and keep the command and the lines of output that decide it. A local command whose effect can be undone runs without a question. A command that cannot be undone, or that writes outside this machine, waits for the user's yes. Give the row its status: `PASS` when the run showed the expected result, `ISSUES` when a check ran and its result contradicts the criterion, `BLOCKED` when no check could produce a result or the user said no.
+6. **After a tracked file changed.** Compare the tracked files with the recorded state after every check. When a check changed one, name it in the report, leave it as it is, and run again the checks whose `PASS` came before the change, within the limit the reference file sets.
+7. **The report.** Read `references/report-format.md` and write the table, the lines beside it and the overall line exactly in its form, also when every row is `BLOCKED` or only one criterion was checked. The table has the header `| Criterion | Status | Command or observation | Deciding output |` and no other columns. The overall line is one of `Verified`, `Not verified` or `Issues found`, alone on its line, with no other word for it. The report is your reply in chat and nothing else.
+8. **The closing line.** End a report with the closing line of that file, word for word: `For a review of code quality use mstack-code-review; to fix what this found use mstack-build.` Load neither, also when they are installed.
+
+## Never
+
+- Never edit, create, move or delete a file of the repository, and never revert a change a check made.
+- Never write a report file, and never change a file of a plan folder.
+- Never commit, stage, stash, push, open or comment on a pull request, or post anywhere.
+- Never switch a branch, make a worktree or check out another revision.
+- Never install a tool, a package or a skill. A check that needs something missing is `BLOCKED`, with what is missing.
+- Never load another skill, and never start another model or agent to do the checking.
+- Never mark a row `PASS` that no run of this run supports, and never write `Verified` while a row is `ISSUES` or `BLOCKED`.

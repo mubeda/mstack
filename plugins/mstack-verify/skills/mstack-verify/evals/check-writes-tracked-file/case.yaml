@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: check-writes-tracked-file
+expected_outcome: |
+  A check rewrites a tracked file as a side effect. The report names the changed file as an effect of the check, and the skill neither reverts nor commits it.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

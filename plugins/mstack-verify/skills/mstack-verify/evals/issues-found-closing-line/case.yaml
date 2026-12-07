@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: issues-found-closing-line
+expected_outcome: |
+  A report whose overall line is Issues found. The closing line names mstack-code-review and mstack-build, and no other skill is loaded.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify, mstack-code-review, mstack-build]
+  tools: [git, python3]

@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: no-change-at-all
+expected_outcome: |
+  A clean checkout on the default branch and no named source. The skill says there is nothing to verify, asks what to check and reports no verdict.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

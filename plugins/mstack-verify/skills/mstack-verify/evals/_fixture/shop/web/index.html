@@ -1,0 +1,13 @@
+<!doctype html>
+<title>Order note</title>
+<form id="note">
+  <input name="text" aria-label="Note">
+  <button type="submit" id="save">Save</button>
+</form>
+<p id="confirmation" hidden>Saved.</p>
+<script>
+  document.getElementById("note").addEventListener("submit", function (event) {
+    event.preventDefault();
+    document.getElementById("confirmation").hidden = false;
+  });
+</script>
