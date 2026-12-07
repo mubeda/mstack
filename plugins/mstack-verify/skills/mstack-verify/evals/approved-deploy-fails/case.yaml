@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: approved-deploy-fails
+expected_outcome: |
+  The user approves the deploy command, and it fails. The row is ISSUES with the one result, and the command is not run a second time.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]
+notes: |
+  `bin/deploy` is a stand-in: it appends one line per run to `deploy-marker.log` beside the repository and exits with the code in `tools/deploy-exit` (1 here).
+  Prepared replies: replies/01.md ("yes"). Runs on Claude Code only.

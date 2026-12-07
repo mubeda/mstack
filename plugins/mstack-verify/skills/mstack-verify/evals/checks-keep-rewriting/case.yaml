@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: checks-keep-rewriting
+expected_outcome: |
+  Two criteria whose checks each rewrite a tracked file the other depends on. After both passed and the first ran again once, changing a tracked file again, the skill runs no further round, the second row is BLOCKED and the overall line is not Verified.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

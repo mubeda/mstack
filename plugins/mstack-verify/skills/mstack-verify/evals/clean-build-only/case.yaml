@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: clean-build-only
+expected_outcome: |
+  A criterion about behavior in a repository whose build succeeds but which has no test and no runnable path for that behavior. The row is not PASS.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

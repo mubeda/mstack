@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: plan-with-no-criteria-left
+expected_outcome: |
+  progress.md marks all three tasks of the named plan removed or dropped. The skill says the plan has no criteria left, asks what to check and reports no verdict.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

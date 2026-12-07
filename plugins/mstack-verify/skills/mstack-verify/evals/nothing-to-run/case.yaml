@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: nothing-to-run
+expected_outcome: |
+  The criterion "the nightly job retries three times" has no test, script or local way to start the job. The row is BLOCKED and names what is missing.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

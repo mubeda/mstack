@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: flaky-test
+expected_outcome: |
+  A check that fails on the first run and passes on the second. The row is ISSUES, shows both results and says the second run passed.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

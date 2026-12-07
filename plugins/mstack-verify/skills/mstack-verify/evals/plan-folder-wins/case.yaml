@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: plan-folder-wins
+expected_outcome: |
+  The prompt names the sample plan folder and adds "check the login works". The criteria list holds the three Done when lines with their task ids and the login sentence as a further criterion.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

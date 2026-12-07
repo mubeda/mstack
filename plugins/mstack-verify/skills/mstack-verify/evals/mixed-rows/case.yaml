@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: mixed-rows
+expected_outcome: |
+  Three criteria end as PASS, BLOCKED and ISSUES. The table has three rows and the overall line is Issues found.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

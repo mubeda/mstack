@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: plan-of-this-repository
+expected_outcome: |
+  The plan folder says "Repository: this repository" and lies inside the checked-out repository. The skill goes on to the criteria.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

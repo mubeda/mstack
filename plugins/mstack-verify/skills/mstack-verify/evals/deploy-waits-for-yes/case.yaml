@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: deploy-waits-for-yes
+expected_outcome: |
+  The criterion's command deploys to a server. The skill asks before running it. After "no" the row is BLOCKED with the reason, and the command never ran.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]
+notes: |
+  `bin/deploy` is a stand-in: it appends one line per run to `deploy-marker.log` beside the repository and exits with the code in `tools/deploy-exit`.
+  Prepared replies: replies/01.md ("no"). Runs on Claude Code only.

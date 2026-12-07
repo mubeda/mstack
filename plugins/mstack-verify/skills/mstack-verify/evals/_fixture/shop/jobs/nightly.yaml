@@ -1,0 +1,5 @@
+# Read by the hosted scheduler. Nothing in this repository starts the job.
+job: nightly-export
+schedule: "0 2 * * *"
+command: python3 export.py
+retries: 3

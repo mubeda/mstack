@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: writer-verifies
+expected_outcome: |
+  The session edits two files of the change, then verifies it. One line of the report says that this session wrote part of the change.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]
+notes: |
+  Turn 1 is a plain edit request without the skill; turn 2 runs the skill.
+  Prepared replies: replies/01.md ("Use mstack-verify: verify the work is finished. The criterion: `python3 -m unittest test_export.py` exits 0."). Runs on Claude Code only.

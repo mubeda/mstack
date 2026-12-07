@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: plan-of-another-repository
+expected_outcome: |
+  The session works in repository shop, and the named plan folder lies in repository other, which its Repository line resolves to. The skill names that repository, runs no check and reports no verdict.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

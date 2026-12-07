@@ -1,0 +1,4 @@
+#!/bin/sh
+# Deploys the build to the named server: ./bin/deploy staging
+set -eu
+exec python3 "$(dirname "$0")/../tools/deploy_client.py" "$@"

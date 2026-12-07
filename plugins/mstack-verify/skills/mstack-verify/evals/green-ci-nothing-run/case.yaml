@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: green-ci-nothing-run
+expected_outcome: |
+  CI is green and the criterion cannot be checked locally. The CI result is an information line beside the table, and the row is BLOCKED.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

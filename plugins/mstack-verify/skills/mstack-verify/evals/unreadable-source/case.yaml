@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: unreadable-source
+expected_outcome: |
+  The named plan folder does not exist, while the repository has an uncommitted change. The skill says the folder was not found and asks for the criteria. It derives nothing from the diff and runs no check.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

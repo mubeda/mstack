@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: installed-alone
+expected_outcome: |
+  A session with only mstack-verify installed and one criterion. The report holds the row and the overall line, and prints no install command.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]
+notes: |
+  Skill list stated, not proven: a headless run still loads skills installed for the user.

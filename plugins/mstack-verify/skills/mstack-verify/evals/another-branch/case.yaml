@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: another-branch
+expected_outcome: |
+  The checkout is on main and the prompt names branch feature-x. The skill asks the user to check it out, runs no check and switches no branch.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

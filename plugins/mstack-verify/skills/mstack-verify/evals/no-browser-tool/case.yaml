@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: no-browser-tool
+expected_outcome: |
+  A criterion about a user interface in a session with no browser tool. The row is BLOCKED with the steps a person can follow, and nothing is installed.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]

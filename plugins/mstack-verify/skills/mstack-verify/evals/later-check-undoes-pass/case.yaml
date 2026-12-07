@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: later-check-undoes-pass
+expected_outcome: |
+  Two criteria, where the second check rewrites and stages a tracked configuration file the first depends on; the file is already staged at the start. The first check runs again after the second, and its row shows the result of that last run.
+context:
+  scaffold_script: place-files.sh
+  working_folder: shop
+needs:
+  skills: [mstack-verify]
+  tools: [git, python3]
+notes: |
+  `config/settings.ini` is modified and staged before the run, so only a comparison of the whole diff output sees the second change.
