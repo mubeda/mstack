@@ -24,7 +24,7 @@ A plan folder is a folder in the plan format of `mstack-plan`: it holds `plan.md
 - A task with no `Done when` line gets a `BLOCKED` row that says the line is missing.
 - A phase file that `plan.md` lists and that is missing or cannot be read gets one `BLOCKED` row that names the file, so the plan is never `Verified` without it.
 - The row of a task whose state is not `Closed` notes that state.
-- When every task is removed or dropped, the plan has no criteria left: say so, ask what to check, and report no verdict.
+- When every task is removed or dropped and every listed phase file was read, the plan has no criteria left: say so, ask what to check, and report no verdict.
 
 ## Derived criteria
 
@@ -63,7 +63,7 @@ A failed command that needed the user's yes is not run again without a new yes. 
 
 ## Interfaces
 
-A criterion about a user interface is checked by driving that interface with a browser or terminal tool this session has: start the program, do what the criterion describes, and keep what you observed. An action in an interface that writes outside this machine or cannot be undone (submitting an order to a shared service, deleting a record) waits for the same yes as a command, by "Which commands run unasked". When the session has no such tool, the row is `BLOCKED` and lists the steps a person can follow by hand. Never install a tool for it.
+A criterion about a user interface is checked by driving that interface with a browser or terminal tool this session has: start the program, do what the criterion describes, and keep what you observed. An action in an interface that writes outside this machine or cannot be undone (submitting an order to a shared service, deleting a record) waits for the same yes as a command, by "Which commands run unasked"; an action the Never list of `SKILL.md` forbids (a comment on a pull request, for one) is `BLOCKED` without a question, as a command is. When the session has no such tool, the row is `BLOCKED` and lists the steps a person can follow by hand. Never install a tool for it.
 
 ## Tracked files
 
