@@ -1,6 +1,6 @@
 # When another vendor writes: setup, work items, briefs, root-cause rubric and delivery
 
-This reference holds the vendor-writes rules for section 0 (`Remaining setup`), work items, intake, section 3 effort rules, briefs, bug-phase root-cause acceptance, and sections 7 to 9. Read the parts that apply to the current phase.
+This reference holds the vendor-writes rules for section 0 (`Remaining setup`), work items, intake, the order of phases (section 2), section 3 effort rules, briefs, bug-phase root-cause acceptance, and sections 7 to 9. Read the parts that apply to the current phase.
 
 ## Section 0: Developer model, effort and reviewer setup
 
@@ -45,7 +45,7 @@ A **phase** is what one developer run receives: one phase of a plan, with its ta
 
 An `mstack-plan` folder (holding `plan.md`, `progress.md` and `execute-plan.md`) follows `references/plan-format.md`: read it at intake and run its resume and staleness checks first. Each task's `Satisfies` line and the spec's requirements are its criteria, its `Files` the predicted files, its `Tier` feeds section 3, and its `Done when` is the evidence. Set `Executor:` in `progress.md` to `mstack-build` (as the host file of this host — `host-claude-code.md`, `host-codex.md` or `host-antigravity.md` — specifies), `Code writer:` to the chosen developer vendor, and `Branch:` to the integration branch. Start no developer run for a phase whose tasks are all Closed with their commits on that branch. Record `Executed by: <developer>.` on every Closed log line together with the phase commit ID.
 
-## Intake and skills assignment (sections 1 and 4)
+## Intake and skills assignment (sections 1 to 4)
 
 ### Section 1: Intake checklist
 

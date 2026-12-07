@@ -16,12 +16,13 @@ A criterion the user states in the prompt beside a stronger source is added to t
 
 A plan folder is a folder in the plan format of `mstack-plan`: it holds `plan.md`, `progress.md` and its phase files.
 
-**Its repository.** The `Repository:` line of `plan.md` is a path relative to the plan folder, or the words "this repository" for the repository that holds the folder. Resolve it and compare it with the root of the repository that is checked out. When they are the same, go on. When they differ, or the path cannot be resolved, name the repository the plan gives, run no check, report no verdict and ask the user to open that repository.
+**Its repository.** The `Repository:` line of `plan.md` is a path relative to the plan folder, or the words "this repository" for the repository that holds the folder. Resolve it and compare it with the root of the repository that is checked out. When they are the same, go on. When they differ, or the path cannot be resolved, name the repository the plan gives, run no check, report no verdict and ask the user to open that repository. A `plan.md` with no `Repository:` line belongs to the repository that holds the plan folder: go on when that is the repository checked out, and when the folder lies in no repository, say that the plan names none and ask which one it belongs to, without running a check.
 
 **Its criteria.** Every task's `Done when` line is one criterion, named with its task id.
 
 - A task that `progress.md` marks removed or dropped gets no row. List it as information beside the table.
 - A task with no `Done when` line gets a `BLOCKED` row that says the line is missing.
+- A phase file that `plan.md` lists and that is missing or cannot be read gets one `BLOCKED` row that names the file, so the plan is never `Verified` without it.
 - The row of a task whose state is not `Closed` notes that state.
 - When every task is removed or dropped, the plan has no criteria left: say so, ask what to check, and report no verdict.
 
@@ -62,7 +63,7 @@ A failed command that needed the user's yes is not run again without a new yes. 
 
 ## Interfaces
 
-A criterion about a user interface is checked by driving that interface with a browser or terminal tool this session has: start the program, do what the criterion describes, and keep what you observed. When the session has no such tool, the row is `BLOCKED` and lists the steps a person can follow by hand. Never install a tool for it.
+A criterion about a user interface is checked by driving that interface with a browser or terminal tool this session has: start the program, do what the criterion describes, and keep what you observed. An action in an interface that writes outside this machine or cannot be undone (submitting an order to a shared service, deleting a record) waits for the same yes as a command, by "Which commands run unasked". When the session has no such tool, the row is `BLOCKED` and lists the steps a person can follow by hand. Never install a tool for it.
 
 ## Tracked files
 

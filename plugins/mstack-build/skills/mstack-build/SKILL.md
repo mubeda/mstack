@@ -23,7 +23,7 @@ The deliverable is one validated integration branch (and one PR with serialized 
 | `references/working-style.md`, `references/writing.md` | You, lanes, developer | Before work; prose, reports, commits, PRs |
 | `references/lanes-intake-and-briefs.md` | You | Session writes: §0 setup, items, §§1–5 |
 | `references/lanes-review-and-delivery.md` | You | Session writes: §6 bug rubric, §§7–9 |
-| `references/developer-brief-and-delivery.md` | You | Another vendor writes: §0 setup, items, §§1, 3–9 |
+| `references/developer-brief-and-delivery.md` | You | Another vendor writes: §0 setup, items, §§1–9 |
 | `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching lanes/phases | Open choices; external facts; web UI |
 | `references/follow-up-issues.md`, `references/plan-format.md` | You | §9 deferred follow-ups; `mstack-plan` folders |
 | `references/codegraph.md` | You only (never briefs) | §1, once, before reading code |
@@ -60,9 +60,9 @@ States: `Open`, `In progress`, `Closed` (never modify external trackers). Print 
 
 ### No work to deliver (read-only)
 
-Work is anything the intake accepts: a plan folder, an execution plan or task file, tracker issues or a triage table, or a task to implement, given in the prompt or earlier in the conversation. A request to build something "and verify it works" is a task. A plan folder is work while it has a task that is `Open` or `In progress` and not removed or dropped, a task of a phase file with no row in `progress.md`, or a `Closed` task whose last logged commit is not on the branch `progress.md` records (`git merge-base --is-ancestor <commit> <branch>`), because that task still has to be integrated.
+Work is anything the intake accepts: a plan folder, an execution plan or task file, tracker issues or a triage table, or a task to implement, given in the prompt or earlier in the conversation. A request to build something "and verify it works" is a task. A plan folder is work while it has a task that is `Open` or `In progress` and not removed or dropped, a task of a phase file with no row in `progress.md`, or a `Closed` task whose last logged commit is not on the branch `progress.md` records, or on `HEAD` when it records none (`git merge-base --is-ancestor <commit> <branch>`), because that task still has to be integrated. A commit whose change is on that branch under another id, after a cherry-pick or a rebase, counts as on it.
 
-When there is no work, or the only source is a plan folder whose every task is `Closed`, removed or dropped and the prompt asks for no new work, reply with this one line as plain text (no code fence, nothing before or after it) and end your turn, before any question, skill check, skill call or file change:
+When there is no work by that definition (nothing was handed over, or the only source is a plan folder that is not work) and the prompt asks for no new work, reply with this one line as plain text (no code fence, nothing before or after it) and end your turn, before any question, skill check, skill call or file change:
 
 ```text
 mstack-build delivers work and was given none. To check finished work, use mstack-verify.

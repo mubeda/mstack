@@ -362,7 +362,7 @@ Many of these skills build on other open-source projects. Their rules are rewrit
 | [tailcallhq/forgecode](https://github.com/tailcallhq/forgecode) (its `resolve-conflicts` skill) | Apache-2.0 | `mstack-resolve-merge-conflicts` |
 | [cursor/plugins](https://github.com/cursor/plugins) (`cursor-team-kit/skills/fix-merge-conflicts`) | MIT | `mstack-resolve-merge-conflicts` |
 | [cursor/plugins](https://github.com/cursor/plugins) (`pstack/skills/sharpen`, `pstack/skills/reframe`) | MIT (`pstack/LICENSE`) | `mstack-sharpen-prompt` (ideas only; rewritten) |
-| [cursor/plugins](https://github.com/cursor/plugins) (`pstack/skills/principle-prove-it-works`) | MIT (`pstack/LICENSE`) | `mstack-verify` (ideas only; rewritten) |
+| [cursor/plugins](https://github.com/cursor/plugins) (`pstack`, rule `principle-prove-it-works`) | MIT (`pstack/LICENSE`) | `mstack-verify` (ideas only; rewritten) |
 | [github/awesome-copilot](https://github.com/github/awesome-copilot) (`prompt-optimizer`) | MIT | `mstack-sharpen-prompt` (ideas only; rewritten) |
 
 The skills also use, without copying from them: [codegraph](https://github.com/colbymchenry/codegraph), [ponytail](https://github.com/DietrichGebert/ponytail), the [OpenAI Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc), the [skills CLI](https://github.com/vercel-labs/skills) and [archify](https://github.com/tt-a1i/archify). `mstack-setup` installs them, except the skills CLI.
