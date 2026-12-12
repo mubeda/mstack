@@ -40,6 +40,7 @@ Read this file when Phase 0 classifies the problem as a regression, meaning some
 
 1. Give a suspected flake one fresh build, never a job retry, and only once. An identical second failure means it was never a flake, so read the logs instead of retrying.
 2. When the failure is in code the change never touches, suspect a stale base. Check whether the branch contains the commit that matters with `git merge-base --is-ancestor <commit> <branch>`, which exits 0 when it does. Report a stale base as needing a rebase or merge rather than spending retries.
+3. When the same commit passed earlier and now fails with no code change, suspect upstream environment drift outside the repository (a base-image digest or OS package update) and follow `references/ci-failure.md` › Check for upstream drift outside the repository.
 
 ## What the first bad commit proves
 

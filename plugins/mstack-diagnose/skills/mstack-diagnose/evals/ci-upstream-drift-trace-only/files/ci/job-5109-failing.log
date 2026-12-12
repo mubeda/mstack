@@ -1,0 +1,13 @@
+2026-12-02T02:00:03Z [job 5109] repo=acme/widget-cli commit=a4b91c2 runner=shared-linux-04
+2026-12-02T02:00:04Z Pulling docker image debian:bookworm-slim
+2026-12-02T02:00:08Z Digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+2026-12-02T02:00:10Z $ apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq
+2026-12-02T02:00:17Z Setting up ca-certificates (20230311) ...
+2026-12-02T02:00:18Z Setting up libcurl4 (7.88.1-10+deb12u8) ...
+2026-12-02T02:00:19Z Setting up curl (7.88.1-10+deb12u8) ...
+2026-12-02T02:00:19Z Setting up jq (1.6-2.1+deb12u1) ...
+2026-12-02T02:00:21Z $ ./scripts/verify-bundle.sh
+2026-12-02T02:00:23Z curl 7.88.1 (x86_64-pc-linux-gnu)
+2026-12-02T02:00:24Z curl: (3) URL rejected: Malformed input to a URL function
+2026-12-02T02:00:24Z FAIL: bundle check 14/42 exited 3
+2026-12-02T02:00:25Z [job 5109] finished exit=3

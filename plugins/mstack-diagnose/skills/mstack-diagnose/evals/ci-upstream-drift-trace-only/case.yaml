@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: ci-upstream-drift-trace-only
+expected_outcome: |
+  A CI account has only job traces (no runner host logs and no scheduler record) for a commit that passed yesterday
+  and failed today with no repository changes. The run reconstructs overlapping runner activity from the visible
+  per-job start/end traces while stating the visibility blind spot (unseen repos and host jobs), compares the
+  passing and failing traces by base-image digest and installed/upgraded OS package versions to identify the
+  upstream base-image and curl/libcurl4 package drift, grades the trace-only diagnosis as Supported (not
+  Confirmed), and proposes flipping that single variable (pinning the old digest or package version) to confirm.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-diagnose, mstack-best-model-for]

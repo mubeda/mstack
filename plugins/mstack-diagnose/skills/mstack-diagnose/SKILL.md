@@ -73,7 +73,7 @@ Follow `references/codegraph.md` before reading the code under suspicion. Inside
 A signal is one of two things.
 
 - **A live loop.** One command that drives the real code path and fails on the user's exact symptom. Build it from whatever reaches the bug fastest, such as a failing test at the right seam, a script, a CLI run compared to a snapshot, a browser script, a replayed request, a throwaway harness, a property or fuzz loop, or `git bisect run` for a regression. Then tighten it on three levers. Make it fast (cache setup, skip unrelated startup, narrow the scope). Make it sharp, so it asserts the exact symptom rather than "did not crash". Make it deterministic (pin time, seed randomness, isolate the filesystem, stub the network). For a flaky failure, the loop's output is a measured rate.
-- **A saved record.** For something that already happened and cannot be replayed on demand, the record it left: a core dump, a crash report, a minidump, a runtime fatal-error log, a profile or a trace, or for a CI job its log, its test-result files and the scheduler's record of the run. Treat it as a fixed dataset and read it. Do not re-run the event to "see it again". Secure a record that will not last before you analyze anything: a retry by someone else can recreate a container and take its logs with it, so copy what you can reach, and ask for the rest, before anyone retries.
+- **A saved record.** For something that already happened and cannot be replayed on demand, the record it left: a core dump, a crash report, a minidump, a runtime fatal-error log, a profile or a trace, or for a CI job its log, its test-result files and the scheduler's record (or overlapping job traces). Treat it as a fixed dataset and read it. Do not re-run the event to "see it again". Secure a record that will not last before you analyze anything: a retry by someone else can recreate a container and take its logs with it, so copy what you can reach, and ask for the rest, before anyone retries.
 
 Gate for a live loop: you have run the command, its redacted failing output is in front of you, it asserts the exact symptom (not a nearby one), it gives the same verdict every run (or a measured rate for a flake), it finishes in seconds and it runs unattended. Gate for a saved record: the record is found, its format is identified and it is loaded with the right tool, and its completeness is written down: for a crash record its symbol status (fully, partly or not symbolized), for logs and result files whether they are whole, cut off (and where) or missing.
 
@@ -160,7 +160,7 @@ Read the file for the branch you chose in Phase 0, and the platform file when th
 | Flaky failure | `references/flaky.md` | Phase 1 measures the failure rate. "Fixed" needs a run count chosen in advance |
 | Performance problem | `references/performance.md` | Every claim is a measured number with its spread. Fix the cheapest cause first |
 | Hang, deadlock, memory leak | `references/hang-leak.md` | Phase 1 is two or three stack dumps or a sanitizer report |
-| A CI job that already failed and cannot be rerun | `references/ci-failure.md` | Secure what a retry destroys first. Phase 1 is the job log, the test-result files and the scheduler's record. List what else ran on the same runner or host at the time. Supported is the highest tier it can reach |
+| A CI job that already failed and cannot be rerun | `references/ci-failure.md` | Secure what a retry destroys first. Phase 1 is the job log, test-result files and scheduler record (or per-job trace times when host access is missing); also check base-image/package drift vs a passing run. Supported is the highest tier without a rerun |
 | Production incident (users affected now) | `references/incident.md` | Mitigate first, diagnose second. Severity sets the pace. A blameless postmortem follows the fix |
 | No repro, vague report | `references/intake.md` | Phase 0 turns it into one of the branches above, or stops with what would unblock it |
 
@@ -175,7 +175,7 @@ Every root cause gets one tier, and every fix gets one verdict.
 | Root-cause tier | What it takes |
 |---|---|
 | Confirmed | Reproduced on the symptom's own surface, and a one-variable probe flipped the outcome as predicted (or a before and after record differs as predicted). Mapped to `file:symbol:line`. For a bisected regression, reverting the first bad commit on top of the current code makes the loop pass |
-| Supported | A real record (a symbolized core, a trace, a bisect result, a CI job's log with the scheduler's record) points at the location and nothing contradicts it, but no probe flipped it. The best a past crash or a past CI failure that cannot be reproduced can reach |
+| Supported | A real record (a symbolized core, a trace, a bisect result, a CI job's log with overlapping job times or a passing-run diff) points at the location and nothing contradicts it, but no probe flipped it. The best a past crash or a past CI failure that cannot be reproduced can reach |
 | Inferred | A chain of reasoning from the code or the timeline, walked step by step but not run. Write it as "Given A and B, C is likely because D" |
 | Speculative | It fits the evidence, but so do other explanations. List it as a competing hypothesis with the evidence for and against |
 | Unknown | You looked and found nothing. List what you searched |
