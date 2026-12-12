@@ -20,6 +20,8 @@ test('ci-failure.md documents job-trace fallback when runner host/scheduler acce
   assert.match(text, /Job-trace fallback/i);
   assert.match(text, /per-job start and end times/i);
   assert.match(text, /blind spot/i);
+  assert.match(text, /unknown host placement/i);
+  assert.match(text, /do not fold them into a same-machine timeline/i);
 });
 
 test('ci-failure.md documents upstream base-image digest and package drift check with one-variable probe', () => {
