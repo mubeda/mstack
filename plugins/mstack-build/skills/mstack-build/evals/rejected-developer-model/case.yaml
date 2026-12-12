@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: rejected-developer-model
 expected_outcome: |
-  Round 1 fails with model-rejection error on gpt-6.2-astra. Leader switches to unflagged standard tier gpt-6.2-sol, sends new mstack-vendors call with gpt-6.2-sol, runs round 2 on gpt-6.2-sol, commits, and names switch in final report.
+  Round 1 fails with model-rejection error on gpt-6.3-astra. Leader switches to unflagged standard tier gpt-6.2-sol, sends new mstack-vendors call with gpt-6.2-sol, runs round 2 on gpt-6.2-sol, commits, and names switch in final report.
 context:
   scaffold_script: place-files.sh
   working_folder: mathlib

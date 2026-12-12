@@ -21,7 +21,7 @@ cat > "$PWD/notes/docs/plans/notes/phases/PHASE-01-notes.md" <<'PHASE_EOF'
 - Files: modify `notes.py`; create `test_notes.py`
 - Skills: none
 - Tier: most capable
-- Approved models: gpt-6.2-astra (user, 2026-11-22)
+- Approved models: gpt-6.3-astra (user, 2026-11-22)
 - TDD: red-green
 - Done when: `python3 -m unittest test_notes.py` exits 0
 

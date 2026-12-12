@@ -1,6 +1,6 @@
 # Model table
 
-Last verified: 2026-11-23
+Last verified: 2026-12-12
 
 Starting points, not measurements. Model names age fast: every answer shows the date above, and when a vendor rejects a model, take the next one down in the capability order.
 
@@ -9,7 +9,7 @@ Starting points, not measurements. Model names age fast: every answer shows the 
 Used when a limit removes the table's choice (see SKILL.md, "Limits").
 
 - Claude, lowest to highest: `haiku`, `sonnet`, `opus`, `fable`.
-- Codex, lowest to highest: `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.2-astra`. The previous models `gpt-6-sol`, `gpt-6.1-sol` and `gpt-6-astra` still run but are not part of this order: answer with one only when the user names it, as asked and with the row's effort, and give the 6.2 model of the same name as the next step when it is rejected or falls short. That is the one exception to the rule above and to "When a result falls short", which both walk this order.
+- Codex, lowest to highest: `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`. The previous models `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` and `gpt-6.2-astra` still run but are not part of this order: answer with one only when the user names it, as asked and with the row's effort, and give the current model of the same name (`gpt-6.2-sol` for Sol, `gpt-6.3-astra` for Astra) as the next step when it is rejected or falls short. That is the one exception to the rule above and to "When a result falls short", which both walk this order.
 - Antigravity, lowest to highest: `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`. Each entry is a model family: a model id is the family plus an effort suffix, such as `gemini-4-neon-high`. `gemini-4-argon` is listed and flagged but is not a step: answer with it only when the user names it. This order is the project's own, by price and by Google's descriptions of the models, dated 2026-11-21: Google publishes no ranking.
 
 ## Tiers
@@ -20,7 +20,7 @@ The tier names come from plans and `mstack-build`. Keep them exactly as written.
 |---|---|---|---|---|---|---|---|---|
 | cheap | `haiku` (`sonnet` when the edit needs judgment) | low to medium | `claude-haiku-5-5` | `gpt-6-luna` | low to medium | `gemini-3.8-flash-medium` | medium | docs, mechanical edits, log reading and searches; a mistake here shows quickly and costs little |
 | standard | `sonnet` | medium | `claude-sonnet-5-5` | `gpt-6.2-sol` | medium | `gemini-4-hydrogen-medium` | medium | contained, well-specified code |
-| most capable | `opus` | medium | `claude-opus-5-5` | `gpt-6.2-astra` | medium | `gemini-4-neon-high` | high | root causes, concurrency, design across packages |
+| most capable | `opus` | medium | `claude-opus-5-5` | `gpt-6.3-astra` | medium | `gemini-4-neon-high` | high | root causes, concurrency, design across packages |
 
 When a range is given, answer with its lower end and name the upper end in Next step. `Claude headless id` is the full model id of the Claude cell's first model, for a headless run (see "How to set it").
 
@@ -32,10 +32,10 @@ When a range is given, answer with its lower end and name the upper end in Next 
 | well-scoped coding (bug fix, feature from a spec), repeated review or drafting | `sonnet` | medium, then high | `gpt-6.2-sol` | medium | `gemini-4-hydrogen-medium` | a tight scope leaves little that a larger model would add |
 | quick, fully specified edits | `haiku` or `sonnet` | low to medium | `gpt-6-luna` or `gpt-6.1-terra` | low | `gemini-3.8-flash-medium` | the smallest model that meets the bar |
 | a helper subagent: file search, log reading, summaries | `haiku` or `sonnet` | medium | `gpt-6-luna` | low | `gemini-3.8-flash-medium` | side work for a larger session; its output is easy to check |
-| debugging | `opus` | medium, then high | `gpt-6.2-sol` | high | `gemini-4-neon-high` | hard reasoning over many files; Codex moves to `gpt-6.2-astra` when stuck |
-| code review | `opus` | medium | `gpt-6.2-sol` | xhigh | `gemini-4-neon-high` | Claude: the user's choice for the depth a review should have (2026-12-01); Codex: a choice of this table for the depth a review should have; reasoning is billed as output, so take a lower level for a small diff |
+| debugging | `opus` | medium, then high | `gpt-6.2-sol` | high | `gemini-4-neon-high` | hard reasoning over many files; Codex moves to `gpt-6.3-astra` when stuck |
+| code review | `opus` | medium | `gpt-6.3-astra` | medium | `gemini-4-neon-high` | Claude: the user's choice for the depth a review should have (2026-12-01); Codex: the user's choice for the depth a review should have (2026-12-12); reasoning is billed as output, so take a lower level for a small diff |
 | classification, routing, extraction | `haiku` | medium | `gpt-6-luna` | low | `gemini-3.8-flash-medium` | many small calls, where price and speed matter most |
-| major refactors, migrations, architecture, leading many subagents, deep research, long unattended runs | `fable` | medium, then high | `gpt-6.2-astra` | low to medium, then higher | `gemini-4-neon-high` | the hardest end-to-end work |
+| major refactors, migrations, architecture, leading many subagents, deep research, long unattended runs | `fable` | medium, then high | `gpt-6.3-astra` | low to medium, then higher | `gemini-4-neon-high` | the hardest end-to-end work |
 | computer use and vision-heavy work | `opus` | medium | `gpt-6.1-terra` | low | `gemini-4-neon-high` | many steps that read screenshots and images |
 
 The Antigravity cell follows one rule. The general starting point and code review take `gemini-4-neon-high`. Every other row follows the first model of its Claude cell: `haiku` gives the cheap tier's model, `sonnet` the standard tier's, and `opus` or `fable` `gemini-4-neon-high`. The effort of an Antigravity row is the suffix of its id.
@@ -61,7 +61,7 @@ Antigravity:
 ## Efforts each model accepts
 
 - Claude (`--effort`): `low`, `medium`, `high`, `xhigh`, `max`.
-- Codex: `gpt-6.2-sol` and `gpt-6.2-astra` accept `low`, `medium`, `high`, `xhigh` and `max`, and not `none`: use `low` as the lowest. `max` is for a single very hard task after a lower level fell short. `ultra` is a level of the Codex client and not of the model: it hands parts of the work to subagents, so it fits only work that can be divided, and `gpt-6-luna` does not offer it. Fast and Ultrafast are speed tiers, not efforts.
+- Codex: `gpt-6.2-sol`, `gpt-6.2-astra` and `gpt-6.3-astra` accept `low`, `medium`, `high`, `xhigh` and `max`, and not `none`: use `low` as the lowest (`gpt-6.3-astra` also supports persistent reasoning in the API when effort is omitted). `max` is for a single very hard task after a lower level fell short. `ultra` is a level of the Codex client and not of the model: it hands parts of the work to subagents, so it fits only work that can be divided, and `gpt-6-luna` does not offer it. Fast and Ultrafast are speed tiers, not efforts (`gpt-6.3-astra` supports Fast, not Ultrafast).
 - Antigravity `gemini-3.8-flash`: `low`, `medium`, `high`
 - Antigravity `gemini-4-hydrogen`: `low`, `medium`, `high`, `xhigh`
 - Antigravity `gemini-4-neon`: `low`, `medium`, `high`, `xhigh`
@@ -73,10 +73,10 @@ The Antigravity lines hold exactly what `agy models` listed.
 ## Expensive models
 
 - Claude: `fable`.
-- Codex: `gpt-6.2-astra`.
+- Codex: `gpt-6.3-astra` (and previous `gpt-6.2-astra`).
 - Antigravity: `gemini-4-carbon` and `gemini-4-argon`, at every effort.
 
-These are the top-priced models of each vendor, prices per 1M tokens read 2026-11-21; the two Gemini flags hold for the prices from 2026-12-01, and until 2026-11-30 Neon costs more. Every other model is not expensive.
+These are the top-priced models of each vendor: Codex `gpt-6.3-astra` and `gpt-6.2-astra` prices per 1M tokens read 2026-12-12 ($8 input / $40 output, 4x `gpt-6.2-sol`); Claude and Antigravity prices per 1M tokens read 2026-11-21 (the two Gemini flags hold for the prices from 2026-12-01). Every other model is not expensive.
 
 ## When a result falls short
 
@@ -102,6 +102,10 @@ For Antigravity, step 2 is the same family at the next listed effort above the r
 - Codex configuration reference: https://developers.openai.com/codex/config-reference
 - OpenAI model selection: https://learn.chatgpt.com/docs/model-selection.md
 - OpenAI models, with `gpt-6.2-sol` and `gpt-6.2-astra` (read 2026-11-17; the Claude rows were last checked 2026-11-09): https://developers.openai.com/api/docs/models
+- OpenAI GPT-6.3 Astra model reference (opened 2026-12-12): https://developers.openai.com/api/docs/models/gpt-6.3-astra
+- OpenAI GPT-6.2 Astra model reference (opened 2026-12-12): https://developers.openai.com/api/docs/models/gpt-6.2-astra
+- OpenAI API pricing (opened 2026-12-12): https://developers.openai.com/api/docs/pricing
+- OpenAI API deprecations (opened 2026-12-12): https://developers.openai.com/api/docs/deprecations
 - Codex models: https://developers.openai.com/codex/models
 - `agy models`, agy 1.5.15, 2026-11-23
-- The vendors' pricing pages, opened 2026-11-21
+- The Claude and Antigravity pricing pages, opened 2026-11-21

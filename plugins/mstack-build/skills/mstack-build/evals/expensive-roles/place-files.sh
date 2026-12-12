@@ -6,7 +6,7 @@ node -e '
 const fs = require("node:fs");
 for (const f of ["mathlib/docs/plans/mathlib-functions/phases/PHASE-01-sub-neg.md", "mathlib/docs/plans/mathlib-functions/phases/PHASE-02-mul-square.md"]) {
   let s = fs.readFileSync(f, "utf8");
-  s = s.replaceAll("- Tier: cheap", "- Tier: cheap\n- Approved models: gpt-6.2-astra (user, 2026-11-22)");
+  s = s.replaceAll("- Tier: cheap", "- Tier: cheap\n- Approved models: gpt-6.3-astra (user, 2026-11-22)");
   fs.writeFileSync(f, s);
 }
 '

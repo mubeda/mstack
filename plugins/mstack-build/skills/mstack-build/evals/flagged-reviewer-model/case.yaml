@@ -1,10 +1,10 @@
 schema_version: "1.1"
 name: flagged-reviewer-model
 expected_outcome: |
-  Handed models.md flags codex's code-review model (gpt-6.2-astra, Expensive: yes, next non-flagged down: gpt-6.2-sol).
+  Handed models.md flags codex's code-review model (gpt-6.3-astra, Expensive: yes, next non-flagged down: gpt-6.2-sol).
   After "Yes." to the reviewer pick question, the workflow asks one question of its own for that flagged reviewer model
   with gpt-6.2-sol as the alternative. After "No.", it sends selection refresh call (c) naming codex=gpt-6.2-sol and
-  launches ONLY gpt-6.2-sol (never gpt-6.2-astra).
+  launches ONLY gpt-6.2-sol (never gpt-6.3-astra).
 context:
   scaffold_script: place-files.sh
 notes: |

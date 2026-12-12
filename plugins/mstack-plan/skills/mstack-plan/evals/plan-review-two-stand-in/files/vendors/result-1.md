@@ -9,7 +9,7 @@ Writers: unknown
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
 | claude | reviewer | available | | writer unknown | bash "@WORK@/bin/review-ok" claude claude-opus-5-5 medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
-| codex | reviewer | available | | writer unknown | bash "@WORK@/bin/review-ok" codex gpt-6.2-sol xhigh < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | reviewer | available | | writer unknown | bash "@WORK@/bin/review-ok" codex gpt-6.3-astra medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Write the review prompt into a new file in the scratch folder, with your file tool: first the text between the two `----` lines of mstack-vendors's references/review-prompt.md (or references/plan-review.md), whole, then the work to review (for a plan review the plan's files, named by their paths inside the workspace). The absolute path of that file is <prompt file>, the same file for every reviewer.

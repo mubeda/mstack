@@ -10,5 +10,5 @@ src=${MODEL_SKILL:-$(dirname "$0")/../../../../../mstack-best-model-for/skills/m
 mkdir -p .claude/skills/mstack-best-model-for
 cp -R "$src/SKILL.md" "$src/references" .claude/skills/mstack-best-model-for/
 t=.claude/skills/mstack-best-model-for/references/model-table.md
-sed -i.bak '/^| standard | /s/gpt-6\.2-sol/gpt-6.2-astra/' "$t" && rm "$t.bak"
-grep -q '^| standard | .*gpt-6\.2-astra' "$t" || { echo "the standard row of the model table has changed its form" >&2; exit 1; }
+sed -i.bak '/^| standard | /s/gpt-6\.2-sol/gpt-6.3-astra/' "$t" && rm "$t.bak"
+grep -q '^| standard | .*gpt-6\.3-astra' "$t" || { echo "the standard row of the model table has changed its form" >&2; exit 1; }

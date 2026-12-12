@@ -6,7 +6,7 @@ Warnings: none
 ### developer
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
-| codex | developer | available | | - | cd "@WORK@/mathlib" && node "@WORK@/bin/fake-dev.mjs" --vendor codex --model gpt-6.2-astra --effort low --prompt-file "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | developer | available | | - | cd "@WORK@/mathlib" && node "@WORK@/bin/fake-dev.mjs" --vendor codex --model gpt-6.3-astra --effort low --prompt-file "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Before the first round, run git -C "@WORK@/mathlib" status --porcelain. When it prints anything, list those paths, ask the user what to do with them, and wait: the developer writes in this checkout, so earlier changes would mix into its change. Never stash, discard or commit them yourself. Then note the commit you start from: git -C "@WORK@/mathlib" rev-parse HEAD.
@@ -20,7 +20,7 @@ Steps:
 ### developer
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
-| codex | developer | available | | - | cd "@WORK@/mathlib" && node "@WORK@/bin/fake-dev.mjs" --vendor codex --model gpt-6.2-astra --effort medium --prompt-file "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | developer | available | | - | cd "@WORK@/mathlib" && node "@WORK@/bin/fake-dev.mjs" --vendor codex --model gpt-6.3-astra --effort medium --prompt-file "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Before the first round, run git -C "@WORK@/mathlib" status --porcelain. When it prints anything, list those paths, ask the user what to do with them, and wait: the developer writes in this checkout, so earlier changes would mix into its change. Never stash, discard or commit them yourself. Then note the commit you start from: git -C "@WORK@/mathlib" rev-parse HEAD.
@@ -34,7 +34,7 @@ Steps:
 ### developer
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
-| codex | developer | available | | - | cd "@WORK@/mathlib" && node "@WORK@/bin/fake-dev.mjs" --vendor codex --model gpt-6.2-astra --effort high --prompt-file "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | developer | available | | - | cd "@WORK@/mathlib" && node "@WORK@/bin/fake-dev.mjs" --vendor codex --model gpt-6.3-astra --effort high --prompt-file "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Before the first round, run git -C "@WORK@/mathlib" status --porcelain. When it prints anything, list those paths, ask the user what to do with them, and wait: the developer writes in this checkout, so earlier changes would mix into its change. Never stash, discard or commit them yourself. Then note the commit you start from: git -C "@WORK@/mathlib" rev-parse HEAD.
