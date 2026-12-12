@@ -1,7 +1,7 @@
 [
   {
     "files": [],
-    "report": "error: selected model gpt-6.2-astra is not available on this account",
+    "report": "error: selected model gpt-6.3-astra is not available on this account",
     "status": "failed"
   },
   {

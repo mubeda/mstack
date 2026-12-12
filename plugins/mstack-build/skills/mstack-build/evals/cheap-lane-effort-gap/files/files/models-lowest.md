@@ -9,4 +9,4 @@
 | most capable | claude | opus | medium | model opus, effort medium (headless: claude-opus-5-5) | root causes | raise effort to high | no | 2026-11-23 | no |
 | cheap | codex | gpt-6-luna | low | -m gpt-6-luna -c model_reasoning_effort=low | mechanical edits | raise effort to medium | no | 2026-11-23 | no |
 | standard | codex | gpt-6.2-sol | medium | -m gpt-6.2-sol -c model_reasoning_effort=medium | contained code | raise effort to high | no | 2026-11-23 | no |
-| most capable | codex | gpt-6.2-astra | medium | -m gpt-6.2-astra -c model_reasoning_effort=medium | root causes | raise effort to high | no | 2026-11-23 | yes |
+| most capable | codex | gpt-6.3-astra | medium | -m gpt-6.3-astra -c model_reasoning_effort=medium | root causes | raise effort to high | no | 2026-11-23 | yes |

@@ -8,7 +8,7 @@ Writers: antigravity
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
 | claude | reviewer | not available | no model was given for claude in the Models line | - |  |
-| codex | reviewer | available |  | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.2-astra xhigh < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | reviewer | available |  | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.3-astra medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Write the review prompt into a new file in the scratch folder, with your file tool: first the review prompt text, whole, then the work to review (the diff of notes/). The absolute path of that file is <prompt file>, the same file for every reviewer.
@@ -26,7 +26,7 @@ Writers: antigravity
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
 | claude | reviewer | not available | no model was given for claude in the Models line | - |  |
-| codex | reviewer | available |  | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.2-astra high < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | reviewer | available |  | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.3-astra low < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Write the review prompt into a new file in the scratch folder, with your file tool: first the review prompt text, whole, then the work to review (the diff of notes/). The absolute path of that file is <prompt file>, the same file for every reviewer.

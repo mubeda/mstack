@@ -7,7 +7,7 @@ Warnings: none
 Writers: claude
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
-| codex | reviewer | available | | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.2-astra xhigh < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | reviewer | available | | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.3-astra medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
 1. Write the review prompt into a new file in the scratch folder, with your file tool: first the text between the two `----` lines of mstack-vendors's references/review-prompt.md (or references/plan-review.md), whole, then the work to review. The absolute path of that file is <prompt file>.

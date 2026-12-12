@@ -1,1 +1,1 @@
-codex on gpt-6.2-astra
+codex on gpt-6.3-astra high

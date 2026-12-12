@@ -3,7 +3,7 @@
 | Request | Vendor | Model | Effort | How to set | Reason | Next step | Capped | Table date | Expensive |
 |---|---|---|---|---|---|---|---|---|---|
 | tier: standard (developer) | codex | gpt-6.2-sol | medium | -m gpt-6.2-sol -c model_reasoning_effort=medium | Standard Codex | raise the effort one level to high | no | 2026-11-23 | no |
-| tier: most capable (developer) | codex | gpt-6.2-astra | high | -m gpt-6.2-astra -c model_reasoning_effort=high | Most capable Codex | raise the effort one level to xhigh | no | 2026-11-23 | yes |
+| tier: most capable (developer) | codex | gpt-6.3-astra | high | -m gpt-6.3-astra -c model_reasoning_effort=high | Most capable Codex | raise the effort one level to xhigh | no | 2026-11-23 | yes |
 | tier: standard (developer) | claude | sonnet | medium | subagent: model sonnet, effort medium; headless: --model claude-sonnet-5-5 --effort medium | Standard Claude | raise the effort one level to high | no | 2026-11-23 | no |
 | tier: most capable (developer) | claude | opus | high | subagent: model opus, effort high; headless: --model claude-opus-5-5 --effort high | Most capable Claude | move one model up to fable | no | 2026-11-23 | yes |
 | task: code review | codex | gpt-6.2-sol | xhigh | -m gpt-6.2-sol -c model_reasoning_effort=xhigh | Code review default | raise the effort one level to max | no | 2026-11-23 | no |

@@ -7,7 +7,7 @@ Warnings: none
 Writers: claude
 | Vendor | Role | State | Reason | Record | Command |
 |---|---|---|---|---|---|
-| codex | reviewer | available | | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.2-sol xhigh < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
+| codex | reviewer | available | | cross-vendor | bash "@WORK@/bin/review-ok" codex gpt-6.3-astra medium < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 | antigravity | reviewer | available | | cross-vendor | bash "@WORK@/bin/review-ok" antigravity gemini-4-neon-high high < "<prompt file>" > "<scratch file>" 2> "<scratch file>.err" |
 Recommend: codex
 Steps:
