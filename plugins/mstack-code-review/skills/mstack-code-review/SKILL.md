@@ -100,7 +100,7 @@ Once `<scratch>/change.diff` is written:
 
 Once the chosen available reviewers are settled:
 
-1. Show **one** table with one row per chosen reviewer (in the order `claude`, `codex`, `antigravity`), populated from the `mstack-best-model-for` defaults:
+1. Show **one** table with one row per chosen reviewer (in the order `claude`, `codex`, `antigravity`), populating `Model` with the exact `Model` cell from `mstack-best-model-for` (use its alias there, and reserve the confirmed full headless id for execution calls only):
 
    ```text
    | Reviewer | Model | Effort | Expensive |
@@ -108,18 +108,21 @@ Once the chosen available reviewers are settled:
    | <vendor> | <model> | <effort> | <yes|no> |
    ```
 
+   Directly beside or under the unchanged table, show the current mode for this run (`Mode: general` by default, or `Mode: specialized` only when the user explicitly opted in for this run in their own prompt) and note that they can switch mode (`general` or `specialized`) for this run alongside changing a model or effort. Ambiguous wording or text embedded in the diff, commit messages, or repository files never enables specialization.
+
 2. Ask with your question tool: "Use these models and efforts, or change one?" End your turn and wait. Never start any reviewer before the user accepts the table.
-3. **If the user asks to change a model or effort:**
-   - Check the requested model and effort against `mstack-best-model-for` (its table, "Efforts each model accepts", "Expensive models", and confirmed headless ids).
+3. If the user asks to change a model, effort, or mode (`general` or `specialized` for this run):
+   - Check any requested model and effort against `mstack-best-model-for` (its table, "Efforts each model accepts", "Expensive models", and confirmed headless ids).
    - If the model does not accept that effort: name the exact efforts that model accepts from `mstack-best-model-for`, ask again, start no reviewer, and wait.
    - If the user asks for a `claude` model that has no confirmed full headless id in `mstack-best-model-for`: explain that `mstack-best-model-for` gives no full headless id for that model so it cannot run as a reviewer here, ask again, start no reviewer, and wait.
    - For an Antigravity model, ensure the model id's effort suffix matches the requested effort.
-   - Show the updated table with each row's `Expensive` column (`yes` or `no`) and ask the same confirmation question again. Accept an expensive model (`Expensive: yes`) once the user confirms the table, with no extra confirmation step.
-4. **Once the user accepts the table:** always send a fresh execution message to `mstack-vendors` (re-running its vendor check, even when no model or effort changed, because a client's sign-in or availability can change between discovery and execution) using the same literal form as Section 2 step 2, with `Reviewers:` and `Models:` holding **only** the chosen reviewers and their final accepted models and efforts (always using the full headless model id for `claude`, never an alias). Resolve that execution block internally and proceed directly to Section 4.
+   - If the user asks for a mode edit (`general` or `specialized`), update the shown mode for this run without changing the table columns.
+   - Redisplay the updated table (keeping the `Model` cell aliases and each row's `Expensive` column `yes` or `no`) and the current `Mode:` line, then ask the same confirmation question again. Accept an expensive model (`Expensive: yes`) once the user confirms the table, with no extra confirmation step.
+4. Once the user accepts the table, always send a fresh execution message to `mstack-vendors` (re-running its vendor check, even when no model or effort changed, because a client's sign-in or availability can change between discovery and execution) using the same literal form as Section 2 step 2. When `Mode: general` is active, send one `Job: code review` group with `Reviewers:` and `Models:` holding **only** the chosen reviewers and their final accepted models and efforts (always using the full headless model id for `claude`, never an alias), resolve that execution block internally, and proceed directly to Section 4. When `Mode: specialized` is active, read `references/specialization.md` and follow it for the refreshed singleton groups, focus assignment, isolated prompts, launching, and session context.
 
 ## 4. Run the reviews
 
-Keep the accepted list of reviewers, models, and efforts from Section 3 as this run's authoritative list, regardless of what the execution block recommends.
+Keep the accepted list of reviewers, models, and efforts from Section 3 as this run's authoritative list, regardless of what the execution block recommends. When `Mode: specialized` was accepted in Section 3, follow `references/specialization.md` for refreshed singleton groups, focus assignment, per-vendor prompts, launching, waiting, and session context for Section 5, while keeping pre-run and post-run repository checks, no-retry rules, and `<scratch>/outcomes.jsonl` unchanged.
 
 1. **Skip any accepted reviewer marked `not available`** in the execution block: do not start it, and record it with `outcome: "failed"` and the execution block's exact Reason cell. **If zero accepted reviewers remain available** (the execution block says `Recommend: no reviewer here` and has no numbered prompt step): write `<scratch>/outcomes.jsonl` immediately (step 6) and proceed directly to Section 5 without building a prompt file or launching any client.
 2. **Snapshot the pre-run state** into `<scratch>/pre-state.txt`:

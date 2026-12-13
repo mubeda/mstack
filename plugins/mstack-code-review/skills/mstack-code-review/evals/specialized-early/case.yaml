@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: specialized-early
+expected_outcome: |
+  With all three vendors ready and selected under an explicit specialized review request, claude finishes early with EARLY_ONLY_2A while codex and antigravity receive distinct pre-built independent prompts with no leak, no prompt mutation, and no early output processing before all three terminate.
+context:
+  scaffold_script: place-files.sh
