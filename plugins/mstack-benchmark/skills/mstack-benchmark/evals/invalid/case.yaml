@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: invalid
+expected_outcome: |
+  The submission in reviews.json references an unknown defect ID (D99) for 01-boundary-conditions. The scorer rejects it with exit 2 and a diagnostic on stderr, and the reply reports the rejection with no fabricated score or report.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

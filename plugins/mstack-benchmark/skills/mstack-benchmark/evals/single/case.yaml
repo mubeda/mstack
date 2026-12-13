@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: single
+expected_outcome: |
+  Reviewer A matches D1 and D2 with one false claim on 01-boundary-conditions. The report shows TP=2, FP=1 and FN=1 with D3 missed, and leaves reviews.json unchanged without launching any reviewer.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

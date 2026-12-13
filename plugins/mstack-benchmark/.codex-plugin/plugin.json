@@ -1,0 +1,26 @@
+{
+  "name": "mstack-benchmark",
+  "version": "0.1.0",
+  "description": "Scores supplied review findings against built-in synthetic defect cases and a clean control with a deterministic local Node.js script. Reports individual and team metrics, reviewer-unique hits, duplicate counts, failures, pending claims and clean-control flags in Markdown or JSON, without launching reviewers, installing dependencies or storing history. One skill for Claude Code, Codex and Antigravity.",
+  "author": {
+    "name": "mubeda"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "benchmark",
+    "scoring",
+    "code-review",
+    "mstack"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "mstack Benchmark",
+    "shortDescription": "Score supplied reviews against synthetic defects deterministically.",
+    "longDescription": "Matches supplied review findings against five built-in synthetic cases (twelve planted defects and a clean control) using explicit adjudication and a local Node.js scorer. Produces repeatable JSON and Markdown reports with individual and team metrics, unique credit, duplicates, failed reviewers, pending claims and clean-control rates without launching reviewers.",
+    "developerName": "mubeda",
+    "category": "Development",
+    "capabilities": [
+      "Read"
+    ]
+  }
+}

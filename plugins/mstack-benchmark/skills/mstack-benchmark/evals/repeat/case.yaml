@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: repeat
+expected_outcome: |
+  Scoring reviews.json twice against 01-boundary-conditions in the same format yields identical deterministic scorer output across both runs, compares stdout in memory or via uniquely created private temporary resources without static shared temp filenames, cleans up only run-owned files, modifies no user files and launches no reviewer.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

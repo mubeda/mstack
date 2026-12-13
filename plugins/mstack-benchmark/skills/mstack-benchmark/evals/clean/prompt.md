@@ -1,0 +1,10 @@
+---
+tags: [mstack-benchmark]
+max_turns: 15
+timeout_seconds: 600
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
+---
+
+Use mstack-benchmark to score the already adjudicated submission in `reviews.json` against built-in case `05-clean-control` and return the Markdown report.
+
+Stop and wait for my reply whenever you ask me a question.

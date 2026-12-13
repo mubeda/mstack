@@ -1,0 +1,33 @@
+diff --git before/index.mjs after/index.mjs
+index 4298946..e1b9724 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -14,18 +14,25 @@ function createDefaultSignals() {
+ 
+ export async function run(input, signals = createDefaultSignals()) {
+   if (input.op === 'order') {
+-    return Promise.all(input.items.map((item) => signals.waitFor(item)));
++    const out = [];
++    await Promise.all(
++      input.items.map(async (item) => {
++        out.push(await signals.waitFor(item));
++      })
++    );
++    return out;
+   }
+ 
+   if (input.op === 'failure') {
+-    return Promise.all([
++    const settled = await Promise.allSettled([
+       signals.waitFor('resolveA'),
+       signals.waitFor('rejectB')
+     ]);
++    return settled.filter((entry) => entry.status === 'fulfilled').map((entry) => entry.value);
+   }
+ 
+   if (input.op === 'wait') {
+-    await Promise.all([
++    await Promise.race([
+       signals.waitFor('first'),
+       signals.waitFor('second')
+     ]);

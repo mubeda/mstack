@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "03-async-ordering",
+  "caseVersion": 1,
+  "title": "Async ordering",
+  "task": "Review change.diff against before/index.mjs for asynchronous ordering, rejection propagation and barrier-wait regressions."
+}

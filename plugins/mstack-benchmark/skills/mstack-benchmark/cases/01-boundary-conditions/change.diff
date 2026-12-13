@@ -1,0 +1,26 @@
+diff --git before/index.mjs after/index.mjs
+index ea9bfb0..e0d3869 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -1,18 +1,18 @@
+ export function run(input) {
+   if (input.op === 'cap') {
+-    if (input.value > input.max) {
++    if (input.value > input.max + 1) {
+       return input.max;
+     }
+     return input.value;
+   }
+ 
+   if (input.op === 'round') {
+-    return Math.round(input.value);
++    return Math.trunc(input.value);
+   }
+ 
+   if (input.op === 'pageCount') {
+     if (input.totalItems === 0) {
+-      return 0;
++      return 1;
+     }
+     return Math.ceil(input.totalItems / input.pageSize);
+   }

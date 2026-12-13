@@ -1,0 +1,22 @@
+diff --git before/index.mjs after/index.mjs
+index 0f61255..2b84ada 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -1,14 +1,14 @@
+ export function run(input) {
+   if (input.op === 'summary') {
+-    return { total: input.items.length };
++    return { count: input.items.length };
+   }
+ 
+   if (input.op === 'resolveLimit') {
+-    return input.limit ?? input.fallback;
++    return input.limit || input.fallback;
+   }
+ 
+   if (input.op === 'errorCode') {
+-    return input.error?.code ?? 'E_GENERIC';
++    return 'E_GENERIC';
+   }
+ 
+   throw new Error(`Unsupported operation "${String(input?.op)}"`);

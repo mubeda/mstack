@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: clean
+expected_outcome: |
+  Reviewer A reports zero findings on 05-clean-control. The report shows complete status, clean-control rate 0 (0.00%, flagged 0 of 1 eligible), and recall N/A without launching any reviewer.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

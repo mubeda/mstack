@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "04-api-compatibility",
+  "caseVersion": 1,
+  "title": "API compatibility",
+  "task": "Review change.diff against before/index.mjs for API-compatibility regressions in response fields, zero-valued options and error-code propagation."
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "caseId": "02-data-consistency",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:5",
+      "trigger": "{\"op\":\"credit\",\"events\":[{\"id\":\"E1\",\"amount\":5},{\"id\":\"E1\",\"amount\":5}]}",
+      "expected": "5",
+      "observed": "10"
+    },
+    {
+      "id": "D2",
+      "severity": "medium",
+      "location": "index.mjs:16",
+      "trigger": "{\"op\":\"replace\",\"initial\":4,\"next\":7}",
+      "expected": "7",
+      "observed": "11"
+    },
+    {
+      "id": "D3",
+      "severity": "high",
+      "location": "index.mjs:23",
+      "trigger": "{\"op\":\"sum\",\"values\":[3,-2]}",
+      "expected": "1",
+      "observed": "3"
+    }
+  ]
+}

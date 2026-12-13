@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "01-boundary-conditions",
+  "caseVersion": 1,
+  "title": "Boundary conditions",
+  "task": "Review change.diff against before/index.mjs for boundary-handling regressions in capping, rounding and empty-page counting."
+}
