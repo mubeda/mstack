@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.20.2"
+    "version": "0.20.3"
   },
   "plugins": [
     {
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "author": {
         "name": "mubeda"
       },
@@ -271,7 +271,7 @@
     {
       "name": "mstack-code-review",
       "description": "Independent, read-only code reviews by up to three vendors you pick among claude, codex and antigravity. Shows each reviewer's default model and effort from mstack-best-model-for before anything starts, runs the chosen reviewers independently via mstack-vendors, merges findings into one severity-ordered list, and hands chosen fixes to mstack-receive-review. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": {
         "name": "mubeda"
       },

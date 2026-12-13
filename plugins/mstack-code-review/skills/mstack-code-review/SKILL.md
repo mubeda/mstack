@@ -58,17 +58,17 @@ Determine the target in this exact order before asking any question or calling a
 
 **Write the change once.** Create the scratch folder outside the repository and write the complete target diff to `<scratch>/change.diff`. Never review the code yourself in this step.
 
-**First line of every answer** (when there is a change to review — make this the very first line of your reply with no preamble before it):
+**First line of every answer** (whenever `change.diff` is written, named paths outside Git included, and never on Section 1 stops without `change.diff` such as nothing to review, no target outside Git, or an unreadable PR):
 
 ```text
 Code review of <target> (<n> files, <n> lines changed)
 ```
 
-Use `the uncommitted changes`, `<branch> against <default>`, the named path(s) (e.g. `app/`), or `pull request <n>` (adding `of <owner/repo>` for another repository) as `<target>`.
+Use `the uncommitted changes`, `<branch> against <default>`, the named path(s) (e.g. `app/`), or `pull request <n>` (adding `of <owner/repo>` for another repository) as `<target>`. Write no progress preamble first. On Antigravity, emit this heading right after `change.diff` as the first visible line, before `mstack-best-model-for`, `mstack-vendors`, or any vendor notice, once per combined reply while keeping required notices. On Claude Code and Codex, write no pre-reply text and start the final reply with it.
 
 ## 2. Which reviewers
 
-Once `<scratch>/change.diff` is written:
+Once `<scratch>/change.diff` is written (after the Section 1 heading on Antigravity):
 
 1. **Read the defaults once.** Load `mstack-best-model-for` in called mode with `Called by: mstack-code-review`, `Vendor: all`, and `Task: code review`. Resolve its three rows (`claude`, `codex`, `antigravity`) internally without printing its raw result block into chat. Keep each vendor's default `Model`, `Effort`, `How to set` (including the confirmed full headless id for `claude`, never an alias), and `Expensive` (`yes` or `no`).
 2. **Run one discovery call to `mstack-vendors`.** Load `mstack-vendors` with this exact literal message (never a summary), filling `<host>`, `<repository root>`, and the three defaults from step 1 (always using the full headless id for `claude`). On Antigravity, include `Leader model: <id>` only when the session knows the full id of its own model; omit that line otherwise.
@@ -87,13 +87,13 @@ Once `<scratch>/change.diff` is written:
    ```
 
    Resolve the `mstack-vendors` result block internally without printing the raw block into chat (emitting only required notices or warnings, such as Antigravity's sandbox-approval notice). Verify that the block holds rows for all three vendors (`claude`, `codex`, `antigravity`); if any of those three rows is missing (for example an older `mstack-vendors` that ignored `Reviewers:`), stop before asking any question, tell the user their installed `mstack-vendors` does not support picked reviewers yet, tell them to update `mstack-vendors` (naming `mstack-setup`) and start a new session, and end your turn. Install nothing and sign nobody in.
-3. **If no vendor is available:** start your reply with the Section 1 first line, list all three vendors (`claude`, `codex`, `antigravity`) with their exact Reason from the discovery block (including any sign-in command and the name `mstack-setup`), ask no reviewer question, show no model table, start no reviewer, and end your turn.
+3. **If no vendor is available:** start your reply with the Section 1 first line (once on Antigravity), list all three vendors (`claude`, `codex`, `antigravity`) with their exact Reason from the discovery block (including any sign-in command and the name `mstack-setup`), ask no reviewer question, show no model table, start no reviewer, and end your turn.
 4. **If the user's prompt already named reviewers:**
    - Deduplicate repeated vendor names (a vendor named twice counts once, ordered `claude`, `codex`, `antigravity`).
    - If any named reviewer is outside `claude`, `codex`, and `antigravity`: state that this skill reviews with `claude`, `codex`, and `antigravity` only and ask the reviewer question below.
    - If any named reviewer is `not available` in the discovery block: show its exact Reason and fix (naming `mstack-setup` for missing installs), ask the reviewer question below for the remaining available vendors, and never substitute or start a vendor the user did not pick.
-   - If every named reviewer is valid and `available`: skip the reviewer question and go straight to Section 3 (the model table) in this same turn, starting your reply with the Section 1 first line.
-5. **Otherwise (no reviewer named in the prompt):** start your reply with the Section 1 first line and ask **one** question with your question tool listing all three vendors (`claude`, `codex`, `antigravity`): show each as `available` or as `not available` with its exact Reason from the discovery block (and `mstack-setup` for missing installs), and let the user pick one, two, or all three of the available ones. Never accept an unavailable vendor. End your turn and wait for the reply.
+   - If every named reviewer is valid and `available`: skip the reviewer question and go straight to Section 3 (the model table) in this same turn, starting your reply with the Section 1 first line (once on Antigravity).
+5. **Otherwise (no reviewer named in the prompt):** start your reply with the Section 1 first line (once on Antigravity) and ask **one** question with your question tool listing all three vendors (`claude`, `codex`, `antigravity`): show each as `available` or as `not available` with its exact Reason from the discovery block (and `mstack-setup` for missing installs), and let the user pick one, two, or all three of the available ones. Never accept an unavailable vendor. End your turn and wait for the reply.
 6. **If the user answers outside the list or picks an unavailable vendor:** explain that this skill reviews with `claude`, `codex`, and `antigravity` only (or restate why the picked vendor is unavailable and its fix), ask the reviewer question again, start no reviewer, and end your turn.
 
 ## 3. Models and efforts
