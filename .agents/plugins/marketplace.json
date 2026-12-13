@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"

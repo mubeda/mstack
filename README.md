@@ -41,7 +41,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 
 | Skill | What it does |
 |---|---|
-| [`mstack-code-review`](./plugins/mstack-code-review) | Run independent, read-only code reviews by up to three vendors you pick (`claude`, `codex`, `antigravity`) over uncommitted changes, a branch, a PR or named files, merging findings and handing chosen fixes to `mstack-receive-review`. |
+| [`mstack-code-review`](./plugins/mstack-code-review) | Run independent, read-only code reviews by up to three vendors you pick (`claude`, `codex`, `antigravity`) over uncommitted changes, a branch, a PR or named files (general by default, with optional per-run specialized focus areas), merging findings and handing chosen fixes to `mstack-receive-review`. |
 | [`mstack-verify`](./plugins/mstack-verify) | Check finished work against what was asked: run the real checks or the feature itself and report each criterion as `PASS`, `ISSUES` or `BLOCKED` with the evidence. It never edits, fixes or commits. |
 | [`mstack-benchmark`](./plugins/mstack-benchmark) | Score supplied code-review findings deterministically without launching reviewers or storing history, run opt-in matched review benchmarks (offline replay or authorized live runs), and manage private local benchmark history. |
 
@@ -87,6 +87,26 @@ To score supplied reviews with the installed `mstack-benchmark` skill without la
 ```text
 Use mstack-benchmark to score the packaged example examples/reviews.json against 01-boundary-conditions and return the Markdown report.
 ```
+
+### Standalone code review modes and rollback
+
+`mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). No delivery workflow (`mstack-build`) or default review mode changes until separate comparative evidence and user approval.
+
+Plain standalone review example (default general mode):
+
+```text
+Review my uncommitted changes with claude and codex.
+```
+
+Specialized standalone review example (explicit opt-in for this run):
+
+```text
+Review my uncommitted changes with claude and codex. Use specialized review for this run.
+```
+
+1. **Complementary focus and fallbacks.** With two or three available reviewers, each reviewer runs a full general pass plus complementary focus areas (`C` for correctness, requirements and edge cases, `A` for architecture, maintainability and side effects, and `R` for reliability, concurrency, performance and tests) assigned deterministically by `scripts/specialize.mjs` from the captured diff with no permanent vendor specialty. With one available reviewer, `mstack-code-review` discloses that a comprehensive general review runs instead and keeps observation and learning off. If `scripts/specialize.mjs` is missing, fails, or returns invalid output, `mstack-code-review` discloses the helper failure and falls back to one shared general review prompt without asking again, refreshing `mstack-vendors` again, or launching extra reviewers. Failed assigned focus areas stay reported as uncovered, and disagreements are checked read-only against authorized workspace evidence after all initial reviews finish.
+2. **Privacy and isolation.** Every per-vendor prompt file is built before the first reviewer starts. Each reviewer runs read-only in its own session with no conversation text, no sibling focus assignments, and no sibling output while any initial review is active. Unedited reviewer outputs stay in a fresh temporary scratch folder outside the repository, no new durable record or history is written, and `<scratch>/outcomes.jsonl` keeps its unchanged six-key schema.
+3. **Independent installs and rollback.** `mstack-code-review` installs independently on Claude Code, Codex CLI, and Antigravity (via plugin or skills CLI copy or symlink) and requires only `mstack-vendors` and `mstack-best-model-for` (`mstack-receive-review` stays optional, and `mstack-benchmark` is never required). To roll back, switch back to general on the next review because no mode setting or history is persisted. To withdraw the specialization code, revert `mstack-code-review` and `mstack-auto` to predecessor general-only behavior and bump versions forward across all three manifests, both marketplace registries, and `metadata.version` so existing installs upgrade cleanly with prior outputs and history intact.
 
 ### Benchmark modes, local history and rollback
 
