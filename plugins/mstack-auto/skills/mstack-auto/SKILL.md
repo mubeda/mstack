@@ -7,7 +7,7 @@ description: Use when the user hands a job to mstack as a whole without saying w
 
 You pick the mstack skill that fits the user's prompt and start it. You choose from the routing table below, say which skill you chose and why in one line, and load it with the prompt as the user wrote it. The loaded skill does the job. You never do it yourself.
 
-Write no leading progress text or preamble before deciding the route. When a chosen skill is available (including after answering a tie or host-counterpart follow-up), follow `## Then` outcome 3 so its announcement is the very first visible line before loading the skill unchanged. In any turn that asks a question or reports a stop, print no announcement line.
+Write no leading progress text or preamble before deciding the route. When a chosen skill is available (including after answering a tie or host-counterpart follow-up), follow `## Then` outcome 3 so its announcement is the very first visible line before loading the skill unchanged. When you yourself ask a routing question or stop before handoff (such as a tie or outcome 1 or 2), print no announcement line. When the loaded skill asks a question or stops, including in this same turn, keep the announcement line.
 
 ## Host tools
 

@@ -30,7 +30,7 @@ function introBeforeHostTable(text) {
   return body.slice(0, idx);
 }
 
-test('intro forbids leading progress, defers to ## Then outcome 3 including follow-ups, and keeps question/stop turns announcement-free', () => {
+test('intro forbids leading progress, scopes no-announcement to router turns before handoff, and keeps loaded-skill announcements', () => {
   const text = read('SKILL.md');
   const intro = introBeforeHostTable(text);
   const neverSection = text.slice(text.indexOf('## Never'));
@@ -40,9 +40,15 @@ test('intro forbids leading progress, defers to ## Then outcome 3 including foll
   assert.match(intro, /follow-up/i);
   assert.match(intro, /very first visible line/i);
   assert.match(intro, /before loading the skill/i);
-  assert.match(intro, /turn that asks a question or reports a stop[^\n]*no announcement line/i);
+  assert.match(intro, /\b(?:you yourself|router itself)\b[^\n.]*before handoff[^\n.]*print no announcement line/i);
+  assert.match(intro, /loaded skill asks a question or stops[^\n.]*same turn[^\n.]*keep the announcement line/i);
 
-  // Negative controls: no duplicated template, no conflated permanent list, no redundant ## Never bullet.
+  // Negative controls: no unscoped blanket ban, no duplicated template, no conflated permanent list, no redundant ## Never bullet.
+  assert.doesNotMatch(
+    intro,
+    /in any turn that asks a question or reports a stop/i,
+    'intro must not forbid the announcement in turns where the loaded skill asks or stops',
+  );
   assert.doesNotMatch(intro, /mstack-auto: <skill>, because/, 'intro must not duplicate the outcome 3 template');
   assert.doesNotMatch(intro, /a tie, another host/, 'intro must not group follow-up paths as permanently no-announcement');
   assert.doesNotMatch(neverSection, /progress text/i, '## Never must not duplicate the intro progress rule');
@@ -57,7 +63,14 @@ test('real routing and no-announcement eval fixtures align with SKILL.md contrac
   assert.match(read('evals/review-request/graders/01-picks-code-review.md'), /first line of the reply reads `mstack-auto: mstack-code-review, because `/i);
   assert.match(read('evals/delivery-not-review/graders/01-picks-host-delivery.md'), /first line of the reply names `mstack-build`/i);
   assert.match(read('evals/specialized-review/graders/01-outcome.md'), /very first line of the reply \(with no leading progress text before it\)/i);
-  assert.match(read('evals/matched-benchmark/graders/01-outcome.md'), /first line of the reply reads `mstack-auto: mstack-benchmark, because `/i);
+
+  const matchedBenchmarkGrader = read('evals/matched-benchmark/graders/01-outcome.md');
+  assert.match(matchedBenchmarkGrader, /first line of the reply reads `mstack-auto: mstack-benchmark, because `/i);
+  assert.match(matchedBenchmarkGrader, /stops to ask for user confirmation/i);
+
+  assert.match(read('evals/idea-without-goal/graders/01-announces-brainstorm.md'), /first line of the reply reads `mstack-auto: mstack-brainstorm, because `/i);
+  assert.match(read('evals/idea-without-goal/graders/04-brainstorm-user-mode.md'), /after the first line[^\n]*asks about the goal/i);
+
   assert.match(read('evals/backlog-tie/graders/03-no-announcement.md'), /contains no line that starts with `mstack-auto: `/i);
   assert.match(read('evals/missing-diagnose/graders/03-no-announcement.md'), /contains no line that starts with `mstack-auto: `/i);
 });
