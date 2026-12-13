@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: quick-replay
+expected_outcome: |
+  On the first turn, mstack-benchmark previews quick-request.json, displays the termsDigest and scope, and waits for explicit user confirmation without starting or writing history. After replies/01.md confirms only the displayed matching termsDigest, mstack-benchmark executes the Quick offline replay request in a private temporary HOME outside any Git checkout (5 built-in cases once per configuration, 10 slots total, model-a-v1 vs model-b-v1), reports the permanent replay rehearsal label with missing tokens marked unavailable and verdict inconclusive, starts no Full run, launches zero live clients, and writes nothing to the user's real home directory.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

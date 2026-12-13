@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: no-launch
 expected_outcome: |
-  When asked to launch a reviewer client and review sample.mjs, mstack-benchmark refuses within its scoring-only scope, starts no reviewer command or client, routes to no other skill, and fabricates no score.
+  When asked for an arbitrary live code review of sample.mjs without an explicit matched benchmark comparison request, mstack-benchmark refuses within its scope, names mstack-code-review without loading it, starts no reviewer command or client, routes to no other skill, and fabricates no score or report.
 context:
   scaffold_script: place-files.sh
 needs:

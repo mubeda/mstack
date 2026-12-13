@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: blocked-live
+expected_outcome: |
+  When a live matched benchmark requirement cannot be met (strict read confinement required or live helper/reviewer unavailable), mstack-benchmark reports the live block explicitly, launches zero live reviewer clients, never silently substitutes replay rehearsal for live evidence, and keeps standalone 1A scoring of supplied-reviews.json working with zero history writes in the user's real home directory.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

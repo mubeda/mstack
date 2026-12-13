@@ -33,7 +33,7 @@ When the user supplies raw prose instead of structured JSON, never rewrite the u
 1. Extract every original finding from each reviewer and keep the reviewer ID, finding ID and case identity intact.
 2. Split compound findings into one atomic claim per row so each finding row maps to one behavior.
 3. Link equivalent claims across rows and reviewers with the same `claimId`. Keep distinct finding `id` values for repeated rows from the same reviewer.
-4. Compare each claim's reported trigger and observed behavior against `cases/<caseId>/reference.json`. Never infer a match from line overlap alone.
+4. Compare each claim's reported trigger and observed behavior against the case's `reference.json`, resolved by case origin per `references/execution.md`. Never infer a match from line overlap alone.
 5. Propose `matched` with the target `defectId` and a short behavioral reason when the trigger and effect match a reference defect.
 6. Leave unexpected or disputed claims as `pending` until confirmed. Never silently mark an unmatched finding `false`.
 7. Present proposed matches and any proposed `false` classifications to the user and wait for explicit confirmation before scoring newly inferred judgments.

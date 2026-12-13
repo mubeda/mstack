@@ -1,7 +1,7 @@
 {
   "name": "mstack-benchmark",
   "version": "0.1.1",
-  "description": "Scores supplied review findings against built-in synthetic defect cases and a clean control with a deterministic local Node.js script. Reports individual and team metrics, reviewer-unique hits, duplicate counts, failures, pending claims and clean-control flags in Markdown or JSON, without launching reviewers, installing dependencies or storing history. One skill for Claude Code, Codex and Antigravity.",
+  "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, and supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for) with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity.",
   "author": {
     "name": "mubeda"
   },
@@ -15,8 +15,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "mstack Benchmark",
-    "shortDescription": "Score supplied reviews against synthetic defects deterministically.",
-    "longDescription": "Matches supplied review findings against five built-in synthetic cases (twelve planted defects and a clean control) using explicit adjudication and a local Node.js scorer. Produces repeatable JSON and Markdown reports with individual and team metrics, unique credit, duplicates, failed reviewers, pending claims and clean-control rates without launching reviewers.",
+    "shortDescription": "Score supplied reviews and run matched review benchmarks.",
+    "longDescription": "Scores supplied review findings deterministically against five built-in synthetic cases with no helper skills, reviewer launches or stored history, and runs opt-in matched review benchmarks (Quick, Standard or explicit Full in offline replay or authorized live mode) with isolated two-file workspaces, private local history outside checkouts and explicit inspection, export, prune and delete controls.",
     "developerName": "mubeda",
     "category": "Development",
     "capabilities": [

@@ -25,6 +25,7 @@ const RUN_SCRIPT = path.join(SKILL_DIR, 'scripts', 'run.mjs');
 const DISPATCH_SCRIPT = path.join(SKILL_DIR, 'scripts', 'dispatch.mjs');
 const SUBMIT_SCRIPT = path.join(SKILL_DIR, 'scripts', 'submit.mjs');
 const EXECUTION_DOC = path.join(SKILL_DIR, 'references', 'execution.md');
+const SCORING_DOC = path.join(SKILL_DIR, 'references', 'scoring.md');
 
 const QUICK_IDS = [
   '01-boundary-conditions',
@@ -1258,13 +1259,23 @@ test('Regression: live submit binds to verified scratch ownership and matching n
     assert.equal(JSON.parse(subRepTampered.stdout).scratchRemoved, false);
     assert.equal(fs.existsSync(rd.scratchDir), true, 'Tampered replay scratch must not be auto-deleted');
 
-    // 9. execution.md documents nonempty outputs/<slot>.out verification, case-specific recovery hints, and source-checked cleanup.
+    // 9. execution.md documents nonempty outputs/<slot>.out verification, path override, origin-based reference lookup, case-specific recovery hints, and source-checked cleanup.
     const execText = fs.readFileSync(EXECUTION_DOC, 'utf8');
     assert.match(execText, /outputs\/<slot>\.out/);
     assert.match(execText, /nonempty/i);
     assert.match(execText, /exit(?:s|ed)? with code 2|exit code 2/i);
     assert.match(execText, /skip `attest-terminated`|directs the session to run `interrupt` only/i);
     assert.match(execText, /edited `owner\.json`/i);
+    assert.match(execText, /`outputPath`[^\n]*as `<scratch file>`[^\n]*`stderrPath`/);
+    assert.match(execText, /`promptPath`[^\n]*as `<prompt file>`/);
+    assert.match(execText, /overrides the `mstack-vendors` step[^\n]*session scratch folder/i);
+    assert.match(execText, /`cases\/<caseId>\/reference\.json`[^\n]*`builtin`/);
+    assert.match(execText, /`historical\/<caseId>\/reference\.json`[^\n]*`historical`/);
+    assert.match(execText, /`<root>\/<caseId>\/reference\.json`[^\n]*`local`/);
+
+    const scoringText = fs.readFileSync(SCORING_DOC, 'utf8');
+    assert.match(scoringText, /^4\.[^\n]*`reference\.json`[^\n]*`references\/execution\.md`/m);
+    assert.doesNotMatch(scoringText, /^4\.[^\n]*cases\/<caseId>\/reference\.json/m);
   } finally {
     fs.rmSync(homeDir, { recursive: true, force: true });
     fs.rmSync(reqDir, { recursive: true, force: true });
