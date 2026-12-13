@@ -13,6 +13,7 @@ import {
   unlockProject,
   update
 } from './history.mjs';
+import { hasOutstandingScratchForRun } from './attempts.mjs';
 
 const NON_NEG_INT_RE = /^\d+$/;
 const ASCII_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -57,11 +58,30 @@ function summarizeAttemptCounts(run) {
   return counts;
 }
 
-function selectPrunePlan(runs, keep) {
+function isRunActive(run) {
+  return Array.isArray(run?.attempts) && run.attempts.some((a) => a.state === 'active');
+}
+
+function assertRunDeletable(project, run) {
+  if (isRunActive(run)) {
+    throw new BlockedError(
+      `blocked: run "${run.id}" has an active attempt; submit or interrupt before deleting`,
+      'ACTIVE_RUN'
+    );
+  }
+  if (hasOutstandingScratchForRun(project, run.id)) {
+    throw new BlockedError(
+      `blocked: run "${run.id}" has outstanding scratch; reconcile cleanup before deleting`,
+      'OUTSTANDING_SCRATCH'
+    );
+  }
+}
+
+function selectPrunePlan(project, runs, keep) {
   const finished = [];
   const protectedUnfinishedIds = [];
   for (const run of runs) {
-    if (isRunFinished(run)) {
+    if (isRunFinished(run) && !isRunActive(run) && !hasOutstandingScratchForRun(project, run.id)) {
       finished.push(run);
     } else {
       protectedUnfinishedIds.push(run.id);
@@ -166,9 +186,11 @@ export function main(argv) {
           `Stale revision for project "${project}": expected ${expectedRevision}, found ${proj.revision}`
         );
       }
-      if (!proj.runs.some((r) => r.id === runId)) {
+      const targetRun = proj.runs.find((r) => r.id === runId);
+      if (!targetRun) {
         throw new InputError(`Run "${runId}" not found in project "${project}"`);
       }
+      assertRunDeletable(project, targetRun);
       emitJson({
         action: 'delete',
         preview: true,
@@ -184,9 +206,11 @@ export function main(argv) {
     let cleanupError = null;
     try {
       updated = update(project, expectedRevision, (proj) => {
-        if (!proj.runs.some((r) => r.id === runId)) {
+        const targetRun = proj.runs.find((r) => r.id === runId);
+        if (!targetRun) {
           throw new InputError(`Run "${runId}" not found in project "${project}"`);
         }
+        assertRunDeletable(project, targetRun);
         const affectedIds = [runId];
         const expectedConfirm = affectedIds.join(',');
         if (confirm !== expectedConfirm) {
@@ -237,7 +261,7 @@ export function main(argv) {
           `Stale revision for project "${project}": expected ${expectedRevision}, found ${proj.revision}`
         );
       }
-      const plan = selectPrunePlan(proj.runs, keep);
+      const plan = selectPrunePlan(project, proj.runs, keep);
       emitJson({
         action: 'prune',
         preview: true,
@@ -256,7 +280,7 @@ export function main(argv) {
     let cleanupError = null;
     try {
       updated = update(project, expectedRevision, (proj) => {
-        const plan = selectPrunePlan(proj.runs, keep);
+        const plan = selectPrunePlan(project, proj.runs, keep);
         if (plan.affectedIds.length === 0) {
           throw new InputError('No finished runs eligible for pruning');
         }

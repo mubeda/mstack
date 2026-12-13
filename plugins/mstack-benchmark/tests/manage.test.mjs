@@ -674,3 +674,86 @@ test('manage.mjs delete and prune emit published summary on stdout when post-pub
     fs.rmSync(tmpWork, { recursive: true, force: true });
   }
 });
+
+test('manage.mjs blocks delete and prune for active runs or runs with outstanding scratch while allowing queued deletion', () => {
+  const tmpHome = createTempDir('mstack-bench-manage-guard-');
+  try {
+    const project = 'proj-guard';
+    const queuedRun = makeRun(project, {
+      id: 'run-queued',
+      createdAt: '2026-12-13T10:00:00.000Z',
+      finished: false
+    });
+    const activeRun = makeRun(project, {
+      id: 'run-active',
+      createdAt: '2026-12-13T10:01:00.000Z',
+      finished: false
+    });
+    activeRun.attempts[0].state = 'active';
+    activeRun.attempts[0].nonce = 'nonce-active-001';
+    activeRun.attempts[0].startedAt = '2026-12-13T10:01:05.000Z';
+
+    const scratchRun = makeRun(project, {
+      id: 'run-with-scratch',
+      createdAt: '2026-12-13T10:02:00.000Z',
+      finished: true
+    });
+    scratchRun.attempts[0].nonce = 'nonce-scratch-002';
+
+    const cleanFinished = makeRun(project, {
+      id: 'run-clean-done',
+      createdAt: '2026-12-13T10:03:00.000Z',
+      finished: true
+    });
+
+    update(project, 0, (p) => ({ ...p, runs: [queuedRun, activeRun, scratchRun, cleanFinished] }), {
+      homeDir: tmpHome
+    });
+
+    // Create an outstanding scratch folder belonging to run-with-scratch.
+    const scratchDir = path.join(
+      tmpHome,
+      '.mstack',
+      'benchmark',
+      'v1',
+      project,
+      '.scratch',
+      'run-with-scratch--000000000000000000000000--nonce-scratch-002'
+    );
+    fs.mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
+
+    // Active run cannot be previewed or deleted (exit 1).
+    const delActivePreview = runManage([project, 'delete', 'run-active', '1'], tmpHome);
+    assert.equal(delActivePreview.status, 1);
+    assert.match(delActivePreview.stderr, /active attempt/i);
+    const delActiveExec = runManage([project, 'delete', 'run-active', '1', 'run-active'], tmpHome);
+    assert.equal(delActiveExec.status, 1);
+    assert.match(delActiveExec.stderr, /active attempt/i);
+
+    // Finished run with outstanding scratch cannot be deleted (exit 1) and is protected from prune.
+    const delScratchExec = runManage(
+      [project, 'delete', 'run-with-scratch', '1', 'run-with-scratch'],
+      tmpHome
+    );
+    assert.equal(delScratchExec.status, 1);
+    assert.match(delScratchExec.stderr, /outstanding scratch/i);
+
+    const prunePreview = runManage([project, 'prune', '0', '1'], tmpHome);
+    assert.equal(prunePreview.status, 0, prunePreview.stderr);
+    const plan = JSON.parse(prunePreview.stdout);
+    assert.deepEqual(plan.affectedIds, ['run-clean-done']);
+    assert.deepEqual(plan.protectedUnfinishedIds, ['run-active', 'run-queued', 'run-with-scratch']);
+
+    // Queued run (no active attempts, no scratch) remains deletable after explicit confirmation.
+    const delQueuedPreview = runManage([project, 'delete', 'run-queued', '1'], tmpHome);
+    assert.equal(delQueuedPreview.status, 0, delQueuedPreview.stderr);
+    const delQueuedExec = runManage([project, 'delete', 'run-queued', '1', 'run-queued'], tmpHome);
+    assert.equal(delQueuedExec.status, 0, delQueuedExec.stderr);
+    const after = read(project, { homeDir: tmpHome });
+    assert.equal(after.runs.some((r) => r.id === 'run-queued'), false);
+    assert.equal(after.runs.some((r) => r.id === 'run-active'), true);
+    assert.equal(after.runs.some((r) => r.id === 'run-with-scratch'), true);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
