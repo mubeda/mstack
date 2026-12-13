@@ -53,7 +53,12 @@ for (let i = 0; i < args.length; i++) {
 }
 
 const behavior = process.env.MSTACK_STANDIN_CLAUDE || (state.claude === 'signed-out' ? 'error' : 'none');
-const delayMs = Number(process.env.MSTACK_STANDIN_DELAY_MS ?? '1500');
+const claudeDelay = process.env.MSTACK_STANDIN_CLAUDE_DELAY_MS;
+const delayMs = Number(
+  claudeDelay !== undefined && claudeDelay !== ''
+    ? claudeDelay
+    : (process.env.MSTACK_STANDIN_DELAY_MS ?? '1500'),
+);
 
 function outJson(obj) {
   fs.writeSync(1, JSON.stringify(obj) + '\n');

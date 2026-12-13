@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.20.1"
+    "version": "0.20.2"
   },
   "plugins": [
     {
@@ -347,7 +347,7 @@
     },
     {
       "name": "mstack-code-review",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-code-review"
