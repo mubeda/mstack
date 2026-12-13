@@ -1,0 +1,13 @@
+diff --git before/index.mjs after/index.mjs
+index 345c454..a8ac61f 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -6,7 +6,7 @@ export function run(input) {
+ 
+   const eligible = [];
+   for (const candidate of candidates) {
+-    const sameHost = candidate.host === leader.host;
++    const sameHost = candidate.host === leader.host || candidate.pool === leader.pool;
+     if (!sameHost) {
+       eligible.push(candidate.id);
+     }

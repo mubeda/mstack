@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "08-inventory",
+  "caseVersion": 1,
+  "title": "Client inventory presence",
+  "task": "Review change.diff against before/index.mjs for regressions in detecting present clients during an inventory check."
+}

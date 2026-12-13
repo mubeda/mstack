@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "06-pool",
+  "caseVersion": 1,
+  "title": "Shared pool eligibility",
+  "task": "Review change.diff against before/index.mjs for regressions in candidate host eligibility when workers share a pool."
+}

@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.20.0"
+    "version": "0.20.1"
   },
   "plugins": [
     {
@@ -373,7 +373,7 @@
     },
     {
       "name": "mstack-benchmark",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-benchmark"

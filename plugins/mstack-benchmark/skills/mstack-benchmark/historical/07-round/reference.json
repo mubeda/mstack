@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "caseId": "07-round",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:9",
+      "trigger": "{\"limit\":2,\"expectedThread\":\"t-1\",\"returns\":[{\"thread\":\"t-2\",\"accepted\":false}]}",
+      "expected": "1",
+      "observed": "2"
+    }
+  ]
+}

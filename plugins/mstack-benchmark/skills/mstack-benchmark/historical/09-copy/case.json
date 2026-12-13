@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "09-copy",
+  "caseVersion": 1,
+  "title": "Review copy selection",
+  "task": "Review change.diff against before/index.mjs for regressions in selecting the second-review copy instead of the original."
+}

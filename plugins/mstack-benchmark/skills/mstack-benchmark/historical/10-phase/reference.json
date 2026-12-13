@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "caseId": "10-phase",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:19",
+      "trigger": "{\"listed\":[\"P1\",\"P2\",\"P3\"],\"available\":[\"P1\",\"P3\"]}",
+      "expected": "{\"status\":\"blocked\",\"missing\":[\"P2\"],\"scheduled\":[]}",
+      "observed": "{\"status\":\"ready\",\"missing\":[],\"scheduled\":[\"P1\",\"P3\"]}"
+    }
+  ]
+}

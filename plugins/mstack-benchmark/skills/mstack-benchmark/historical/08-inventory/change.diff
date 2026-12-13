@@ -1,0 +1,13 @@
+diff --git before/index.mjs after/index.mjs
+index 1f7e104..52627ad 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -6,7 +6,7 @@ export function run(input) {
+ 
+   const present = new Set();
+   for (const entry of detected) {
+-    if (entry && typeof entry.name === 'string' && entry.installed === true) {
++    if (entry && typeof entry.name === 'string' && entry.installed === true && entry.configured === true) {
+       present.add(entry.name);
+     }
+   }

@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.20.0"
+    "version": "0.20.1"
   },
   "plugins": [
     {
@@ -291,7 +291,7 @@
     {
       "name": "mstack-benchmark",
       "description": "Scores supplied review findings against built-in synthetic defect cases and a clean control with a deterministic local Node.js script. Reports individual and team metrics, reviewer-unique hits, duplicate counts, failures, pending claims and clean-control flags in Markdown or JSON, without launching reviewers, installing dependencies or storing history. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "mubeda"
       },

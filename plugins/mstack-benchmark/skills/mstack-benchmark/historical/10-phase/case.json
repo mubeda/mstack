@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "10-phase",
+  "caseVersion": 1,
+  "title": "Listed phase validation",
+  "task": "Review change.diff against before/index.mjs for regressions that silently skip a missing listed phase instead of blocking."
+}
