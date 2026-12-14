@@ -4,12 +4,12 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.21.6"
+    "version": "0.21.7"
   },
   "plugins": [
     {
       "name": "mstack-build",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-build"
@@ -100,7 +100,7 @@
     },
     {
       "name": "mstack-skill-creator",
-      "version": "0.3.19",
+      "version": "0.3.20",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-skill-creator"
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -373,7 +373,7 @@
     },
     {
       "name": "mstack-benchmark",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-benchmark"

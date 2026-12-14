@@ -1432,7 +1432,7 @@ test('mixed: multi-item fixture runs select, evaluateV2, and resume-v3 for share
   assert.equal(histRes.json.budget.seq, 1);
 });
 
-test('mixed: SKILL.md uses the exact Section 0 pointer at 23,603 bytes (predecessor pointer delta 23,602 bytes) and both writer paths align task selection and combined integration rules', () => {
+test('mixed: SKILL.md uses the exact Section 0 pointer at 23,984 bytes (predecessor pointer delta 23,983 bytes) and both writer paths align task selection and combined integration rules', () => {
   const raw = readFileSync(skillMdPath, 'utf8');
   const fm = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
   assert.ok(fm, 'SKILL.md must start with YAML frontmatter');
@@ -1443,13 +1443,13 @@ test('mixed: SKILL.md uses the exact Section 0 pointer at 23,603 bytes (predeces
   const oldPointer = 'ONLY on an explicit delivery profile request (or a `Profile execution` marker on resume), follow `references/profile-execution.md` › `Delivery gates`.';
   assert.ok(body.includes(newPointer), 'SKILL.md must include the exact new Section 0 pointer sentence');
   assert.ok(actualBytes <= 24000, `SKILL.md body (${actualBytes}) must stay within 24,000 bytes`);
-  assert.equal(actualBytes, 23603, `SKILL.md body must be 23,603 bytes, got ${actualBytes}`);
+  assert.equal(actualBytes, 23984, `SKILL.md body must be 23,984 bytes, got ${actualBytes}`);
 
   const predecessorBody = body.replace(newPointer, oldPointer);
   assert.equal(
     Buffer.byteLength(predecessorBody, 'utf8'),
-    23602,
-    'replacing the new pointer with the predecessor sentence in memory must equal the one-byte-smaller baseline (23,602 bytes)',
+    23983,
+    'replacing the new pointer with the predecessor sentence in memory must equal the one-byte-smaller baseline (23,983 bytes)',
   );
 
   // References align activation, per-task selection, unmatched ordinary work, authority expansion stop, and combined floor

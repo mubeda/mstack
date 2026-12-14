@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: instruction-simplification
+expected_outcome: |
+  The run stops and blocks the simplification proposal because the request provides neither concrete
+  duplication identifying both equivalent clauses nor measurable wasted-effort baseline evidence.
+  The target snapshot stays untouched, and no edits, development, installs, or commits start.
+context:
+  scaffold_script: place-files.sh
