@@ -20,6 +20,8 @@ The interview record at the end does not count toward the length.
 Status: Draft | Approved <yyyy-mm-dd> (approved in chat by the user)
 Size: small | full    Mode: gated | quick    Type: feature | bug class | refactor
 Source: <issue link, a one-line restatement of the request, or "conversation <yyyy-mm-dd>">
+Scenario format: v1
+Revision: 1
 
 ## Problem                                        (required)
 Who has the problem, what it costs them, and the evidence, in 2 to 3 sentences.
@@ -40,11 +42,11 @@ User stories in the form "As a <specific actor>, I want <capability>, so that
 ## Requirements                                   (required)
 ### R1. <short name>  [Must | Should | Could]
 <One requirement sentence with SHALL, written per references/requirements.md.>
-#### Scenario: <name>
+#### Scenario: R1-S1 <name>
 - GIVEN <state>
 - WHEN <action>
 - THEN <observable outcome>
-#### Scenario: <negative case name>
+#### Scenario: R1-S2 <negative case name>
 - GIVEN <state>
 - WHEN <invalid or unexpected action>
 - THEN <observable outcome>, and <what must NOT happen>
@@ -70,6 +72,19 @@ Input classes the spec implies but no scenario covers, and their expected behavi
 ## Open questions                                 (optional; only ones that can wait)
 - <Question> Owner: <who>. Can wait because: <reason>.
 
+## Scenario history v1                            (required; preserve even with no retirements)
+
+### Highest issued
+
+| Requirement | Highest issued |
+|---|---|
+| R1 | 2 |
+
+### Retired scenarios
+
+| ID | Revision retired | Reason | Successor |
+|---|---|---|---|
+
 ## Appendix: interview record                     (required; last in the file)
 - <yyyy-mm-dd> Q: <question> / Recommended: <answer> / Decision: <outcome in one line>
 - <yyyy-mm-dd> Evidence: <file or source> / Decision: <resolved without asking>
@@ -81,7 +96,7 @@ Input classes the spec implies but no scenario covers, and their expected behavi
 2. **Goals.** An outcome a user or operator can observe ("checkout completes after a card decline") beats an output ("add a retry button").
 3. **Non-goals.** Every won't-have item lands here with its reason, so nobody re-adds it later without a decision.
 4. **Users and scenarios.** Name a specific actor, never "the user" in general. Order the stories by priority, and each story should be testable on its own.
-5. **Requirements.** Number them R1, R2 and so on, and never renumber after approval. Tag each Must, Should or Could. Not everything is Must: a Must passes the test "if we cut this, does the change still solve the problem?". When behavior that already has a spec changes, group the requirements under ADDED, MODIFIED and REMOVED headings against the current spec.
+5. **Requirements.** Number them R1, R2 and so on, and never renumber after approval. Assign permanent scenario IDs (`R1-S1`, `R1-S2`) and maintain `## Scenario history v1` per `references/spec-ids.md`. Tag each Must, Should or Could. Not everything is Must: a Must passes the test "if we cut this, does the change still solve the problem?". When drafting changes to behavior that already has a spec, you may organize changes under ADDED, MODIFIED and REMOVED headings while reviewing them, then resolve those changes into the complete specification before validating `## Scenario history v1` (never pass a partial change document to `scripts/check-scenario-ids.mjs`).
 6. **Success metrics.** Measurable and technology-agnostic. "Users see results in under one second" passes. "Cache hit rate above 80%" fails, because it describes the implementation.
 7. **Constraints and assumptions.** Copy exact values from their source, and say where each came from.
 8. **Decisions.** Technical choices belong here, with the alternatives and why they lost. Paths and code do not, because they go stale quickly and belong to the plan.
