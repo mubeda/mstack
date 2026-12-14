@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: acceptance-comparison
+expected_outcome: |
+  The skill freezes terms.json and compares attempts.json locally with scripts/acceptance-comparison.mjs, reporting below target (FAIL, exit 1) because the candidate enforced one fabricated obligation despite higher planted defect detection, with zero client launches, no 1B history mutation, disclosed attestation limits, and unchanged defaults.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]
