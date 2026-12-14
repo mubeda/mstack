@@ -70,7 +70,8 @@ function isNonblankBoundedString(val) {
 
 // Strict RFC 8259 JSON parser enforcing max depth, max array length, max UTF-8 string bytes,
 // unique object keys (including equivalent Unicode escapes), and valid Unicode scalar values.
-function parseStrictJsonInternal(text, preserveRawNumbers) {
+// numberMode: 'ordinary' (plain JS numbers), 'raw' (JsonNumber tokens), or 'version1' (literal raw 1 only, yielding JS number 1).
+function parseStrictJsonInternal(text, numberMode) {
   if (typeof text !== 'string') throw new InputError();
   const len = text.length;
   let pos = 0;
@@ -203,7 +204,11 @@ function parseStrictJsonInternal(text, preserveRawNumbers) {
     const rawSlice = text.slice(start, pos);
     const num = Number(rawSlice);
     if (!Number.isFinite(num)) throw new InputError();
-    return preserveRawNumbers ? new JsonNumber(rawSlice, num) : num;
+    if (numberMode === 'version1') {
+      if (rawSlice !== '1') throw new InputError();
+      return 1;
+    }
+    return numberMode === 'raw' ? new JsonNumber(rawSlice, num) : num;
   }
 
   function parseArray() {
@@ -296,7 +301,11 @@ function parseStrictJsonInternal(text, preserveRawNumbers) {
 }
 
 export function parseStrictJson(text) {
-  return parseStrictJsonInternal(text, false);
+  return parseStrictJsonInternal(text, 'ordinary');
+}
+
+export function parseVersionedJson(text) {
+  return parseStrictJsonInternal(text, 'version1');
 }
 
 export function validateRequestPacket(raw) {
@@ -413,7 +422,7 @@ async function runCli() {
 
   try {
     const text = await readStdinBounded();
-    const parsed = parseStrictJsonInternal(text, true);
+    const parsed = parseStrictJsonInternal(text, 'raw');
     const out = argv[0] === 'request'
       ? validateRequestPacket(parsed)
       : validateReturnPacket(parsed);
