@@ -52,5 +52,5 @@ Read `references/criteria.md` now. Its rules bind every step below.
 - Never commit, stage, stash, push, open or comment on a pull request, or post anywhere.
 - Never switch a branch, make a worktree or check out another revision.
 - Never install a tool, a package or a skill. A check that needs something missing is `BLOCKED`, with what is missing.
-- Never load another skill, and never start another model or agent to do the checking.
+- Never load another skill (except optional read-only project lesson retrieval under `references/criteria.md` › `Optional read-only project lessons`), and never start another model or agent to do the checking.
 - Never mark a row `PASS` that no run of this run supports, and never write `Verified` while a row is `ISSUES` or `BLOCKED`.

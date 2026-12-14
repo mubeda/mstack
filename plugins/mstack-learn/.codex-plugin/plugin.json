@@ -1,7 +1,7 @@
 {
   "name": "mstack-learn",
-  "version": "0.1.1",
-  "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports opt-in verified project lesson capture (off by default) with explicit consent binding and separate verification and activation approvals, with no automatic retrieval, host hooks, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+  "version": "0.1.2",
+  "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof) and bounded read-only project lesson retrieval (off by default) with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
   "author": {
     "name": "mubeda"
   },
@@ -15,8 +15,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "mstack Learn",
-    "shortDescription": "Manage local lesson records and opt-in verified project capture.",
-    "longDescription": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports opt-in verified project lesson capture (off by default) with digest-checked exclusive locks, explicit consent binding, separate verification and activation approvals, and no automatic retrieval, host wiring, or cross-project transfer.",
+    "shortDescription": "Manage local lesson records, opt-in verified project capture, and bounded project retrieval.",
+    "longDescription": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof) and bounded read-only project lesson retrieval (off by default, 0 to 5 active lessons within 1,500 UTF-8 bytes) with digest-checked exclusive locks, explicit consent binding, separate verification and activation approvals, and no cross-project transfer.",
     "developerName": "mubeda",
     "category": "Development",
     "capabilities": [

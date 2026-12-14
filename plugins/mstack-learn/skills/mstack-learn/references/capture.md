@@ -6,8 +6,9 @@ This reference defines project consent binding, sidecar persistence, evidence in
 
 Capture is disabled by default for every project. Enabling capture binds one opaque 32-character lowercase hex `<key>` to one canonical absolute POSIX project root `<root>` inside one preexisting private `0700` directory `<dir>` outside Git, with `<dir>` and `<root>` strictly disjoint (neither equal to nor nested inside the other).
 
-- The only new persisted file is the private `0600` sidecar `<dir>/project-<key>.capture.json` alongside `<dir>/project-<key>.json`.
+- The capture consent file is the private `0600` sidecar `<dir>/project-<key>.capture.json` alongside `<dir>/project-<key>.json`. Retrieval consent lives independently in `<dir>/project-<key>.retrieval.json` (`references/retrieval.md`).
 - Sidecar schema v1 exact keys: `version` (canonical integer `1`), `key` (must equal `<key>`), `rootDigest` (lowercase hex SHA-256 of compact UTF-8 JSON `["mstack-learn-root-v1", canonicalRoot]`), and `enabled` (boolean).
+- When `project-<key>.retrieval.json` already exists, `capture-status` and `capture-on` verify under the shared writer lock that its schema version, key, and `rootDigest` match `<key>` and `<root>` without inferring capture consent from it. `capture-off-status` and `capture-off` stay independent and never read `project-<key>.retrieval.json`, so capture disablement keeps working even after `<root>` moves or when a sibling sidecar has an incompatible version. Older 6B clients cannot validate newer retrieval bindings; keep retrieval disabled on any mixed-binding conflict until reconciled explicitly.
 - Unknown canonical integer versions fail closed with exit `3` (`unsupported version`) before field checks. Noncanonical integers exit `2` (`invalid`).
 - `<root>` must exist as a canonical non-symlink directory whenever a root argument is required. Git is optional for `<root>`. `<dir>` must stay outside every Git working tree, linked worktree, or bare repository, and `<dir>` and `<root>` must be strictly disjoint directories (neither inside the other). In direct user mode only, a single relative child folder in the current directory for `<dir>` or `<root>` (no `..`, no nested segments, no `realpath`, no symlink following) may be expanded via `pwd -P`; `scripts/lessons.mjs` itself stays strict and accepts canonical absolute paths only.
 - Once created, a consent sidecar never rebinds to a different `<root>`, even when `enabled` is `false`. Moving or relocating a project root or switching to a different worktree requires fresh authorization with a new `<key>`.
@@ -36,6 +37,7 @@ node "<skill-dir>/scripts/lessons.mjs" capture-off "<dir>" project <key> <expect
 
 ```bash
 node "<skill-dir>/scripts/lessons.mjs" capture "<dir>" project <key> "<root>" <expected-store-digest> < evidence.json
+node "<skill-dir>/scripts/lessons.mjs" capture-proof "<dir>" project <key> "<root>" <expected-store-digest> < proof-evidence.json
 ```
 
 The caller submits vetted evidence only after authorized completed work. The trusted local caller checks actual recorded evidence; `scripts/lessons.mjs` validates structure, digests, bindings, and local sensitive-content screening, never proving external truth, making live model calls, or granting permissions.
@@ -48,6 +50,7 @@ The caller submits vetted evidence only after authorized completed work. The tru
   - `boundaryDigest`: 64-character lowercase hex SHA-256 of compact UTF-8 JSON `["mstack-learn-incident-v1", stableIncidentId, category, NFC(cause)]`, where `stableIncidentId` is the immutable opaque 64-lowercase-hex identifier of an independent incident with a verified host outcome. Retries and duplicate reviews of the same incident reuse the same `stableIncidentId`, `category`, and normalized `cause`, independent of reviewer identity, wording, or time.
   - `verifiedCause`: must be boolean `true`. Speculative claims (`false` or omitted) exit `2` (`invalid`) with zero writes.
   - `origin`: must be exact string `"host-evidence"`.
+  - **`capture-proof` variant:** Uses identical CLI arguments, consent checks, diagnostics, outcomes, and stored v1 fields as `capture`, replacing `boundaryDigest` in stdin JSON with `originProofId` (an opaque 64-lowercase-hex immutable identifier from trusted completed host evidence). After consent validation and before entering the capture write path, `scripts/lessons.mjs` computes `stableIncidentId` as lowercase SHA-256 over the UTF-8 bytes of `originProofId` only (never including caller label, reviewer, wording, retry, or call time) and derives the exact 6B `boundaryDigest` over `["mstack-learn-incident-v1", stableIncidentId, category, NFC(cause)]`.
 - **Deterministic identity and replay suppression.** Identity derives from compact UTF-8 JSON arrays:
   - Cause fingerprint: lowercase hex SHA-256 of compact UTF-8 JSON `["mstack-learn-cause-v1", category, NFC(cause)]` (trimmed case-sensitive text).
   - Source ID: first 32 lowercase hex characters of SHA-256 of compact UTF-8 JSON `["mstack-learn-source-v1", key, boundaryDigest, fingerprint]`.
@@ -58,7 +61,7 @@ The caller submits vetted evidence only after authorized completed work. The tru
   - Merge occurs only when there is a unique current match on cause fingerprint, `NFC(prevention)`, and sorted `applicability` in state `Candidate`, `Verified`, or `Active` with `disabled: false`.
   - Differing `problem` wording alone does not split an ordinary lesson or overwrite stored wording.
   - For a corrected `Candidate` (`status: "Candidate"` and non-null `supersedes`), all five advisory fields (`category`, `problem`, `cause`, `prevention`, `applicability`) must match fresh proof (with NFC text comparison); otherwise `capture` refuses with exit `3` (`lesson conflict`).
-  - Merging appends the source ID once, sets `occurrences` to `sources.length`, updates `verifiedOn` to the latest UTC day, and never edits advisory fields, auto-activates, resurrects disabled records, or supersedes history (`outcome: "merged"`).
+  - Merging appends the source ID once, sets `occurrences` to `sources.length`, updates `verifiedOn` to the latest UTC day only on distinct verified evidence (never on count changes alone and never on a replay, and callers must confirm unchanged applicability and current advice before advancing `verifiedOn`), and never edits advisory fields, auto-activates, resurrects disabled records, or supersedes history (`outcome: "merged"`). No persisted freshness transition occurs until increment 6D.
   - Exact matches against a disabled record, a `Stale` record, or ambiguous duplicate matches refuse with exit `3` (`lesson conflict`), distinct from 6A writer `conflict`.
   - A new cause creates a fresh `Candidate` with one source, `verifiedOn`, `disabled: false`, `supersedes: null`, and a fresh random 128-bit hex ID (`outcome: "new"`).
   - A matching cause fingerprint with differing `NFC(prevention)` or `applicability` adds a separate `Candidate` (`outcome: "conflict-candidate"`) without editing or marking prior records `Stale`.
@@ -85,33 +88,33 @@ Captured evidence never activates a lesson on its own. Verification and activati
 
 ## Called mode contract
 
-Only four workflow skills may invoke `mstack-learn` in called mode, and only when writing authorized completed work: `mstack-write-specs`, `mstack-plan`, `mstack-build`, and `mstack-diagnose`. Host workflow integration and lesson retrieval belong to increment 6C; no host workflow hooks are installed in 6B.
+Only four workflow skills may invoke `mstack-learn` in called capture mode, and only when writing authorized completed work: `mstack-write-specs`, `mstack-plan`, `mstack-build`, and `mstack-diagnose`. Called read-only retrieval is dispatched separately under `references/retrieval.md` › Called retrieval mode and never triggers capture.
 
 A caller sends one literal called message starting with `Called by: <skill>` using canonical absolute paths only (no relative paths or `pwd -P` expansion in called mode):
 
 ```text
 Called by: <mstack-write-specs|mstack-plan|mstack-build|mstack-diagnose>
-Mode: capture
+Mode: <capture|capture-proof>
 Scope: project
 Key: <32-lowercase-hex>
 Store dir: <canonical-abs-dir>
 Project root: <canonical-abs-project-root>
 Evidence JSON:
-<strict-v1-capture-payload>
+<strict-v1-capture-or-capture-proof-payload>
 ```
 
 - **Allowed callers and early refusal.** Accept only `mstack-write-specs`, `mstack-plan`, `mstack-build`, and `mstack-diagnose` when writing authorized completed work. Refuse unknown callers and read-only workflows before reading any store, sidecar, or evidence content (including `mstack-code-review`, `mstack-verify`, `mstack-auto`, `mstack-benchmark`, or any unlisted skill), without running `scripts/lessons.mjs`, and return the bounded result block with `Status: blocked` and `Count: unavailable`.
 - **Strict caller boundaries.** No caller may enable, disable, bind, verify, or activate a lesson, invoke direct-only `capture-off-status`, or grant consent on the user's behalf. Only a direct explicit user request may run `capture-off-status`, `capture-on`, `capture-off`, `verify-lesson`, or `activate-lesson`.
 - **Execution steps in called mode.** Follow these steps in order:
   1. Check `Called by:` first against the four allowed writing skills (`mstack-write-specs`, `mstack-plan`, `mstack-build`, `mstack-diagnose`) in an authorized writing context. If not allowed, stop immediately before reading any store, sidecar, or evidence content and return `Status: blocked` and `Count: unavailable`.
-  2. Verify that `Mode` is `capture`, `Scope` is `project`, `Store dir` and `Project root` are canonical absolute paths only, and all required fields are present. Never prompt the user for consent or per-capture confirmation.
+  2. Verify that `Mode` is `capture` or `capture-proof`, `Scope` is `project`, `Store dir` and `Project root` are canonical absolute paths only, and all required fields are present. Never prompt the user for consent or per-capture confirmation.
   3. Run `capture-status` for the named `<dir>`, `<key>`, and `<root>`. If `enabled` is `false` or the store is absent, stop without writing and return `Status: disabled`.
-  4. Run `capture` with the returned `storeDigest` and the vetted Evidence JSON on stdin.
+  4. Run `capture` (for `Mode: capture`) or `capture-proof` (for `Mode: capture-proof`, where `Evidence JSON` replaces `boundaryDigest` with `originProofId`) with the returned `storeDigest` and the vetted Evidence JSON on stdin.
   5. Return only the bounded result block below, containing no file paths, keys, raw evidence text, or lesson contents:
 
 ```text
 ## mstack-learn result
-Mode: capture
+Mode: <capture|capture-proof>
 Status: <new|merged|replay|conflict-candidate|disabled|conflict|blocked>
 Count: <integer-or-unavailable>
 ```
@@ -135,7 +138,7 @@ Count: <integer-or-unavailable>
 
 - **Independent toggles.** Enabling project capture leaves every unrelated setting, default, personal or framework store, other project key, and goal history (`mstack-chief-of-staff`) unchanged. A single client is sufficient; no second vendor client or remote service is required.
 - **No silent satisfaction or premature release claims.** An unavailable check or unmet obligation remains blocked and never silently satisfies an obligation. Blocked real-host trials keep a release incomplete even when offline checks pass.
-- **Rollback.** Stop submitting capture events and run `capture-off` for the bound project (or remove the optional `mstack-learn` skill). Existing v1 lesson records stay readable and retain prior approvals only within their original project scope, with no automatic retrieval, advice injection, or cross-project transfer.
+- **Rollback.** Stop submitting capture events and run `capture-off` for the bound project (or remove the optional `mstack-learn` skill). Existing v1 lesson records stay readable and retain prior approvals only within their original project scope, retrieval remains independently controlled through `retrieval-off`, and no cross-project transfer occurs.
 
 ## Sidecar lifecycle, trust limits, and recovery
 

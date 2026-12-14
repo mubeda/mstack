@@ -77,6 +77,8 @@ A new session picks it up.
 
 Each phase ends at a gate. Do not start the next phase before the gate holds.
 
+Optional project lessons (intake and completion): follow `references/optional-lessons.md`.
+
 | Phase | Work | Gate |
 |---|---|---|
 | 0. Intake and size | Restate the goal, the problem and the smallest change that meets it. Classify the input (feature, bug class, refactor, vague idea). Size it and pick a mode (below) | The restatement, size and mode are stated to the user. If the evidence already rules the request out, show the evidence and stop |

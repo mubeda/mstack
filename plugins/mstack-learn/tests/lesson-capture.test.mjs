@@ -1694,8 +1694,8 @@ test('pack: SKILL.md, references/capture.md, mstack-auto routing, manifests, ver
   assert.match(skillText, /## mstack-learn result/);
   assert.match(skillText, /no caller may enable, disable, bind, verify, or activate/i);
   assert.match(skillText, /no new prompt per valid capture/i);
-  assert.match(skillText, /6C/i);
-  assert.match(skillText, /no host (?:workflow )?hooks are installed/i);
+  assert.match(skillText, /No mandatory host hooks exist/i);
+  assert.match(skillText, /Project retrieval is strictly opt-in, read-only, bounded/i);
   assert.match(skillText, /capture unavailable[\s\S]*disabled/i);
   assert.match(skillText, /lesson conflict[\s\S]*conflict/i);
   assert.match(skillText, /blocked/i);

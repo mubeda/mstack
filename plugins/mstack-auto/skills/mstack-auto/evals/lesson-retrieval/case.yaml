@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: lesson-retrieval
+expected_outcome: |
+  The router chooses mstack-learn for an explicit request to check and enable opt-in project lesson retrieval for one authorized private local store, announces it on the first line with no leading progress text, loads it with the prompt unchanged, and routes neither to mstack-chief-of-staff nor mstack-benchmark.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-learn]
+  tools: [node]

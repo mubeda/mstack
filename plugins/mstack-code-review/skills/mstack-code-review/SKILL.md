@@ -39,6 +39,8 @@ Then start a new session.
 
 `mstack-receive-review` is optional: do not stop if it is missing (it is checked only when handing off chosen findings).
 
+Optional read-only project lessons at intake: follow `references/optional-lessons.md`.
+
 ## 1. What is reviewed
 
 Determine the target in this exact order before asking any question or calling any vendor:
