@@ -104,13 +104,13 @@ Evidence JSON:
 ```
 
 - **Allowed callers and early refusal.** Accept only `mstack-write-specs`, `mstack-plan`, `mstack-build`, and `mstack-diagnose` when writing authorized completed work. Refuse unknown callers and read-only workflows before reading any store, sidecar, or evidence content (including `mstack-code-review`, `mstack-verify`, `mstack-auto`, `mstack-benchmark`, or any unlisted skill), without running `scripts/lessons.mjs`, and return the bounded result block with `Status: blocked` and `Count: unavailable`.
-- **Strict caller boundaries.** No caller may enable, disable, bind, verify, or activate a lesson, invoke `mark-stale`, `reverify-lesson`, or `summary`, invoke direct-only `capture-off-status`, or grant consent on the user's behalf. Only a direct explicit user request may run `capture-off-status`, `capture-on`, `capture-off`, `verify-lesson`, `activate-lesson`, `mark-stale`, `reverify-lesson`, or `summary`.
+- **Strict caller boundaries.** No caller may enable, disable, bind, verify, or activate a lesson, invoke `mark-stale`, `reverify-lesson`, `summary`, or direct-only `classify`, invoke direct-only `capture-off-status`, or grant consent on the user's behalf. Only a direct explicit user request may run `capture-off-status`, `capture-on`, `capture-off`, `verify-lesson`, `activate-lesson`, `mark-stale`, `reverify-lesson`, `summary`, or direct-only `classify`.
 - **Execution steps in called mode.** Follow these steps in order:
   1. Check `Called by:` first against the four allowed writing skills (`mstack-write-specs`, `mstack-plan`, `mstack-build`, `mstack-diagnose`) in an authorized writing context. If not allowed, stop immediately before reading any store, sidecar, or evidence content and return `Status: blocked` and `Count: unavailable`.
   2. Verify that `Mode` is `capture` or `capture-proof`, `Scope` is `project`, `Store dir` and `Project root` are canonical absolute paths only, and all required fields are present. Never prompt the user for consent or per-capture confirmation.
   3. Run `capture-status` for the named `<dir>`, `<key>`, and `<root>`. If `enabled` is `false` or the store is absent, stop without writing and return `Status: disabled`.
   4. Run `capture` (for `Mode: capture`) or `capture-proof` (for `Mode: capture-proof`, where `Evidence JSON` replaces `boundaryDigest` with `originProofId`) with the returned `storeDigest` and the vetted Evidence JSON on stdin.
-  5. Return only the bounded result block below, containing no file paths, keys, raw evidence text, or lesson contents:
+  5. Return only the exact four-line bounded result block below with zero added lines, never appending classification suggestions or limitation notices, and containing no file paths, keys, raw evidence text, or lesson contents:
 
 ```text
 ## mstack-learn result

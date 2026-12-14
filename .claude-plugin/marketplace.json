@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.21.3"
+    "version": "0.21.4"
   },
   "plugins": [
     {
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "author": {
         "name": "mubeda"
       },
@@ -300,8 +300,8 @@
     },
     {
       "name": "mstack-learn",
-      "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof), bounded read-only project lesson retrieval (off by default), direct reassessment (mark-stale), renewed-evidence reverification (reverify-lesson), and supplied local event counting (summary) with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.3",
+      "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof), bounded read-only project lesson retrieval (off by default), direct reassessment (mark-stale), renewed-evidence reverification (reverify-lesson), supplied local event counting (summary), and direct-only verified failure classification and local action suggestions (classify) with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.4",
       "author": {
         "name": "mubeda"
       },

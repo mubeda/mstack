@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: failure-classification
+expected_outcome: |
+  The skill checks the authorized synthetic private project store via scripts/lessons.mjs check and classify on the named lesson without modifying the store, reports exact cause instruction, action clarify-instruction, responsible skill mstack-build, and the three opaque evidence source IDs, discloses no raw store text or paths, and makes no edits or external calls.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-learn]
+  tools: [node]

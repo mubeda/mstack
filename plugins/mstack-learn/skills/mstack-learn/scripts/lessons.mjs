@@ -18,6 +18,7 @@
 //   node lessons.mjs retrieve <dir> project <key> <root>
 //   node lessons.mjs <mark-stale|reverify-lesson> <dir> project <key> <root> <expected-store-digest> <id> confirm
 //   node lessons.mjs summary
+//   node lessons.mjs classify <dir> project <key> <root> <expected-store-digest>
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -105,6 +106,28 @@ const REVERIFY_KEYS = ['version', 'verifiedOn', 'proofDigest', 'current', 'verif
 const SUMMARY_KEYS = ['version', 'scope', 'key', 'events'];
 const SUMMARY_EVENT_KEYS = ['id', 'kind'];
 const SUMMARY_KINDS = new Set(['applied', 'new', 'merged', 'stale', 'proposed']);
+const MAX_CLASSIFY_CHECKED = 128;
+const CLASSIFY_KEYS = [
+  'version',
+  'selector',
+  'cause',
+  'responsibleSkill',
+  'trigger',
+  'checked',
+  'critical',
+  'reproducible',
+];
+const CLASSIFY_TRIGGERS = new Set(['recurrence', 'critical', 'request']);
+const CLASSIFY_CAUSE_ACTIONS = new Map([
+  ['reasoning', 'recheck-reasoning'],
+  ['instruction', 'clarify-instruction'],
+  ['missing-check', 'propose-evaluation'],
+  ['model', 'review-selection'],
+  ['project', 'local-fix'],
+  ['external', 'check-dependency'],
+]);
+const RESPONSIBLE_SKILL_RE = /^mstack-[a-z0-9]+(-[a-z0-9]+)*$/;
+const MAX_RESPONSIBLE_SKILL_CHARS = 64;
 const LESSON_KEYS = [
   'id',
   'category',
@@ -2000,8 +2023,7 @@ function handleRetrieve(dir, scope, key, root, expectedUid) {
   };
 }
 
-function parseCapturePayload(rawBytes) {
-  const { value, numberMeta } = parseStrictJson(rawBytes);
+function validateCaptureObject(value, numberMeta) {
   if (!isPlainObject(value)) throw new CliError(2, 'invalid');
   const version = assertCanonicalInteger(value, 'version', numberMeta);
   if (version !== 1) {
@@ -2036,8 +2058,12 @@ function parseCapturePayload(rawBytes) {
   };
 }
 
-function parseCaptureProofPayload(rawBytes) {
+function parseCapturePayload(rawBytes) {
   const { value, numberMeta } = parseStrictJson(rawBytes);
+  return validateCaptureObject(value, numberMeta);
+}
+
+function validateCaptureProofObject(value, numberMeta) {
   if (!isPlainObject(value)) throw new CliError(2, 'invalid');
   const version = assertCanonicalInteger(value, 'version', numberMeta);
   if (version !== 1) {
@@ -2077,6 +2103,11 @@ function parseCaptureProofPayload(rawBytes) {
     verifiedOn: value.verifiedOn,
     boundaryDigest,
   };
+}
+
+function parseCaptureProofPayload(rawBytes) {
+  const { value, numberMeta } = parseStrictJson(rawBytes);
+  return validateCaptureProofObject(value, numberMeta);
 }
 
 function handleCapture(dir, scope, key, root, expectedStoreDigest, expectedUid, proofMode = false) {
@@ -2763,6 +2794,303 @@ function handleSummary() {
   };
 }
 
+function parseClassifyRef(ref) {
+  if (!isPlainObject(ref)) throw new CliError(2, 'invalid');
+  const keys = Object.keys(ref);
+  if (keys.length !== 1) throw new CliError(2, 'invalid');
+  const keyName = keys[0];
+  if (keyName === 'boundaryDigest') {
+    if (typeof ref.boundaryDigest !== 'string' || !HEX_64_RE.test(ref.boundaryDigest)) {
+      throw new CliError(2, 'invalid');
+    }
+    return { kind: 'boundaryDigest', value: ref.boundaryDigest };
+  }
+  if (keyName === 'originProofId') {
+    if (typeof ref.originProofId !== 'string' || !HEX_64_RE.test(ref.originProofId)) {
+      throw new CliError(2, 'invalid');
+    }
+    return { kind: 'originProofId', value: ref.originProofId };
+  }
+  throw new CliError(2, 'invalid');
+}
+
+function deriveSourceIdFromRef(key, ref, category, cause, causeFingerprint) {
+  if (ref.kind === 'boundaryDigest') {
+    return computeSourceId(key, ref.value, causeFingerprint);
+  }
+  const stableIncidentId = sha256Hex(Buffer.from(ref.value, 'utf8'));
+  const boundaryDigest = sha256Hex(
+    Buffer.from(
+      JSON.stringify(['mstack-learn-incident-v1', stableIncidentId, category, cause.normalize('NFC')]),
+      'utf8',
+    ),
+  );
+  return computeSourceId(key, boundaryDigest, causeFingerprint);
+}
+
+function validateResponsibleSkill(cause, skill) {
+  if (skill !== null) {
+    if (
+      typeof skill !== 'string' ||
+      skill.length > MAX_RESPONSIBLE_SKILL_CHARS ||
+      !RESPONSIBLE_SKILL_RE.test(skill)
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+  }
+  if (cause === 'instruction' || cause === 'missing-check') {
+    if (skill === null) throw new CliError(2, 'invalid');
+  } else if (cause === 'project' || cause === 'external') {
+    if (skill !== null) throw new CliError(2, 'invalid');
+  }
+  return skill;
+}
+
+function parseClassifyRequest(rawBytes) {
+  const { value, numberMeta } = parseStrictJson(rawBytes);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  const version = assertCanonicalInteger(value, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+  assertExactKeys(value, CLASSIFY_KEYS);
+
+  if (!isPlainObject(value.selector)) throw new CliError(2, 'invalid');
+  const selKeys = Object.keys(value.selector);
+  if (selKeys.length !== 1) throw new CliError(2, 'invalid');
+  let selector;
+  if (selKeys[0] === 'id') {
+    if (typeof value.selector.id !== 'string' || !HEX_32_RE.test(value.selector.id)) {
+      throw new CliError(2, 'invalid');
+    }
+    selector = { kind: 'id', id: value.selector.id };
+  } else if (selKeys[0] === 'capture') {
+    selector = { kind: 'capture', payload: validateCaptureObject(value.selector.capture, numberMeta) };
+  } else if (selKeys[0] === 'proof') {
+    selector = { kind: 'proof', payload: validateCaptureProofObject(value.selector.proof, numberMeta) };
+  } else {
+    throw new CliError(2, 'invalid');
+  }
+
+  if (typeof value.cause !== 'string' || !CLASSIFY_CAUSE_ACTIONS.has(value.cause)) {
+    throw new CliError(2, 'invalid');
+  }
+  const responsibleSkill = validateResponsibleSkill(value.cause, value.responsibleSkill);
+
+  if (typeof value.trigger !== 'string' || !CLASSIFY_TRIGGERS.has(value.trigger)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (!Array.isArray(value.checked) || value.checked.length > MAX_CLASSIFY_CHECKED) {
+    throw new CliError(2, 'invalid');
+  }
+  const checked = value.checked.map(parseClassifyRef);
+
+  if (typeof value.reproducible !== 'boolean') {
+    throw new CliError(2, 'invalid');
+  }
+
+  let critical = null;
+  if (value.trigger === 'critical') {
+    if (selector.kind === 'id' || value.critical === null) {
+      throw new CliError(2, 'invalid');
+    }
+    critical = parseClassifyRef(value.critical);
+  } else if (value.trigger === 'request') {
+    if (selector.kind !== 'id' || value.critical !== null || value.reproducible !== false) {
+      throw new CliError(2, 'invalid');
+    }
+  } else {
+    // recurrence
+    if (value.critical !== null || value.reproducible !== false) {
+      throw new CliError(2, 'invalid');
+    }
+  }
+
+  return {
+    selector,
+    cause: value.cause,
+    responsibleSkill,
+    trigger: value.trigger,
+    checked,
+    critical,
+    reproducible: value.reproducible,
+  };
+}
+
+function handleClassify(dir, scope, key, root, expectedStoreDigest, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key) || !HEX_64_RE.test(expectedStoreDigest)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const consentState = readOptionalConsent(consentPath, key, expectedUid);
+  if (consentState === null) {
+    throw new CliError(3, 'capture unavailable');
+  }
+  if (consentState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+  if (retrievalState !== null && retrievalState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+
+  const rawStdin = readStdinBounded();
+  const req = parseClassifyRequest(rawStdin);
+
+  const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+  const { value, numberMeta } = parseStrictJson(bytes);
+  const store = validateStoreDocument(value, numberMeta, 'project', key);
+  recheckOutputSensitivity(store);
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(consentPath, consentState);
+  verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
+  verifyUnchangedAfterRead(storePath, stat, bytes.length);
+
+  if (digest !== expectedStoreDigest) {
+    throw new CliError(3, 'stale digest');
+  }
+
+  let target = null;
+  let selectedSourceId = null;
+  if (req.selector.kind === 'id') {
+    target = store.lessons.find((l) => l.id === req.selector.id) ?? null;
+    if (!target) {
+      throw new CliError(3, 'lesson conflict');
+    }
+  } else {
+    const selectorFp = computeCauseFingerprint(req.selector.payload.category, req.selector.payload.cause);
+    selectedSourceId = computeSourceId(key, req.selector.payload.boundaryDigest, selectorFp);
+    const matches = store.lessons.filter((l) => l.sources.includes(selectedSourceId));
+    if (matches.length !== 1) {
+      throw new CliError(3, 'lesson conflict');
+    }
+    target = matches[0];
+    if (computeCauseFingerprint(target.category, target.cause) !== selectorFp) {
+      throw new CliError(3, 'lesson conflict');
+    }
+  }
+
+  if (
+    target.disabled === true ||
+    (target.status !== 'Candidate' && target.status !== 'Verified' && target.status !== 'Active') ||
+    target.verifiedOn === null ||
+    target.sources.length === 0 ||
+    hasSameCauseAmbiguityOrConflict(store, target)
+  ) {
+    throw new CliError(3, 'lesson conflict');
+  }
+
+  const targetSourceSet = new Set(target.sources);
+  for (const other of store.lessons) {
+    if (other.id === target.id) continue;
+    for (const src of other.sources) {
+      if (targetSourceSet.has(src)) {
+        throw new CliError(3, 'lesson conflict');
+      }
+    }
+  }
+
+  const targetFp = computeCauseFingerprint(target.category, target.cause);
+  const checkedSources = new Set();
+  for (const ref of req.checked) {
+    const srcId = deriveSourceIdFromRef(key, ref, target.category, target.cause, targetFp);
+    if (!targetSourceSet.has(srcId)) {
+      throw new CliError(3, 'lesson conflict');
+    }
+    checkedSources.add(srcId);
+  }
+
+  const occurrences = target.sources.length;
+  const noneResult = {
+    version: 1,
+    status: 'ok',
+    occurrences,
+    trigger: 'none',
+    cause: null,
+    action: null,
+    skill: null,
+    evidence: [],
+  };
+
+  if (req.trigger === 'recurrence') {
+    if (occurrences !== 3) {
+      return noneResult;
+    }
+    if (req.selector.kind === 'id') {
+      if (checkedSources.size !== 3) {
+        return noneResult;
+      }
+    } else if (!checkedSources.has(selectedSourceId)) {
+      return noneResult;
+    }
+    const evidence = [...target.sources].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    return {
+      version: 1,
+      status: 'ok',
+      occurrences,
+      trigger: 'recurrence',
+      cause: req.cause,
+      action: CLASSIFY_CAUSE_ACTIONS.get(req.cause),
+      skill: req.responsibleSkill,
+      evidence,
+    };
+  }
+
+  if (req.trigger === 'critical') {
+    const criticalSourceId = deriveSourceIdFromRef(
+      key,
+      req.critical,
+      target.category,
+      target.cause,
+      targetFp,
+    );
+    if (!targetSourceSet.has(criticalSourceId) || criticalSourceId !== selectedSourceId) {
+      throw new CliError(3, 'lesson conflict');
+    }
+    if (req.reproducible !== true || !checkedSources.has(selectedSourceId)) {
+      return noneResult;
+    }
+    return {
+      version: 1,
+      status: 'ok',
+      occurrences,
+      trigger: 'critical',
+      cause: req.cause,
+      action: CLASSIFY_CAUSE_ACTIONS.get(req.cause),
+      skill: req.responsibleSkill,
+      evidence: [selectedSourceId],
+    };
+  }
+
+  if (req.trigger === 'request') {
+    if (checkedSources.size === 0) {
+      return noneResult;
+    }
+    const firstChecked = [...checkedSources].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
+    return {
+      version: 1,
+      status: 'ok',
+      occurrences,
+      trigger: 'request',
+      cause: req.cause,
+      action: CLASSIFY_CAUSE_ACTIONS.get(req.cause),
+      skill: req.responsibleSkill,
+      evidence: [firstChecked],
+    };
+  }
+
+  return noneResult;
+}
+
 function readStdinBounded() {
   const chunks = [];
   let total = 0;
@@ -3393,6 +3721,15 @@ function main() {
       throw new CliError(2, 'invalid');
     }
     const result = handleSummary();
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'classify') {
+    if (argv.length !== 6) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleClassify(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }
