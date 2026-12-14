@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Record, inspect, export, delete, qualify, advise, and select on authorized local model outcomes (schema v1).
+// Record, inspect, export, delete, qualify, advise, select, qualify-team, and select-team on authorized local model outcomes (schema v1).
 // Usage:
 //   node observations.mjs record <dir> <project> <expected> confirm < observation.json
 //   node observations.mjs inspect <dir> <project>
@@ -8,6 +8,8 @@
 //   node observations.mjs qualify <dir> <project> <expected> confirm < query.json
 //   node observations.mjs advise <dir> <project> <expected> confirm < advise.json
 //   node observations.mjs select <dir> <project> <expected> confirm < select.json
+//   node observations.mjs qualify-team <dir> <project> <expected> confirm < query.json
+//   node observations.mjs select-team <dir> <project> <expected> confirm < select.json
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -89,6 +91,23 @@ const QUALIFY_QUERY_KEYS = [
   'baseline',
   'candidate',
 ];
+const QUALIFY_TEAM_QUERY_KEYS = [
+  'version',
+  'source',
+  'task',
+  'skill',
+  'difficulty',
+  'profile',
+  'attribution',
+  'baseline',
+  'candidate',
+];
+const ALLOWED_TEAM_PAIRINGS = [
+  ['developer', 'reviewer'],
+  ['planner', 'developer'],
+  ['developer', 'designer'],
+];
+const TEAM_REVIEW_ROLES = new Set(['reviewer', 'specialist']);
 const ADVISE_ENVELOPE_KEYS = ['version', 'query', 'policy'];
 const ADVISE_POLICY_KEYS = ['choice', 'baseline', 'candidate'];
 const ADVISE_SIDE_KEYS = [
@@ -517,6 +536,25 @@ function validateTeamMember(member) {
 
 function memberKey(member) {
   return `${member.vendor}:${member.model}:${member.version}:${member.effort}:${member.role}`;
+}
+
+function teamConfigKey(team) {
+  return JSON.stringify(team.map((m) => memberKey(m)));
+}
+
+function sortedTeamConfigKey(team) {
+  return JSON.stringify(team.map((m) => memberKey(m)).sort());
+}
+
+function isAllowedTeamRoleSequence(roles) {
+  if (roles.length < 2 || roles.length > 6) return false;
+  if (
+    roles.length === 2 &&
+    ALLOWED_TEAM_PAIRINGS.some(([r0, r1]) => roles[0] === r0 && roles[1] === r1)
+  ) {
+    return true;
+  }
+  return roles.every((r) => TEAM_REVIEW_ROLES.has(r));
 }
 
 function validateObservation(obs, numberMeta, todayUtc = currentUtcDay()) {
@@ -1355,6 +1393,64 @@ function validateQualifyQuery(q, numberMeta) {
   };
 }
 
+function validateQualifyTeamQuery(q, numberMeta) {
+  if (!isPlainObject(q)) throw new CliError(2, 'invalid');
+  assertExactKeys(q, QUALIFY_TEAM_QUERY_KEYS);
+
+  const version = assertCanonicalInteger(q, 'version', numberMeta);
+  if (version !== 1) throw new CliError(2, 'invalid');
+  if (typeof q.source !== 'string' || !SOURCES.has(q.source)) throw new CliError(2, 'invalid');
+  if (typeof q.task !== 'string' || !TASKS.has(q.task)) throw new CliError(2, 'invalid');
+  assertHex32(q.skill);
+  if (typeof q.difficulty !== 'string' || !DIFFICULTIES.has(q.difficulty)) throw new CliError(2, 'invalid');
+  if (typeof q.profile !== 'string' || !PROFILES.has(q.profile)) throw new CliError(2, 'invalid');
+  if (q.attribution !== 'team') throw new CliError(2, 'invalid');
+
+  if (!Array.isArray(q.baseline) || !Array.isArray(q.candidate)) throw new CliError(2, 'invalid');
+  if (q.baseline.length < 2 || q.baseline.length > 6 || q.baseline.length !== q.candidate.length) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const baseline = q.baseline.map((m) => ({ ...validateTeamMember(m) }));
+  const candidate = q.candidate.map((m) => ({ ...validateTeamMember(m) }));
+  const baseRoles = baseline.map((m) => m.role);
+  const candRoles = candidate.map((m) => m.role);
+
+  if (!baseRoles.every((r, idx) => r === candRoles[idx])) {
+    throw new CliError(2, 'invalid');
+  }
+  if (!isAllowedTeamRoleSequence(baseRoles)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (teamConfigKey(baseline) === teamConfigKey(candidate)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (baseRoles.every((r) => TEAM_REVIEW_ROLES.has(r))) {
+    const specialistsIdentical = baseRoles.every(
+      (r, idx) => r !== 'specialist' || memberKey(baseline[idx]) === memberKey(candidate[idx]),
+    );
+    if (specialistsIdentical) {
+      const baseReviewers = baseline.filter((_, idx) => baseRoles[idx] === 'reviewer');
+      const candReviewers = candidate.filter((_, idx) => baseRoles[idx] === 'reviewer');
+      if (sortedTeamConfigKey(baseReviewers) === sortedTeamConfigKey(candReviewers)) {
+        throw new CliError(2, 'invalid');
+      }
+    }
+  }
+
+  return {
+    version: 1,
+    source: q.source,
+    task: q.task,
+    skill: q.skill,
+    difficulty: q.difficulty,
+    profile: q.profile,
+    attribution: 'team',
+    baseline,
+    candidate,
+  };
+}
+
 function classifyBand(count) {
   if (count < 10) {
     return {
@@ -1886,7 +1982,7 @@ function computeQualifyMetrics(eligibleAssignments, holds, count) {
   };
 }
 
-function qualifyStoreDetailed(dir, project, expected, query, expectedUid) {
+function qualifyStoreDetailed(dir, project, expected, query, expectedUid, { isTeam = false } = {}) {
   const asOfStart = currentUtcDay();
   assertPrivateDirectory(dir, expectedUid);
   const storePath = path.posix.join(dir, `observations-${project}.json`);
@@ -1901,10 +1997,10 @@ function qualifyStoreDetailed(dir, project, expected, query, expectedUid) {
     throw new CliError(3, 'conflict');
   }
 
-  const baseMember = query.baseline[0];
-  const candMember = query.candidate[0];
-  const baseKey = memberKey(baseMember);
-  const candKey = memberKey(candMember);
+  const baseMember = isTeam ? null : query.baseline[0];
+  const candMember = isTeam ? null : query.candidate[0];
+  const baseKey = isTeam ? teamConfigKey(query.baseline) : memberKey(baseMember);
+  const candKey = isTeam ? teamConfigKey(query.candidate) : memberKey(candMember);
   const asOfEpoch = utcDayToEpochDay(asOfStart);
 
   const exclusions = {
@@ -1946,39 +2042,78 @@ function qualifyStoreDetailed(dir, project, expected, query, expectedUid) {
       addExclusion('skillRevision');
       continue;
     }
-    if (obs.team.length !== 1) {
-      addExclusion('team');
-      continue;
-    }
 
-    const m = obs.team[0];
-    const mk = memberKey(m);
     let side = null;
-    if (mk === baseKey) {
-      side = 'baseline';
-    } else if (mk === candKey) {
-      side = 'candidate';
-    } else {
-      if (m.role !== baseMember.role) {
-        addExclusion('role');
+    if (isTeam) {
+      if (obs.team.length !== query.baseline.length) {
+        addExclusion('team');
+        continue;
+      }
+      const tk = teamConfigKey(obs.team);
+      if (tk === baseKey) {
+        side = 'baseline';
+      } else if (tk === candKey) {
+        side = 'candidate';
       } else {
-        const matchesVendorModel =
-          (m.vendor === baseMember.vendor && m.model === baseMember.model) ||
-          (m.vendor === candMember.vendor && m.model === candMember.model);
-        if (!matchesVendorModel) {
-          addExclusion('team');
+        const sides = [query.baseline, query.candidate];
+        const roleMatches = sides.filter((cfg) =>
+          cfg.every((slot, idx) => obs.team[idx].role === slot.role),
+        );
+        if (roleMatches.length === 0) {
+          addExclusion('role');
         } else {
-          const matchesVersion =
-            (m.vendor === baseMember.vendor && m.model === baseMember.model && m.version === baseMember.version) ||
-            (m.vendor === candMember.vendor && m.model === candMember.model && m.version === candMember.version);
-          if (!matchesVersion) {
-            addExclusion('modelVersion');
+          const vmMatches = roleMatches.filter((cfg) =>
+            cfg.every((slot, idx) => obs.team[idx].vendor === slot.vendor && obs.team[idx].model === slot.model),
+          );
+          if (vmMatches.length === 0) {
+            addExclusion('team');
           } else {
-            addExclusion('effort');
+            const verMatches = vmMatches.filter((cfg) =>
+              cfg.every((slot, idx) => obs.team[idx].version === slot.version),
+            );
+            if (verMatches.length === 0) {
+              addExclusion('modelVersion');
+            } else {
+              addExclusion('effort');
+            }
           }
         }
+        continue;
       }
-      continue;
+    } else {
+      if (obs.team.length !== 1) {
+        addExclusion('team');
+        continue;
+      }
+
+      const m = obs.team[0];
+      const mk = memberKey(m);
+      if (mk === baseKey) {
+        side = 'baseline';
+      } else if (mk === candKey) {
+        side = 'candidate';
+      } else {
+        if (m.role !== baseMember.role) {
+          addExclusion('role');
+        } else {
+          const matchesVendorModel =
+            (m.vendor === baseMember.vendor && m.model === baseMember.model) ||
+            (m.vendor === candMember.vendor && m.model === candMember.model);
+          if (!matchesVendorModel) {
+            addExclusion('team');
+          } else {
+            const matchesVersion =
+              (m.vendor === baseMember.vendor && m.model === baseMember.model && m.version === baseMember.version) ||
+              (m.vendor === candMember.vendor && m.model === candMember.model && m.version === candMember.version);
+            if (!matchesVersion) {
+              addExclusion('modelVersion');
+            } else {
+              addExclusion('effort');
+            }
+          }
+        }
+        continue;
+      }
     }
 
     let trialsMap = assignments.get(obs.assignment);
@@ -2101,20 +2236,37 @@ function qualifyStoreDetailed(dir, project, expected, query, expectedUid) {
     throw new CliError(3, 'conflict');
   }
 
+  const evidence = isTeam
+    ? {
+        version: 1,
+        attribution: 'team',
+        project,
+        digest,
+        asOf: asOfStart,
+        query,
+        count,
+        band,
+        exclusions,
+        pairs,
+        holds,
+        metrics,
+      }
+    : {
+        version: 1,
+        project,
+        digest,
+        asOf: asOfStart,
+        query,
+        count,
+        band,
+        exclusions,
+        pairs,
+        holds,
+        metrics,
+      };
+
   return {
-    evidence: {
-      version: 1,
-      project,
-      digest,
-      asOf: asOfStart,
-      query,
-      count,
-      band,
-      exclusions,
-      pairs,
-      holds,
-      metrics,
-    },
+    evidence,
     sideCompliance,
   };
 }
@@ -2137,6 +2289,23 @@ function handleQualify(dir, project, expected, confirmToken, expectedUid) {
   const query = validateQualifyQuery(parsedQuery.value, parsedQuery.numberMeta);
 
   return qualifyStore(dir, project, expected, query, expectedUid);
+}
+
+function handleQualifyTeam(dir, project, expected, confirmToken, expectedUid) {
+  validateCanonicalDirPath(dir);
+  if (
+    !HEX_32_RE.test(project) ||
+    !HEX_64_RE.test(expected) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
+  const parsedQuery = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
+  const query = validateQualifyTeamQuery(parsedQuery.value, parsedQuery.numberMeta);
+
+  return qualifyStoreDetailed(dir, project, expected, query, expectedUid, { isTeam: true }).evidence;
 }
 
 function validateAdviseSide(side) {
@@ -2323,6 +2492,60 @@ function validateSelectEnvelope(envelope, numberMeta) {
   return { version: 1, query, policy, optIn: true, preference: effectivePreference, budget };
 }
 
+function validateTeamSidePolicyArray(slots, expectedLength) {
+  if (!Array.isArray(slots) || slots.length !== expectedLength) {
+    throw new CliError(2, 'invalid');
+  }
+  return slots.map((slot) => validateAdviseSide(slot));
+}
+
+function collapseTeamSidePolicy(slots) {
+  const collapsed = {};
+  for (const field of ADVISE_GATE_FIELDS) {
+    collapsed[field] = slots.every((slot) => slot[field] === true);
+  }
+  const expensive = slots.some((slot) => slot.expensive === true);
+  const approved = expensive
+    ? slots.every((slot) => !slot.expensive || slot.approved === true)
+    : false;
+  return { ...collapsed, expensive, approved };
+}
+
+function validateSelectTeamEnvelope(envelope, numberMeta) {
+  if (!isPlainObject(envelope)) throw new CliError(2, 'invalid');
+  assertExactKeys(envelope, SELECT_ENVELOPE_KEYS);
+  const version = assertCanonicalInteger(envelope, 'version', numberMeta);
+  if (version !== 1) throw new CliError(2, 'invalid');
+  if (envelope.optIn !== true) throw new CliError(2, 'invalid');
+  let effectivePreference;
+  if (envelope.preference === null) {
+    effectivePreference = 'Balanced';
+  } else if (typeof envelope.preference === 'string' && SELECT_PREFERENCES.has(envelope.preference)) {
+    effectivePreference = envelope.preference;
+  } else {
+    throw new CliError(2, 'invalid');
+  }
+  const query = validateQualifyTeamQuery(envelope.query, numberMeta);
+  if (!isPlainObject(envelope.policy)) throw new CliError(2, 'invalid');
+  assertExactKeys(envelope.policy, ADVISE_POLICY_KEYS);
+  if (typeof envelope.policy.choice !== 'string' || !ADVISE_CHOICES.has(envelope.policy.choice)) {
+    throw new CliError(2, 'invalid');
+  }
+  const arity = query.baseline.length;
+  const baselineSlots = validateTeamSidePolicyArray(envelope.policy.baseline, arity);
+  const candidateSlots = validateTeamSidePolicyArray(envelope.policy.candidate, arity);
+  const policy = {
+    choice: envelope.policy.choice,
+    baseline: collapseTeamSidePolicy(baselineSlots),
+    candidate: collapseTeamSidePolicy(candidateSlots),
+  };
+  const budget = validateSelectBudget(envelope.budget);
+  if ((budget.baseline === 'off') !== (budget.candidate === 'off')) {
+    throw new CliError(2, 'invalid');
+  }
+  return { version: 1, query, policy, optIn: true, preference: effectivePreference, budget };
+}
+
 function collectSelectSideFailures(sideName, sidePolicy, sideBudget) {
   const failures = [];
   for (const field of ADVISE_GATE_FIELDS) {
@@ -2339,6 +2562,87 @@ function collectSelectSideFailures(sideName, sidePolicy, sideBudget) {
   return failures;
 }
 
+function executeSelectCore({ dir, project, expected, expectedUid, query, policy, preference, budget, isTeam }) {
+  const wrap = (payload) => (isTeam ? { version: 1, attribution: 'team', ...payload } : { version: 1, ...payload });
+  const choiceCode = `choice_${policy.choice}`;
+  const locked = policy.choice === 'named' || policy.choice === 'tier';
+  const baselineFailures = collectSelectSideFailures('baseline', policy.baseline, budget.baseline);
+  const candidateFailures = collectSelectSideFailures('candidate', policy.candidate, budget.candidate);
+  const lockCodes = locked ? ['exact_choice'] : [];
+
+  const baselineCoreFailed = ADVISE_GATE_FIELDS.some((field) => !policy.baseline[field]);
+  const baselinePause = budget.baseline === 'PAUSE' || budget.baseline === 'unknown';
+  const baselineWait = budget.baseline === 'WAIT';
+  const baselineApprovalPending = policy.baseline.expensive && !policy.baseline.approved;
+
+  if (baselineCoreFailed) {
+    return wrap({
+      preference,
+      status: 'no model fits',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    });
+  }
+  if (baselinePause) {
+    return wrap({
+      preference,
+      status: 'pause',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    });
+  }
+  if (baselineWait) {
+    return wrap({
+      preference,
+      status: 'wait',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    });
+  }
+  if (baselineApprovalPending) {
+    return wrap({
+      preference,
+      status: 'approval pending',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    });
+  }
+  if (candidateFailures.length > 0 || locked) {
+    return wrap({
+      preference,
+      status: 'fallback',
+      selected: 'baseline',
+      reasons: [choiceCode, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    });
+  }
+
+  const { evidence, sideCompliance } = qualifyStoreDetailed(dir, project, expected, query, expectedUid, { isTeam });
+  const evidenceReasons = evaluateSelectEvidenceReasons(preference, evidence, sideCompliance);
+
+  if (evidenceReasons.length === 0) {
+    return wrap({
+      preference,
+      status: 'selected',
+      selected: 'candidate',
+      reasons: [choiceCode, 'supported'],
+      evidence,
+    });
+  }
+
+  return wrap({
+    preference,
+    status: 'fallback',
+    selected: 'baseline',
+    reasons: [choiceCode, ...evidenceReasons],
+    evidence,
+  });
+}
+
 function handleSelect(dir, project, expected, confirmToken, expectedUid) {
   validateCanonicalDirPath(dir);
   if (
@@ -2352,91 +2656,23 @@ function handleSelect(dir, project, expected, confirmToken, expectedUid) {
   const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
   const parsed = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
   const { query, policy, preference, budget } = validateSelectEnvelope(parsed.value, parsed.numberMeta);
+  return executeSelectCore({ dir, project, expected, expectedUid, query, policy, preference, budget, isTeam: false });
+}
 
-  const choiceCode = `choice_${policy.choice}`;
-  const locked = policy.choice === 'named' || policy.choice === 'tier';
-  const baselineFailures = collectSelectSideFailures('baseline', policy.baseline, budget.baseline);
-  const candidateFailures = collectSelectSideFailures('candidate', policy.candidate, budget.candidate);
-  const lockCodes = locked ? ['exact_choice'] : [];
-
-  const baselineCoreFailed = ADVISE_GATE_FIELDS.some((field) => !policy.baseline[field]);
-  const baselinePause = budget.baseline === 'PAUSE' || budget.baseline === 'unknown';
-  const baselineWait = budget.baseline === 'WAIT';
-  const baselineApprovalPending = policy.baseline.expensive && !policy.baseline.approved;
-
-  if (baselineCoreFailed) {
-    return {
-      version: 1,
-      preference,
-      status: 'no model fits',
-      selected: null,
-      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
-      evidence: null,
-    };
-  }
-  if (baselinePause) {
-    return {
-      version: 1,
-      preference,
-      status: 'pause',
-      selected: null,
-      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
-      evidence: null,
-    };
-  }
-  if (baselineWait) {
-    return {
-      version: 1,
-      preference,
-      status: 'wait',
-      selected: null,
-      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
-      evidence: null,
-    };
-  }
-  if (baselineApprovalPending) {
-    return {
-      version: 1,
-      preference,
-      status: 'approval pending',
-      selected: null,
-      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
-      evidence: null,
-    };
-  }
-  if (candidateFailures.length > 0 || locked) {
-    return {
-      version: 1,
-      preference,
-      status: 'fallback',
-      selected: 'baseline',
-      reasons: [choiceCode, ...candidateFailures, ...lockCodes],
-      evidence: null,
-    };
+function handleSelectTeam(dir, project, expected, confirmToken, expectedUid) {
+  validateCanonicalDirPath(dir);
+  if (
+    !HEX_32_RE.test(project) ||
+    !HEX_64_RE.test(expected) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
   }
 
-  const { evidence, sideCompliance } = qualifyStoreDetailed(dir, project, expected, query, expectedUid);
-  const evidenceReasons = evaluateSelectEvidenceReasons(preference, evidence, sideCompliance);
-
-  if (evidenceReasons.length === 0) {
-    return {
-      version: 1,
-      preference,
-      status: 'selected',
-      selected: 'candidate',
-      reasons: [choiceCode, 'supported'],
-      evidence,
-    };
-  }
-
-  return {
-    version: 1,
-    preference,
-    status: 'fallback',
-    selected: 'baseline',
-    reasons: [choiceCode, ...evidenceReasons],
-    evidence,
-  };
+  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
+  const parsed = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
+  const { query, policy, preference, budget } = validateSelectTeamEnvelope(parsed.value, parsed.numberMeta);
+  return executeSelectCore({ dir, project, expected, expectedUid, query, policy, preference, budget, isTeam: true });
 }
 
 function evaluateSelectEvidenceReasons(preference, evidence, sideCompliance) {
@@ -2585,6 +2821,15 @@ function main() {
     return;
   }
 
+  if (operation === 'qualify-team') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleQualifyTeam(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
   if (operation === 'advise') {
     if (argv.length !== 5) {
       throw new CliError(2, 'invalid');
@@ -2599,6 +2844,15 @@ function main() {
       throw new CliError(2, 'invalid');
     }
     const result = handleSelect(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'select-team') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleSelectTeam(argv[1], argv[2], argv[3], argv[4], expectedUid);
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }

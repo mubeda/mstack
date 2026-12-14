@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.21.11"
+    "version": "0.21.12"
   },
   "plugins": [
     {
@@ -113,7 +113,7 @@
     },
     {
       "name": "mstack-best-model-for",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-best-model-for"
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.27",
+      "version": "0.1.28",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -373,7 +373,7 @@
     },
     {
       "name": "mstack-benchmark",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-benchmark"

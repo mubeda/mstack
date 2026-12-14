@@ -1,6 +1,6 @@
 {
   "name": "mstack-benchmark",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for), opt-in offline matched acceptance comparisons (4C), opt-in offline matched profile comparisons (5E), opt-in offline matched lesson-retrieval comparisons (6D), opt-in offline matched correction comparisons (7C) and opt-in offline instruction simplification comparisons and proposal evidence audits (7D), with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity.",
   "author": {
     "name": "mubeda"
