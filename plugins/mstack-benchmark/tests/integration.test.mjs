@@ -37,7 +37,8 @@ const EXPECTED_CASES = [
   'profile-comparison',
   'lesson-comparison',
   'correction-comparison',
-  'instruction-simplification'
+  'instruction-simplification',
+  'preference-comparison'
 ];
 
 const FORBIDDEN_PATTERNS = [

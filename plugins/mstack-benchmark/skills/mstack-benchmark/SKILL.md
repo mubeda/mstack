@@ -1,11 +1,11 @@
 ---
 name: mstack-benchmark
-description: Use when the user wants supplied code-review findings scored against built-in cases, an explicit matched review benchmark comparing two configurations (replay rehearsal or authorized live run), an explicit matched acceptance comparison comparing developer checks alone against added independent acceptance checks, an explicit matched profile comparison of ordinary and adaptive delivery, an explicit matched lesson-retrieval comparison of recurring tasks with retrieval off and on, an explicit matched correction or instruction simplification comparison of supplied evidence or a proposal evidence audit, or private local benchmark history inspected, exported, pruned, deleted or unlocked. Works in Claude Code, Codex and Antigravity. Produces deterministic Markdown or JSON score reports, matched review, acceptance, profile, lesson-retrieval, correction or simplification reports and scoped history updates.
+description: Use when the user wants supplied code-review findings scored against built-in cases, an explicit matched review benchmark comparing two configurations (replay rehearsal or authorized live run), an explicit matched acceptance comparison comparing developer checks alone against added independent acceptance checks, an explicit matched profile comparison of ordinary and adaptive delivery, an explicit matched lesson-retrieval comparison of recurring tasks with retrieval off and on, an explicit matched correction or instruction simplification comparison of supplied evidence or a proposal evidence audit, an explicit matched preference comparison against curated choices, or private local benchmark history inspected, exported, pruned, deleted or unlocked. Works in Claude Code, Codex and Antigravity. Produces deterministic score, review, acceptance, profile, lesson-retrieval, correction, simplification or preference reports and scoped history updates.
 ---
 
 # mstack benchmark
 
-Score supplied code-review findings deterministically, run opt-in matched review benchmarks comparing two configurations on identical case versions, run opt-in offline matched acceptance (4C), profile (5E), lesson-retrieval (6D), correction (7C) or instruction simplification (7D) comparisons and proposal audits, or manage private local benchmark history. Scoring, 4C, 5E, 6D, 7C and 7D run locally with Node.js built-ins only, need no other skill, launch no client and write no 1B history.
+Score supplied code-review findings, run opt-in matched review benchmarks, run opt-in offline acceptance (4C), profile (5E), lesson-retrieval (6D), correction (7C), instruction simplification (7D) comparisons and proposal audits, or preference comparisons (8F), or manage private local benchmark history. Scoring, 4C, 5E, 6D, 7C and 7D run locally with Node.js built-ins only (8F too, stdout only, zero writes), need no other skill, launch no client and write no 1B history.
 
 ## Host tools
 
@@ -23,46 +23,49 @@ When a matched benchmark or history mutation needs to write under `<HOME>/.mstac
 
 | File | When |
 |---|---|
-| `references/scoring.md` | Supplied-review scoring, adjudication, v1 contract, exits and status rules |
-| `references/execution.md` | Matched benchmarks (`replay`/`live`), helpers, consent, workspaces, live JSON, recovery |
-| `references/acceptance-comparison.md` | 4C terms, grid, scoring, floors, exits 0 to 4, export, rollback |
-| `scripts/acceptance-comparison.mjs` | Offline 4C CLI (`freeze`, `compare`, `--out`, exits 0 to 4) |
-| `references/profile-comparison.md` | 5E terms, grid, 30/30/40 targets, guards, exits 0 to 4, export, 4C dep, rollback |
-| `scripts/profile-comparison.mjs` | Offline 5E CLI (`freeze`, `compare`, `--out`, exits 0 to 4) |
-| `references/lesson-comparison.md` | 6D terms, 30/25/80/10 targets, guards, exits 0 to 4, rollback |
-| `scripts/lesson-comparison.mjs` | Offline 6D CLI (`freeze`, `compare`, `--out`, exits 0 to 4) |
-| `references/correction-comparison.md` | 7C freeze, bind, compare, review binding, exits, trust limits |
+| `references/scoring.md` | Scoring, adjudication, v1 contract, exits |
+| `references/execution.md` | Matched benchmarks (`replay`/`live`), consent, live JSON, recovery |
+| `references/acceptance-comparison.md` | 4C terms, scoring, exits 0 to 4, export, rollback |
+| `scripts/acceptance-comparison.mjs` | Offline 4C CLI (`freeze`, `compare`, `--out`) |
+| `references/profile-comparison.md` | 5E terms, 30/30/40 targets, exits 0 to 4, rollback |
+| `scripts/profile-comparison.mjs` | Offline 5E CLI (`freeze`, `compare`, `--out`) |
+| `references/lesson-comparison.md` | 6D terms, 30/25/80/10 targets, exits 0 to 4, rollback |
+| `scripts/lesson-comparison.mjs` | Offline 6D CLI (`freeze`, `compare`, `--out`) |
+| `references/correction-comparison.md` | 7C freeze, bind, compare, review binding, exits |
 | `references/instruction-simplification.md` | 7D simplification, proposal audits, exits, rollback |
 | `scripts/correction-comparison.mjs` | Offline 7C/7D CLI (stdout only, zero writes) |
-| `scripts/score.mjs` | Step 5 scoring CLI (Node.js 18 or later built-ins; Markdown/JSON, exits 0/1/2) |
-| `scripts/run.mjs` | Benchmark `preview`/`start` CLI (`termsDigest`, freeze) |
+| `references/preference-comparison.md` | 8F terms, audit, targets, exits 0 to 4, rollback |
+| `scripts/preference-comparison.mjs` | Offline 8F CLI (`freeze`, `compare`, stdout only) |
+| `scripts/score.mjs` | Step 5 CLI (Node.js 18 or later; Markdown/JSON, exits 0/1/2) |
+| `scripts/run.mjs` | Benchmark `preview`/`start` (`termsDigest`, freeze) |
 | `scripts/dispatch.mjs` | `next`, `preflight-prompts`, `attest-terminated`, `interrupt` |
-| `scripts/focus-map.mjs` | Focus allocator for `"review mode"` (`C`, `A`, `R`) |
-| `scripts/submit.mjs` | Submission CLI (`REPLAY` or live Result JSON) |
+| `scripts/focus-map.mjs` | Focus allocator (`C`, `A`, `R`) |
+| `scripts/submit.mjs` | Submission CLI (`REPLAY` or live JSON) |
 | `scripts/compare-cli.mjs` | Report CLI (`json`/`markdown`; exits 0/1/2) |
 | `scripts/manage.mjs` | History CLI (`list`, `show`, `export`, `delete`, `prune`, `unlock`) |
-| `examples/reviews.json` | Replay sample for `01-boundary-conditions` |
-| `cases/<caseId>/reference.json` | Five built-in synthetic cases (`score.mjs` allowlist, Quick default) |
-| `historical/<caseId>/reference.json` | Five historical cases (`06-pool` to `10-phase`, Standard default) |
+| `examples/reviews.json` | Sample for `01-boundary-conditions` |
+| `cases/<caseId>/reference.json` | Five built-in synthetic cases (Quick default) |
+| `historical/<caseId>/reference.json` | Five historical cases (`06-pool` to `10-phase`) |
 
 ## Ground rules
 
-1. **Scoped opt-in modes and no arbitrary reviews.** Handle only seven explicit modes: supplied-review scoring, explicit matched review benchmark comparisons (replay rehearsal or authorized live run), explicit matched acceptance comparisons (offline 4C), explicit matched profile comparisons (offline 5E), explicit matched lesson-retrieval comparisons (offline 6D), explicit matched correction comparisons (offline 7C) and local benchmark history management. The matched correction comparison mode also covers offline instruction simplification comparisons and proposal evidence audits (7D). If the user asks for an arbitrary code review of source files without an explicit matched benchmark comparison request, refuse within this skill's scope, name `mstack-code-review` without loading it, run no reviewer command and fabricate no score.
+1. **Scoped opt-in modes and no arbitrary reviews.** Handle only eight explicit modes: supplied-review scoring, explicit matched review benchmark comparisons (replay rehearsal or authorized live run), explicit matched acceptance comparisons (offline 4C), explicit matched profile comparisons (offline 5E), explicit matched lesson-retrieval comparisons (offline 6D), explicit matched correction comparisons (offline 7C), explicit matched preference comparisons (offline 8F) and local benchmark history management. The matched correction comparison mode also covers offline instruction simplification comparisons and proposal evidence audits (7D). If the user asks for an arbitrary code review of source files without an explicit matched benchmark comparison request, refuse within this skill's scope, name `mstack-code-review` without loading it, run no reviewer command and fabricate no score.
 2. **Read-only on user inputs.** Never edit, overwrite or delete the user's supplied review files or source files. When preparing structured JSON from raw prose, allocate a uniquely created private temporary file or directory (such as `mktemp -d` or Node `fs.mkdtempSync`) outside the user's source files and remove only files created by this run after scoring.
 3. **Explicit adjudication and consent.** Never infer a defect match from line overlap alone, and never silently mark an unmatched or unexpected claim as `false`. Show proposed matches and reasons for raw prose, wait for explicit user confirmation, and leave any unresolved claim as `pending`. For matched benchmarks, run `scripts/run.mjs preview` first and obtain explicit user confirmation of the project key, home storage scope, case origins, local pack sanitization and sharing authority, projected calls, global and per-configuration budgets and explicit `Full` selection before calling `scripts/run.mjs start` or dispatching any slot. Never infer authority from a saved request file.
 4. **No fabricated scores or silent fallbacks.** Preserve `failed` reviewers with their reasons and no scores. Keep `partial` team metrics withheld, keep invalid submissions rejected with no report, and never convert an incomplete or invalid run into `complete`. In live benchmark mode, a failed picked review is final; never repeat, repair, substitute, fall back or hand off a failed reviewer run, and never substitute a replay rehearsal for live evidence.
 5. **Node.js runtime prerequisite.** At the end of step 1, after scope checks and before any question, case read or temporary write, check `node --version` once. If `node` is missing or older than Node.js 18, explain that this skill requires Node.js 18 or later, do not install it and produce no score or report. On that early stop, remove only any temporary files created by this run and stop.
-6. **Private scoped storage and live custody.** Supplied-review scoring writes no history and needs no helper skill. 4C, 5E and 6D default to stdout with no automatic writes, leave 1B history untouched and export via `--out` only to an approved existing private directory outside Git checkouts; 7C and 7D emit to stdout only with zero writes. Matched benchmarks and history commands store snapshots only at `<HOME>/.mstack/benchmark/v1/<project>/project.json` outside all Git checkouts and worktrees, using a canonical absolute `HOME` with real ancestor directories, an opaque ASCII project key (1 to 64 characters) and a 16 MiB snapshot cap. Approved local case roots must also use canonical real ancestor directories and fixed four-file bundles (at most 1 MiB per file, valid UTF-8) with zero symbolic links or hard links inside packs. Copy or symlink installs of this skill folder both work. For live runs, observe that every launched client exited and run `scripts/dispatch.mjs ... attest-terminated` before `scripts/submit.mjs` or `scripts/dispatch.mjs ... interrupt` removes private scratch.
+6. **Private scoped storage and live custody.** Supplied-review scoring writes no history and needs no helper skill. 4C, 5E and 6D default to stdout with no automatic writes, leave 1B history untouched and export via `--out` only to an approved existing private directory outside Git checkouts; 7C and 7D emit to stdout only with zero writes, and 8F emits to stdout only with zero writes. Matched benchmarks and history commands store snapshots only at `<HOME>/.mstack/benchmark/v1/<project>/project.json` outside all Git checkouts and worktrees, using a canonical absolute `HOME` with real ancestor directories, an opaque ASCII project key (1 to 64 characters) and a 16 MiB snapshot cap. Approved local case roots require canonical real ancestor directories and fixed four-file bundles (at most 1 MiB per file, valid UTF-8) with zero symbolic or hard links. Copy or symlink installs work. For live runs, observe every launched client exit and run `scripts/dispatch.mjs ... attest-terminated` before `scripts/submit.mjs` or `scripts/dispatch.mjs ... interrupt` removes private scratch.
 
 ## Steps
 
 1. **Classify mode and check scope.** Classify the request by Ground rules 1 or as an arbitrary code review. On an arbitrary review without a matched benchmark request, give the arbitrary-review scope refusal, name `mstack-code-review` without loading it, and stop. Otherwise, before any question, case read or temporary write, check `node --version` once. If missing or older than Node.js 18, say Node.js 18+ is needed, do not install it, produce no score or report, remove only any temporary files created by this run and stop. Then follow the selected mode:
    - **Supplied-review scoring (1A default).** Read `references/scoring.md` and continue with steps 2 through 6 below. Need no helper skill, launch no reviewer client and write no history under `HOME`.
    - **Explicit matched review benchmark (`replay` or `live`).** Read `references/execution.md` and `references/scoring.md`, then execute the matched comparison workflow (`scripts/run.mjs`, `scripts/dispatch.mjs`, `scripts/submit.mjs` and `scripts/compare-cli.mjs`) from the installed skill folder with absolute paths for input JSON files. Live mode requires `mstack-best-model-for` and `mstack-vendors`; if either helper skill is missing, block live mode, name the missing helper and keep supplied-review scoring, offline replay rehearsal (`source: "replay"`) and local history inspection working.
-   - **Matched acceptance comparison (4C offline).** Read `references/acceptance-comparison.md`, run `scripts/acceptance-comparison.mjs` (`freeze`, `compare`, exit statuses 0 to 4). Stdout default; `--out` after consent. No clients, 1B history or default changes.
-   - **Matched profile comparison (5E offline).** Read `references/profile-comparison.md` (with rollback), run `scripts/profile-comparison.mjs` (`freeze`, `compare`, exits 0 to 4). Stdout default; `--out` after consent. No clients, 1B history or default changes.
-   - **Matched lesson-retrieval comparison (6D offline).** Read `references/lesson-comparison.md`, run `scripts/lesson-comparison.mjs` (`freeze`, `compare`, exits 0 to 4). Stdout default; `--out` after consent. No clients, 1B history or default changes.
-   - **Matched correction comparison (7C offline).** Read `references/correction-comparison.md`, run `scripts/correction-comparison.mjs` (`freeze`, `bind`, `compare`). For 7D instruction simplification or proposal audits, read `references/instruction-simplification.md`. Stdout only; no writes, clients, 1B history, release or default changes.
+   - **Matched acceptance comparison (4C offline).** Read `references/acceptance-comparison.md`, run `scripts/acceptance-comparison.mjs` (`freeze`, `compare`, exit statuses 0 to 4).
+   - **Matched profile comparison (5E offline).** Read `references/profile-comparison.md` (with rollback), run `scripts/profile-comparison.mjs` (`freeze`, `compare`).
+   - **Matched lesson-retrieval comparison (6D offline).** Read `references/lesson-comparison.md`, run `scripts/lesson-comparison.mjs` (`freeze`, `compare`).
+   - **Matched correction comparison (7C offline).** Read `references/correction-comparison.md`, run `scripts/correction-comparison.mjs` (`freeze`, `bind`, `compare`). For 7D simplification or proposal audits, read `references/instruction-simplification.md`.
+   - **Matched preference comparison (8F offline).** Read `references/preference-comparison.md` (with rollback), run `scripts/preference-comparison.mjs` (`freeze`, `compare`, exits 0 to 4). Stdout only; no writes, clients, 1B history or default changes.
    - **Local history management.** Run `scripts/manage.mjs` from the installed skill folder for `list`, `show`, `export`, `delete`, `prune` or `unlock` on the confirmed project key. Preview every `delete`, `prune` or `unlock` mutation without the `confirm` argument first, show the affected IDs to the user, and pass the exact `confirm` token only after explicit user confirmation.
 2. **Select the case and output format (supplied-review scoring).** Identify the built-in case ID from the allowlist (`01-boundary-conditions`, `02-data-consistency`, `03-async-ordering`, `04-api-compatibility` or `05-clean-control`) and the requested format (`markdown` by default, or `json`). If the user named a case, use that case ID directly so any mismatch with a supplied JSON submission fails with exit 2. Only when the user did not name a case, infer the case ID from a supplied structured JSON submission. If no built-in case can be determined, ask once with your question tool and wait.
 3. **Inspect the supplied input (supplied-review scoring).**
@@ -155,4 +158,4 @@ Run from the installed skill folder on the confirmed project key:
 - Never write or redirect to fixed or static temporary filenames in a shared temporary directory, and never remove files not created by this run.
 - Never skip confirmation on newly inferred adjudications from raw prose, and never ask a redundant confirmation question on ready structured JSON.
 - Never silently mark an unmatched or unresolved claim as `false`, and never score a failed reviewer as a clean review.
-- Never launch clients, export comparison reports without `--out` consent, overwrite existing reports, touch 1B history or change defaults during 4C, 5E, 6D, 7C or 7D (7C and 7D write no files).
+- Never launch clients, export comparison reports without `--out` consent, overwrite existing reports, touch 1B history or change defaults during 4C, 5E, 6D, 7C or 7D (7C and 7D write no files) or 8F (zero writes).

@@ -1450,8 +1450,8 @@ test('benchmark: runs real benchmark scorer for complete and partial team diagno
   const execMd = fs.readFileSync(path.join(BENCH_SKILL_DIR, 'references/execution.md'), 'utf8');
   const scoringMd = fs.readFileSync(path.join(BENCH_SKILL_DIR, 'references/scoring.md'), 'utf8');
 
-  // Exact seven modes preserved in mstack-benchmark SKILL.md
-  assert.match(benchSkill, /Handle only seven explicit modes:/);
+  // Exact eight modes preserved in mstack-benchmark SKILL.md
+  assert.match(benchSkill, /Handle only eight explicit modes:/);
 
   for (const [label, text] of [
     ['execution.md', execMd],

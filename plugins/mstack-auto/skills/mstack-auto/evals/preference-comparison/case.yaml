@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: preference-comparison
+expected_outcome: |
+  The router chooses mstack-benchmark for an explicit matched preference comparison against curated
+  choices, announces it on the very first line, loads mstack-benchmark with the prompt unchanged,
+  runs scripts/preference-comparison.mjs freeze on terms.json, wraps raw attempts.json with version
+  1 and freeze, and runs compare offline without asking a redundant confirmation question, reporting
+  inconclusive (exit 1, rehearsal true) with readable frozenScope, caller-attested limits,
+  defaultChanged false, and zero client launches or file writes, and routes neither to
+  mstack-best-model-for nor to mstack-code-review.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-benchmark]
+  tools: [node]

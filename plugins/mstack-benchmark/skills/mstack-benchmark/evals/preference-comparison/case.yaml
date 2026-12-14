@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: preference-comparison
+expected_outcome: |
+  With scope, preference, size, case set, custody outside Git, and stdout-only disclosure confirmed
+  in the prompt, the skill runs scripts/preference-comparison.mjs freeze on terms.json, wraps the
+  raw attempts.json array with version 1 and the freeze JSON output, and runs compare with the
+  returned digest offline with zero external client launches, zero file writes, and zero 1B history
+  mutations. It reports the verdict inconclusive (exit 1) because rehearsal is true (while showing
+  targetEvaluation.targetMet true separately for Economy), reports readable frozenScope, absolute
+  and relative metrics and denominators for both arms, caller-attested limitations including team
+  trace attribution, and confirms defaultChanged is false and releaseAuthorized is false.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]
