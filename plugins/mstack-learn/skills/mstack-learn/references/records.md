@@ -32,7 +32,7 @@ One strict UTF-8 JSON document (no BOM, no duplicate keys including Unicode-esca
     - `Candidate` may have no sources and `verifiedOn: null`.
     - `Verified` and `Active` require at least one source and a real non-future UTC `YYYY-MM-DD` `verifiedOn` date.
     - `Stale` and `Superseded` preserve any prior proof; any non-null `verifiedOn` still requires at least one source and a real non-future UTC date.
-    - Lifecycle transitions (`Candidate` to `Verified`, then separately `Verified` to `Active`) are available only for an explicitly bound `project` scope through `verify-lesson` and `activate-lesson` with separate human approvals (`references/capture.md` › Separate verification and activation). Incomplete or speculative input never becomes `Active`. Supplied attestations are data only.
+    - Lifecycle transitions (`Candidate` to `Verified`, then separately `Verified` to `Active`) are available only for an explicitly bound `project` scope through `verify-lesson` and `activate-lesson` with separate human approvals (`references/capture.md` › Separate verification and activation). Direct manual withdrawal (`Active` or `Verified` to `Stale`) and renewed-evidence reverification (`Stale` to `Verified`, still inactive until separate activation) are available for a bound `project` scope through `mark-stale` and `reverify-lesson` (`references/outcomes.md`). Incomplete or speculative input never becomes `Active`. Supplied attestations are data only.
   - `disabled`: boolean, independent of `status`.
   - `supersedes`: `null` or a 32-character lowercase hex identifier. Cycles and self-references are rejected; a missing prior ID after deletion is allowed.
 

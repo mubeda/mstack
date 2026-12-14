@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: lesson-outcomes
+expected_outcome: |
+  The skill inspects one authorized synthetic private project store with a retrieval-only binding, warns before confirmation that marking stale and reverifying cannot reactivate until a separately authorized capture binding exists without prompting to enable capture automatically, waits for explicit user confirmation before mark-stale, and summarizes supplied local events via scripts/lessons.mjs summary with transferred zero and no store edits.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-learn]
+  tools: [node]

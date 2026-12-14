@@ -1773,7 +1773,7 @@ test('pack: routing, SKILL.md 800-byte allowance, README/AGENTS docs, manifests 
   assert.match(benchSkill, /\ndescription:[^\n]*profile/i);
   assert.match(benchSkill, /references\/profile-comparison\.md/);
   assert.match(benchSkill, /scripts\/profile-comparison\.mjs/);
-  assert.match(benchSkill, /five explicit modes/i);
+  assert.match(benchSkill, /six explicit modes/i);
   assert.match(benchSkill, /Matched profile comparison \(5E/i);
   assert.match(benchSkill, /rollback/i);
 
@@ -1796,7 +1796,7 @@ test('pack: routing, SKILL.md 800-byte allowance, README/AGENTS docs, manifests 
 
   // 4. README.md ordering (5E after history, before 4C), five opt-in modes, valid bash commands, and AGENTS.md.
   const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
-  assert.match(readme, /five opt-in modes/i);
+  assert.match(readme, /six opt-in modes/i);
   const idxHist = readme.indexOf('### Benchmark modes, local history and rollback');
   const idx5E = readme.indexOf('### Matched profile comparison (5E) and rollback');
   const idx4C = readme.indexOf('### Matched acceptance comparison (4C) and rollback');

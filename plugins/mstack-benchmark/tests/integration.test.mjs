@@ -34,7 +34,8 @@ const EXPECTED_CASES = [
   'standard-history',
   'blocked-live',
   'acceptance-comparison',
-  'profile-comparison'
+  'profile-comparison',
+  'lesson-comparison'
 ];
 
 const FORBIDDEN_PATTERNS = [
