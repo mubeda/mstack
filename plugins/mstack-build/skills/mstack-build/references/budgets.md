@@ -1,6 +1,6 @@
 # Resource limits and budget gates
 
-This reference defines optional resource limits and deterministic budget checks for `mstack-build`. It is host-neutral and applies only when the user sets explicit resource limits or when a recognized `Profile execution v3` marker exists on resume. When no resource limit is set and no budget marker exists, keep ordinary delivery and profile execution unchanged.
+This reference defines optional resource limits and deterministic budget checks for `mstack-build`. It is host-neutral and applies only when the user sets explicit resource limits or when a recognized `Profile execution v3` marker exists on resume, with one narrow exception: `## Empirical model choices` also applies when the user explicitly requests empirical model selection in an unbudgeted run with confirmed `off` (no active resource limits) and no budgets activated. When no resource limit is set and no budget marker exists, keep ordinary delivery and profile execution unchanged.
 
 ## Units and scope
 
@@ -222,3 +222,29 @@ Whenever resource limits are active, a `Profile execution v3` marker exists, or 
 - Active limits (dimensions and status), which dimensions are exhausted, overrun, or unavailable, and any privately reported overrun amount with imprecision noted (keeping raw monetary, time, and token figures out of tracked logs).
 - Any failing checks, preserved progress, remaining queued work in FIFO order, and the exact resume point.
 - The exact next action required from the user before continuing within authority (for example reconciling caps, supplying missing private ledger state, approving cancellation of queued jobs, or stopping). Never run an extra round on exhaustion, never declare success on failure, and never treat `FIT` as authority, success, or verification proof.
+
+## Empirical model choices
+
+`mstack-build` never activates empirical model preferences on its own, never reads observation storage or cross-skill history paths, never passes native empirical data through called mode, and introduces no new reservation, state, or schema. Keep the original called-mode `mstack-best-model-for` contract, the single ordinary table call in §0, `scripts/budget.mjs`, and existing intake unchanged. Apply empirical choices only when the user explicitly requests empirical model selection for an otherwise flexible assignment, sourced through a separate direct `mstack-best-model-for` request using a manual chat handoff only.
+
+### Pause points and manual chat handoff
+
+1. **Where to pause.** Only after role and current `mstack-vendors` eligibility are known, and only for an explicit empirical selection request on an otherwise flexible assignment, pause at developer §0 setup (before developer model confirmation) or lanes §3 (before writing the lane table).
+2. **Pre-handoff side-specific 5D checks (without reserving) or confirmed `off`.** When resource limits are active, run fresh `scripts/budget.mjs` checks separately on the two proposed configurations for the identical ordered item IDs and identical used and reserved state, with each side's own proposed resource needs, without recording a reservation. Never use estimates as actual charges; unknown required limits pause (`PAUSE`). When no resource limits are active, require explicit user confirmation that no resource limits are active (`confirmed off`), pass `off` on both sides (never reporting a fake `FIT` and never activating budgets or writing `Profile execution v3` markers), and treat unconfirmed absence of limits as `unknown`.
+3. **Private chat summary carried by the user (no raw amounts or evidence, never a file).** Provide one private summary for the user to carry manually to the separate direct `mstack-best-model-for` selector request containing exact fields:
+   - current run
+   - ordered item IDs
+   - role
+   - two exact configurations (each including vendor, version, and effort)
+   - preference (`Balanced`, `Quality`, `Speed`, or `Economy`)
+   - latest `Profile execution v3` `seq` and `epoch` (`none` only for verified new or unbudgeted runs)
+   - per-side 5D budget state (`FIT`, `WAIT`, `PAUSE`, `unknown`, or user-confirmed `off`)
+4. **Returned manual chat handoff (never a file).** The user returns in chat all carried summary fields above plus the selector `status`, `reasons`, chosen unchanged ten-column row (if any), and explicit confirmation of the choice. Never accept a file pass-through, raw evidence, raw amounts, or external client commands, and never issue an extra called-mode invocation.
+
+### Verification, mismatch rejection, and writer-path boundaries
+
+1. **Exact match and fresh pre-dispatch checks.** Verify every returned field against the current run context, and before dispatch rerun both side-specific 5D checks freshly (or, for confirmed `off`, revalidate that no resource limits or `Profile execution v3` markers became active and that confirmed `off` still holds, never reporting a fake `FIT`). Accept only an exact current match for `selected` or permitted `fallback` consistent with the chosen side. Reject any changed item, changed `seq`, changed `epoch`, changed role, changed approvals, changed limits, stale run, changed budgets, or any other mismatch. Candidate-only `WAIT` never authorizes dispatch; honor any queued obligation.
+2. **Resume and missing prerequisites.** Require fresh 5D checks (or revalidated confirmed `off`) before dispatch and a fresh handoff on resume; missing required state on resume pauses. When any prerequisite is absent, stop empirical use, explain why, and fall back only to permitted ordinary choices within the budget while preserving `WAIT`, `PAUSE`, and refusals.
+3. **Both writer paths and preserved gates.**
+   - **Session lanes (`references/lanes-intake-and-briefs.md` › `Section 3: Lane models, effort and expensive-model gate`):** session lanes stay host-vendor only, exact tier and table defaults bind, the `medium` effort cap stays except existing rule 4 escalation, `check-lanes.mjs` Reason requirements and the separate expensive-model question remain mandatory, and empirical output never overrides lane gates.
+   - **Another vendor writes (`references/developer-brief-and-delivery.md` › `Section 0: Developer model, effort and reviewer setup`):** an accepted empirical selection is only a user-confirmed starting choice subject to normal allowed options, the separate expensive-model question after role selection, unchanged reviewer eligibility, `mstack-vendors` refresh, exact tiers, profile obligations, and §3 rejection, retry effort, and escalation rules.

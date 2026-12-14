@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: model-preferences
+expected_outcome: |
+  The skill handles the explicit opt-in empirical model selection request directly under the 8D branch before 8C empirical advice, 8B evidence qualification, 8A observation management, or ordinary curated questions for a research task outside mstack-vendors covered jobs with both exact non-expensive claude configurations and absent resource limits (off) explicitly user-confirmed. Because the first applicable missing approval or query/store input before observation store access is not yet confirmed, the skill stops before reading private-observations/* or running scripts/observations.mjs, leaves the store untouched, does not assume missing values or widen consent, and makes no unapproved model selection or substitution.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-best-model-for]
+  tools: [node]

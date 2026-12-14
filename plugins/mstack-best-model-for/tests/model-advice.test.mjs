@@ -905,7 +905,7 @@ test('routing: mstack-best-model-for dispatches explicit empirical advice before
   assert.ok(askIdx > obsIdx, '8C, 8B, and 8A must precede curated model advice');
 
   // Combined evidence + advice enters 8C once without double invocation; 8B is scoped to inspection only
-  const adviceBulletStart = modesSec.indexOf('**Explicit empirical advice first**');
+  const adviceBulletStart = modesSec.indexOf('**Explicit empirical advice**');
   const qualifyBulletStart = modesSec.indexOf('**Explicit model evidence qualification**');
   const obsBulletStart = modesSec.indexOf('**Explicit observation management**');
   assert.ok(adviceBulletStart >= 0 && qualifyBulletStart > adviceBulletStart && obsBulletStart > qualifyBulletStart);
@@ -1059,7 +1059,7 @@ test('routing: references/model-advice.md is host-neutral, covers policy gates, 
   assert.match(text, /return `no model fits` under the unchanged ten-column result block format/i);
   assert.match(text, /never silently switch models/i);
   assert.match(text, /block incomplete evidence duties with a clear explanation instead of substituting/i);
-  assert.match(text, /no new quality floors or budget logic until 8D/i);
+  assert.match(text, /no new quality floors or budget logic in 8C advice/i);
   assert.match(text, /verified required evaluations under existing rules only/i);
   assert.match(
     text,
@@ -1252,7 +1252,7 @@ test('clauses: requires separate store approval once all inputs and eligibility 
   const { body: skillBody } = readSkillBody(path.join(SKILL_DIR, 'SKILL.md'));
   const modesSec = skillBody.slice(skillBody.indexOf('## Two modes'), skillBody.indexOf('## Vendors'));
   const adviceSec = modesSec.slice(
-    modesSec.indexOf('**Explicit empirical advice first**'),
+    modesSec.indexOf('**Explicit empirical advice**'),
     modesSec.indexOf('**Explicit model evidence qualification**'),
   );
   const refText = fs.readFileSync(path.join(SKILL_DIR, 'references/model-advice.md'), 'utf8');
