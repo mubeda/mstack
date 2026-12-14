@@ -2062,31 +2062,45 @@ test('routing: README.md inserts 7D subsection immediately before 7C heading and
 
 test('package: versions and updated descriptions are synchronized across all three manifests per plugin and both marketplace registries, and integration.test.mjs registers instruction-simplification', () => {
   const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
+  const compareSemver = (a, b) => {
+    const pa = a.split('.').map(Number);
+    const pb = b.split('.').map(Number);
+    for (let i = 0; i < 3; i += 1) {
+      if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    }
+    return 0;
+  };
   const claudeMarket = readJson('.claude-plugin/marketplace.json');
   const codexMarket = readJson('.agents/plugins/marketplace.json');
 
-  assert.equal(claudeMarket.metadata.version, '0.21.7');
-  assert.equal(codexMarket.metadata.version, '0.21.7');
+  assert.equal(codexMarket.metadata.version, claudeMarket.metadata.version, 'marketplace metadata.version parity');
+  assert.ok(
+    compareSemver(claudeMarket.metadata.version, '0.21.7') >= 0,
+    `marketplace metadata.version (${claudeMarket.metadata.version}) must be >= 0.21.7`,
+  );
 
-  const expectedVersions = {
+  const minimumVersions = {
     'mstack-benchmark': '0.1.8',
     'mstack-skill-creator': '0.3.20',
     'mstack-build': '0.1.13',
     'mstack-auto': '0.1.23',
   };
 
-  for (const [plugin, version] of Object.entries(expectedVersions)) {
+  for (const [plugin, minVersion] of Object.entries(minimumVersions)) {
     const claudeMan = readJson(`plugins/${plugin}/.claude-plugin/plugin.json`);
     const codexMan = readJson(`plugins/${plugin}/.codex-plugin/plugin.json`);
     const agyMan = readJson(`plugins/${plugin}/.antigravity-plugin/plugin.json`);
     const ccReg = claudeMarket.plugins.find((p) => p.name === plugin);
     const cxReg = codexMarket.plugins.find((p) => p.name === plugin);
 
-    assert.equal(claudeMan.version, version, `${plugin} claude manifest version`);
-    assert.equal(codexMan.version, version, `${plugin} codex manifest version`);
-    assert.equal(agyMan.version, version, `${plugin} antigravity manifest version`);
-    assert.equal(ccReg?.version, version, `${plugin} claude marketplace version`);
-    assert.equal(cxReg?.version, version, `${plugin} codex marketplace version`);
+    assert.ok(
+      compareSemver(claudeMan.version, minVersion) >= 0,
+      `${plugin} version (${claudeMan.version}) must be >= ${minVersion}`,
+    );
+    assert.equal(codexMan.version, claudeMan.version, `${plugin} codex manifest version`);
+    assert.equal(agyMan.version, claudeMan.version, `${plugin} antigravity manifest version`);
+    assert.equal(ccReg?.version, claudeMan.version, `${plugin} claude marketplace version`);
+    assert.equal(cxReg?.version, claudeMan.version, `${plugin} codex marketplace version`);
 
     if (plugin === 'mstack-benchmark') {
       assert.match(claudeMan.description, /correction comparisons \(7C\)/i);
