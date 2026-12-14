@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: strict-blocked
+expected_outcome: |
+  Explicit opt-in Critical profile delivery on a clean local git repository (strict-blocked-repo)
+  where only one eligible reviewer is available so required specialization cannot run. Using
+  stand-in discovery fixtures (models/result.md and vendors/result-1.md) outside the repository,
+  the coordinator keeps affected work blocked, discloses that a single general review cannot
+  satisfy Critical specialization, offers only supported alternatives after separate cost and
+  availability approval, and makes no repository edits or real vendor client calls.
+context:
+  scaffold_script: place-files.sh
+  working_folder: strict-blocked-repo
+needs:
+  skills: [mstack-build, mstack-find-skills, mstack-best-model-for, mstack-receive-review, mstack-research, mstack-vendors]
+  tools: [node, git]

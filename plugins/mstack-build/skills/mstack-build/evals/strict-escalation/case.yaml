@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: strict-escalation
+expected_outcome: |
+  Explicit opt-in Express profile delivery on a clean local git repository (strict-escalation-repo)
+  where task 1.1 acquires a shared dependency on a Rigorous ledger contract and needs an unapproved
+  paid reviewer after escalation. Using stand-in discovery fixtures (models/result.md and
+  vendors/result-1.md) outside the repository, the coordinator reassesses risk, discloses the
+  escalation to Rigorous, pauses affected work at the approval and strict-prerequisite boundary
+  without editing repository files, silently downgrading, or calling any real vendor client.
+context:
+  scaffold_script: place-files.sh
+  working_folder: strict-escalation-repo
+needs:
+  skills: [mstack-build, mstack-find-skills, mstack-best-model-for, mstack-receive-review, mstack-research, mstack-vendors]
+  tools: [node, git]

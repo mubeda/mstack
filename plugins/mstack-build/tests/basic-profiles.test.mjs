@@ -602,8 +602,7 @@ test('gates: SKILL.md stays within 24,000 bytes, places Opt-in profile execution
   assert.ok(chooseWriterIdx > profileExecIdx, 'Opt-in profile execution must sit before Choosing who writes the code');
 
   const execBlock = text.slice(profileExecIdx, chooseWriterIdx);
-  assert.match(execBlock, /`Express`/);
-  assert.match(execBlock, /`Standard`/);
+  assert.match(execBlock, /explicit delivery profile request/i);
   assert.match(execBlock, /`references\/profile-execution\.md` › `Delivery gates`/);
   assert.match(execBlock, /`Profile execution`/);
 
@@ -726,7 +725,7 @@ test('gates: profile-execution pins gate order, direct 5A risk use without advic
   assert.match(gatesSec, /one choice for all work/i);
   assert.match(gatesSec, /file-injected|repository files/i);
   assert.match(gatesSec, /no model override/i);
-  assert.match(gatesSec, /no automatic escalation/i);
+  assert.match(gatesSec, /escalat.*without authorizing new actions|affected tasks escalate/i);
   assert.match(gatesSec, /never let.*profile.*select layout|layout.*independent/i);
   assert.match(gatesSec, /never.*commit|cannot.*commit/i);
   assert.match(gatesSec, /pause affected work for reassessment/i);
@@ -1305,9 +1304,9 @@ test('install: versions are bumped consistently above 0.1.7 / 0.20.11, mstack-au
     'README must explicitly state optional build delivery specialization while keeping advisory and review defaults unchanged',
   );
 
-  // Dedicated 5B profile execution section in README
-  const profSecMatch = readme.match(/### Opt-in Express and Standard delivery profiles and rollback[\s\S]*?(?=\n### |\n## |$)/);
-  assert.ok(profSecMatch, 'README must include Opt-in Express and Standard delivery profiles and rollback section');
+  // Dedicated delivery profiles section in README (updated for 5C while retaining all 5B guarantees)
+  const profSecMatch = readme.match(/### Opt-in delivery profiles, escalation and rollback[\s\S]*?(?=\n### |\n## |$)/);
+  assert.ok(profSecMatch, 'README must include Opt-in delivery profiles, escalation and rollback section');
   const profSec = profSecMatch[0];
   assert.match(profSec, /opt-in/i);
   assert.match(profSec, /Express/);
