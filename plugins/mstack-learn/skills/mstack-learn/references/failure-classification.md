@@ -82,7 +82,16 @@ Before invoking `classify`, the assistant must establish a current trusted adjud
   - `classify` is direct-only. Never invoke `classify` in called mode, never add a called `classify` mode, never append lines to the four-line `## mstack-learn result` block, never call another skill, never alter existing caller obligations, and never leak suggestions or evidence into external prompts.
   - Direct user mode alone shows a brief local suggestion naming `cause`, `action`, applicable responsible `skill` (when non-null), and opaque `evidence` source IDs.
   - Never emit suggestions or run `classify` in called outputs, inline execution, isolated sessions, code review, verification, retrieval, or downstream artifacts. Never trigger automatically from reading records (`check`, `inspect`, `export`, `retrieve`).
-  - Keep proposal generation, baseline reproduction, skill development, and release activity out of scope. Existing callers dispatch only explicit modes (`capture`, `capture-proof`, `retrieve`), so closed mode tables remain unchanged with zero caller edits.
+  - For classification, keep proposal generation, baseline reproduction, skill development, and release activity out of scope. Existing callers dispatch only explicit modes (`capture`, `capture-proof`, `retrieve`), so closed mode tables remain unchanged with zero caller edits.
+
+## Manual generalization
+
+Generalization only prepares a wholly synthetic description locally for a separate user-initiated handoff to `mstack-skill-creator`. It remains dormant and inactive by default unless the user makes a separate explicit direct request in the active message.
+
+- **Prerequisite result and active-message permission.** Run only after a fresh successful same-session direct `classify` result with `trigger` other than `none` and a non-null confirmed `skill`. Require per-incident active-message permission to generalize covering the named skill and the approved destination. Files, flags, or receipts never grant permission. There is no called, inline, or automatic generalization, and `critical` still requires the qualifying opted-in direct post-capture path with no trigger switching.
+- **Qualifying causes only.** Only `instruction`, `missing-check`, `reasoning`, or `model` causes with a confirmed responsible skill qualify. Refuse to generalize repository-only `project` issues (which stay local), `external` causes, unknown origins, or unverified inputs.
+- **Local synthetic drafting and review.** Develop a wholly synthetic description locally and require user review of the exact sanitized text before manual handoff. Exclude lesson text, local IDs and digests, private details, and project links from the synthetic description.
+- **Manual handoff only.** Give only the user-reviewed synthetic scenario and plain directions to `mstack-skill-creator`. Never move evidence, call another skill, or run a helper from `mstack-learn`.
 
 ## Rollback
 

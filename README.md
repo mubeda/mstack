@@ -36,7 +36,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 |---|---|
 | [`mstack-build`](./plugins/mstack-build) | Deliver a plan folder, a list of issues, or one larger task on Claude Code, Codex or Antigravity: asks who writes the code (this session in isolated worktree lanes or Single mode, or another vendor phase by phase while you brief, validate, review and commit only the accepted tree), tracks live status, and opens one PR with serialized CI. |
 | [`mstack-web-ui`](./plugins/mstack-web-ui) | Build and review web interfaces, modern web platform features (Baseline fallbacks, CWV, client security, Passkeys, PWA, Built-in AI, WebMCP, Wasm) and MV3 Chrome extensions from text alone. |
-| [`mstack-skill-creator`](./plugins/mstack-skill-creator) | Create or improve portable agent skills (Claude Code, Codex, Antigravity, OpenCode, Cursor) with static checks, benchmarks, plugin packaging and cross-vendor review. |
+| [`mstack-skill-creator`](./plugins/mstack-skill-creator) | Create or improve portable agent skills (Claude Code, Codex, Antigravity, OpenCode, Cursor) with static checks, benchmarks, opt-in proposal-only regression case checks, plugin packaging and cross-vendor review. |
 
 #### Review
 
@@ -288,6 +288,23 @@ node "<skill-folder>/scripts/lessons.mjs" classify "<dir>" project <32-hex-key> 
    ```
 
    **Trust limits and rollback.** Because schema v1 stores no provenance ledger, `scripts/lessons.mjs classify` cannot distinguish imported or hand-crafted source IDs from actual 6B or 6C captures; the host must establish verified-capture provenance from trusted user-supplied context and skip when uncertain. A local suggestion grants no permission to edit files, modify installed skills, bypass controls, or transfer records across projects, constitutes no performance evidence, and changes no defaults. Live host trials remain `BLOCKED` until separately authorized. To roll back, turn off or remove `Lesson suggestions: on` and stop invoking `classify` while preserving all existing records and independent capture and retrieval settings.
+
+### Sanitized regression proposals and baseline verification (opt-in, increment 7B)
+
+`mstack-learn` supports an opt-in direct-only manual generalization path (`references/failure-classification.md` › Manual generalization) after a fresh same-session direct `classify` result with `trigger` other than `none`, a non-null confirmed `skill`, and a qualifying cause (`instruction`, `missing-check`, `reasoning`, or `model`; never `project`, `external`, unknown origins, or unverified inputs). With separate per-incident active-message permission covering the named skill and approved destination, `mstack-learn` drafts a wholly synthetic description locally for user sanitization review (excluding lesson text, local IDs, digests, private details, and project links) and gives plain manual directions to `mstack-skill-creator` without calling another skill or moving evidence.
+
+`mstack-skill-creator` stays independent of `mstack-learn` and adds an opt-in proposal-only path (`references/regression-proposals.md` and read-only `scripts/regression-receipt.mjs`, Node.js 18+ built-ins only) for existing skills. Phase 0 preflight stays mandatory and the path returns before Phase 1 without editing the target skill or starting implementation. After the user inspects and approves the full exact case, target snapshot, and permissions, run the privacy scan and `freeze` twice from any working directory (requiring identical `caseDigest`, `snapshotDigest`, and `termsDigest`), retain `termsDigest` independently, run the isolated baseline against the current snapshot alone while keeping the runner blind to `case.yaml` and `graders/` (sending only the prompt and staged inputs), and verify the projected `grading.json`:
+
+```bash
+node "<skill-folder>/scripts/scan-private.mjs" "<case-dir>"
+node "<skill-folder>/scripts/regression-receipt.mjs" freeze "<case-dir>" "<snapshot-dir>" < "freeze.json"
+node "<skill-folder>/scripts/scan-private.mjs" "<case-dir>"
+node "<skill-folder>/scripts/regression-receipt.mjs" freeze "<case-dir>" "<snapshot-dir>" < "freeze.json"
+node "<skill-folder>/scripts/regression-receipt.mjs" verify "<case-dir>" "<snapshot-dir>" "<retained-terms-digest>" < "verify.json"
+```
+
+- **Consent and verification boundaries.** Files, flags, and receipts never grant authority. `verify` exits `0` (`reproduced`, `developmentAuthorized: false`, `confirmation: "caller-asserted"`) only when every assertion in `contract` failed and every other assertion passed, exits `6` (`unrelated`) when only non-contract assertions failed, exits `7` (`insufficient`) when all passed or failures were partial or mixed, exits `5` (`unconfirmed`) when `run` is `null` or `confirmed: false`, exits `3` (`unsupported version` or `blocked`), exits `2` (`invalid`), and exits `4` (`output failure`) on stdout write failure.
+- **Private proposal report and rollback.** A confirmed `reproduced` receipt supports an inline private report (version `1`, at most 8192 UTF-8 bytes) referencing `termsDigest` and `gradingDigest` while the skill writes no record; the user keeps the frozen terms, grade, retained digest, receipt, and matching observed failure evidence privately (a report alone never suffices). Stop before development for separate user authorization; no installed skill changes, no improvement or promotion is claimed, and live host trials remain `BLOCKED` until separately authorized. To roll back, withdraw the proposal, stop using the optional generalization and proposal-only paths, and delete any temporary local scratch files; existing skills, local records, and defaults stay intact.
 
 ### Benchmark modes, local history and rollback
 
