@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkScenarioCoverage } from './scenario-coverage.mjs';
 
 const dir = process.argv[2];
 if (!dir) { console.error('usage: node check-plan.mjs <plan-folder>'); process.exit(2); }
@@ -26,13 +27,23 @@ const execute = read('execute-plan.md');
 for (const [name, text] of [['spec.md', spec], ['plan.md', plan], ['progress.md', progress], ['execute-plan.md', execute]]) {
   if (text === null) fail(`missing ${name}`);
 }
+const coreFilesExist = spec !== null && plan !== null && progress !== null && execute !== null;
+const coverage = coreFilesExist ? checkScenarioCoverage(dir, { planning: true }) : null;
+const appendCoverageProblems = () => {
+  if (!coverage || coverage.mode === 'legacy') return;
+  for (const e of coverage.errors) fail(`scenario coverage: ${e}`);
+  if (coverage.missing.length) fail(`scenario coverage: missing assignments for ${coverage.missing.join(', ')}`);
+};
 const phaseDir = join(dir, 'phases');
 const phaseNames = existsSync(phaseDir) ? readdirSync(phaseDir).filter((f) => f.endsWith('.md')).sort() : [];
 const phaseFiles = phaseNames.filter((f) => /^PHASE-\d{2}-[a-z0-9-]+\.md$/.test(f));
 if (!phaseFiles.length) fail('no phase files named phases/PHASE-NN-<slug>.md');
 // A misnamed phase file would be skipped, and its tasks with it, so it is an error, never ignored.
 for (const f of phaseNames) if (!phaseFiles.includes(f)) fail(`phases/${f}: name must be PHASE-NN-<slug>.md (two digits, then lowercase letters, digits and hyphens)`);
-if (problems.length) finish();
+if (problems.length) {
+  appendCoverageProblems();
+  finish();
+}
 
 // plan.md
 for (const h of ['Goal', 'Global constraints', 'Review focus', 'Out of scope', 'Sources', 'Stack and commands',
@@ -300,6 +311,7 @@ for (const [name, text] of [['plan.md', plan], ['progress.md', progress], ['exec
   if (left.length) fail(`${name}: unfilled placeholder${left.length > 1 ? 's' : ''} ${left.join(', ')}`);
 }
 
+appendCoverageProblems();
 finish();
 
 function finish() {

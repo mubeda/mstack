@@ -22,7 +22,7 @@ Phase numbers start at 01 and use two digits. A slug is lowercase, hyphenated, a
 
 1. A task ID is `<phase>.<n>`, for example `1.1`, `1.2`, `2.1`. The phase number has no leading zero inside a task ID.
 2. A task heading is exactly `### Task <ID>: <title>`, so tools that slice a plan by task heading find every task.
-3. IDs are never renumbered once the plan is Approved. A task added later takes the next free number in its phase. A removed task stays in `progress.md` with the note "removed" and is never reused.
+3. IDs are never renumbered once the plan is Approved. A task added later takes the next free number in its phase. A removed task stays in `progress.md` with the note "removed" (in `Scenario coverage: v1` plans, leading `removed: <reason>`) and is never reused.
 4. Requirement IDs (`R1`, `R2`) and decision IDs (`D1`) come from `spec.md` and keep its numbering.
 
 ## plan.md
@@ -71,7 +71,7 @@ Phases in the same round run in parallel. A phase depends only on phases in earl
 | `src/reset/token.ts` | create | 1 | `npm test -- token` |
 
 Every file the plan creates, modifies or deletes, and every external change (a migration, a setting,
-a dependency), appears once, with exactly one owning phase.
+a dependency), appears once, with exactly one owning phase. Check every existing path.
 
 Shared files reserved for the executor: <lockfiles, changelogs, docs indexes, progress.md>.
 Parallel conflicts: "none" or, for each round with more than one phase, the paths two phases share
@@ -82,7 +82,13 @@ and the sequencing rule that keeps them apart.
 |---|---|
 | R1 | 1.1, 1.2 |
 
-Every requirement in the spec appears here. A Could requirement may map to "not planned: <reason>".
+Every requirement in the spec appears here and maps to at least one task, and every Review focus item is pinned by a test in a named task. A Could requirement may map to "not planned: <reason>" (for a `Scenario format: v1` spec, requirement-level "not planned" never waives active scenarios; each excluded scenario still requires its own approved row in `## Scenario exclusions`).
+
+## Scenario exclusions
+| ID | Date | Reason | Approval |
+|---|---|---|---|
+
+Required for `Scenario coverage: v1` plans, even when empty (keep header and separator rows). Omit for unmarked legacy plans.
 
 ## End-to-end verification
 The checks that prove the whole plan worked, taken from the spec's Verification section, each a
@@ -150,6 +156,7 @@ Steps
 8. **Done when.** A command and its expected result, or an observable result with how to observe it. A task without one is not scoped yet.
 9. **Steps.** Each step is one action with a checkable result. Every command step has an `Expected:` line. Steps name signatures and exact values, not full code bodies, except where the exact text is the deliverable.
 10. **Approved models.** Optional, directly after Tier, at most once per task. Include it only when the user said yes to a flagged model for this task in a question of its own or named that model in the conversation. It covers only the models it names and only this task. A task without this line holds no approval, so an executing workflow asks before using a flagged model as its own rules say.
+11. **Scenarios (`Scenario coverage: v1` plans only).** Required in every task's metadata (before `Steps`, outside fenced code blocks) when the plan targets a `Scenario format: v1` spec: exactly one anchored line `- Scenarios: R1-S1, R1-S2` (comma-separated active scenario IDs, each owning requirement listed in `- Satisfies:`) or `- Scenarios: none (support)` for support tasks. Multiple tasks may map to the same scenario ID. Omit in unmarked legacy plans.
 
 ## progress.md
 
@@ -183,11 +190,42 @@ Exactly three states, the same three `mstack-build` shows in its status table.
 
 | State | Meaning |
 |---|---|
-| Open | Not started, blocked, removed or dropped. The note says which, and why |
+| Open | Not started, blocked, removed or dropped. The note says which, and why (in `Scenario coverage: v1` plans, only a leading `dropped: <reason>` or `removed: <reason>` marks a disposed task; non-disposition notes such as `blocked: 1.2 dropped` must not start with `dropped` or `removed`) |
 | In progress | Someone is working on it, or it is in review or a fix round |
 | Closed | Its Done when ran green, its review findings are resolved, and the evidence is in the log |
 
-A dropped task needs the user's recorded decision in the log. A dropped or removed task does not unblock the tasks that depend on it.
+A dropped task needs the user's recorded decision in the log. A dropped or removed task does not unblock the tasks that depend on it. In `Scenario coverage: v1` plans, a dropped or removed task keeps State `Open` with leading Note `dropped: <reason>` (task definition kept in its phase file) or `removed: <reason>` (task definition deleted from its phase file, progress row retained) and a matching log line `- <yyyy-mm-dd> <hh:mm> <task-id> dropped|removed. User decision: <reason>`. Whole-phase drops dispose every task of the phase the same way. A previously dropped task may be restored with `- <yyyy-mm-dd> <hh:mm> <task-id> reinstated. User decision: <reason>` (newest decision wins) and clearing its `dropped:` Note; reinstatement applies to dropped tasks only, and removed task IDs are never reused.
+
+## Scenario coverage
+
+Plans created from a `Scenario format: v1` specification account for every active scenario ID in `spec.md` through either an unblocked retained task or an explicit approved exclusion.
+
+### Signals and legacy detection
+
+A plan is recognized as `v1` when any of four anchored signals appears outside fenced code blocks in its specified location (never matched inside inline code, mid-line prose, or fenced examples):
+
+1. `Scenario coverage: v1` on its own line in `plan.md` before the first `## ` heading.
+2. `Scenario coverage required: v1` on its own line in `execute-plan.md`.
+3. Exact level-two heading `## Scenario exclusions` in `plan.md`, holding `| ID | Date | Reason | Approval |` and a 4-column separator row even when empty.
+4. Exactly one `- Scenarios: <ID list>` or `- Scenarios: none (support)` line at the start of a line inside each task's metadata (before `Steps`) in every present in-folder phase file listed in `plan.md` › `## Phases`.
+
+Only complete absence of all four signal kinds means `legacy`, regardless of `spec.md` format or legacy `Satisfies:` text (legacy `Satisfies:` text is never a marker). Partial markers, misplaced or duplicated markers, or unsupported versions (such as `v2`) fail closed.
+
+### Inventory, Draft planning, dispositions and exclusions
+
+- **Inventory, phase identity and Draft planning.** A `v1` plan requires a complete `Scenario format: v1` `spec.md` (same snapshot validation rules as `mstack-write-specs`) whose sha256 matches `progress.md` › `Spec:`. Phase identity must agree across `plan.md` › `## Phases` table numbers (unique, no duplicates), `phases/PHASE-NN-<slug>.md` file names, task `<phase>.<n>` ID prefixes, and `progress.md` `Phase` columns. Under `--planning`, a Draft `v1` spec is allowed only for a Draft plan whose `plan.md` header includes `Draft planning: approved YYYY-MM-DD`. Execution never runs against a Draft spec or Draft plan.
+- **Dispositions, blocked dependents, reinstatement and remapping.** Only a leading `dropped:` or `removed:` Note marks a disposed task (non-leading notes such as `blocked: 1.2 dropped` stay non-disposed). Dropped and removed tasks never count toward scenario coverage and never unblock tasks that depend on them. A non-Closed retained task depending on a disposed task loses its scenario assignments and is reported separately in `blocked` (`<task-id>: [<blocking-dep-id>, ...]`); it raises an error only when any of its mapped scenarios is neither covered elsewhere by an unblocked retained task nor validly excluded. Missing or malformed dependency definitions always fail as errors, and task readiness never changes. Reinstatement (`<task-id> reinstated. User decision: <reason>`, newest decision wins) applies to dropped tasks only; removed task IDs are never reused. Remapping a scenario to an unblocked retained task restores coverage. Missing scenario IDs are computed from the `spec.md` inventory even alongside disposition errors.
+- **Explicit exclusions.** Each row in `## Scenario exclusions` (`| R1-S2 | 2026-12-13 | Separate change | P7 |`) requires an active scenario ID (never retired, unknown, duplicate, or conflicting with a retained task assignment), a valid canonical `YYYY-MM-DD` date, a non-empty reason, and a unique `P<n>` decision reference matching a unique entry outside fences in `plan.md` › `## Decisions` whose full text after `- P<n>. ` is exactly `User approved exclusion of <ID> on <YYYY-MM-DD>.` (no substring, quote, or rejected-proposal wrapper). Requirement-only `not planned` rows in `## Traceability` never waive active scenarios. Manual verification of user approval is still required before relying on an exclusion.
+
+### Checker CLI
+
+From the project root, run the read-only local script shipped in the installed skill folder (`mstack-plan` or `mstack-build`, Node.js built-ins only):
+
+```bash
+node <skill-folder>/scripts/scenario-coverage.mjs [--planning] <plan-folder>
+```
+
+It prints JSON `{mode, inventory, assignments, dropped, blocked, exclusions, missing, errors}` in stable ASCII order and exits `0` for valid `v1` or `legacy`, `1` on missing scenarios or invalid documents, and `2` on CLI misuse or unreadable paths. Pass `--planning` only during planning checks; omit it during execution.
 
 ### Who writes it
 
@@ -216,7 +254,7 @@ Every takeover writes the `Executor:` header and one executor log line (`Executo
 
 ## Resume and staleness
 
-1. Before executing, compute the sha256 of `spec.md` and compare its first 12 hex digits with the `Spec` line of `progress.md`. A mismatch means the spec changed after planning. Stop and ask the user whether to re-plan the affected phases or continue on the old plan.
+1. Before executing, compute the sha256 of `spec.md` and compare its first 12 hex digits with the `Spec` line of `progress.md`. A mismatch means the spec changed after planning. For a `Scenario coverage: v1` plan (any of the four signals present), a stale hash blocks execution pending re-plan and fresh re-approval (never offer to continue on the old plan). For an unmarked legacy plan, stop and ask the user whether to re-plan the affected phases or continue on the old plan.
 2. A plan whose status is Draft is not executed. Ask the user to approve it first, or to run `mstack-plan` again to finish it.
 3. Resume on the branch in the `Branch` line when it has one, instead of creating a new branch.
 4. A Closed task is never redone, but check first that its work is on that branch: `git merge-base --is-ancestor <last logged commit> HEAD`. When it is not, because `mstack-build` closed the task and stopped before integrating it, bring the logged commits in from the logged branch (`git cherry-pick <first>^..<last>`). When that branch is gone, set the task back to In progress and log why.
@@ -234,3 +272,5 @@ A progress file or start file that names one of the three older pre-six workflow
 A plan folder written before `mstack-receive-review` existed holds a copy of the review rules, `receiving-review.md`, and its `execute-plan.md` still points inline execution at that copy; the copy keeps working, with the older rules. `mstack-build` loads `mstack-receive-review` and ignores the copy.
 
 A plan written before the approval line existed holds no approval, and no old value counts as an approval. A progress file without a `Written by:` line, or a Closed log line without `Executed by:`, records its writers or executors as `unknown`; a reader passes that on as `Writers: unknown` and never replaces it with a guess from the Owner column or the host. A progress file without a `Code writer:` line and without one of the six old names asks who writes the code.
+
+An unmarked legacy plan written before `Scenario coverage: v1` stays on the legacy execution path with all Closed tasks, approvals, writers and costs preserved. After existing intake, approval and hash gates pass and before starting work, an executor offers a voluntary upgrade to `Scenario coverage: v1` once (skipping the offer if `progress.md` › `## Log` already contains `Scenario upgrade declined.` or the caller start file already passed a decline in this run). On yes, pause execution without modifying code and refer the user to `mstack-plan` to create a new Draft `v1` plan requiring fresh approval. On decline, append only `- <yyyy-mm-dd> <hh:mm> Scenario upgrade declined.` to `progress.md` › `## Log` at the first authorized progress write (when declining in `execute-plan.md` before handing off to `mstack-build`, pass that decline to `mstack-build` so it skips repeating the offer and logs the line once at its first authorized progress write), skip repeat offers on resume, and continue legacy execution unchanged. For a `Scenario coverage: v1` plan, a stale `spec.md` sha256 blocks execution pending re-plan and re-approval, whereas unmarked legacy plans keep the existing re-plan-or-continue question unchanged.

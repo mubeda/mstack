@@ -27,7 +27,7 @@ The deliverable is one validated integration branch (and one PR with serialized 
 | `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching lanes/phases | Open choices; external facts; web UI |
 | `references/follow-up-issues.md`, `references/plan-format.md` | You | §9 deferred follow-ups; `mstack-plan` folders |
 | `references/codegraph.md` | You only (never briefs) | §1, once, before reading code |
-| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs` | You | §0 preflight; §3 lane check (session writes) |
+| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs` | You | §0 preflight & read-only coverage check; §1/§§6–7 plan coverage; §3 lane check (session writes) |
 
 ## Host table
 
@@ -90,7 +90,8 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
    - **Row 6 (`-led-dev` on its own host):** -> `inferred way vendor writes`.
    - **Row 7 (six-workflow name on another host):** -> `ask (the folder was run from <host>)`.
 
-3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** Skip this step for a plan folder with no work: reply with the line of `### No work to deliver (read-only)` instead. Otherwise, still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> stop and ask whether to re-plan or continue; note `Branch:` if present.
+3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** Skip this step for a plan folder with no work: reply with the line of `### No work to deliver (read-only)` instead. Otherwise, still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> for a `Scenario coverage: v1` plan (any of the four signals present) block execution pending re-plan and fresh re-approval, and for an unmarked legacy plan stop and ask whether to re-plan or continue; note `Branch:` if present.
+4. **Scenario coverage read-only check (`references/plan-format.md` › `## Scenario coverage`).** Still writing nothing (keep any legacy upgrade offer out of read-only §0 intake): run `node <skill-dir>/scripts/scenario-coverage.mjs <plan-folder>` (without `--planning`). Require a supported local reader before any scenario-aware work and on resume; if the reader is missing or unsupported for a scenario-aware plan, block and stop without editing any file. If `mode` is `v1` and `missing` or `errors` is non-empty, report the missing scenario IDs and diagnostics and block before starting work.
 
 ### Choosing who writes the code (still read-only)
 

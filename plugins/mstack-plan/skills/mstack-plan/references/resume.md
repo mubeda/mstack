@@ -39,3 +39,17 @@ This check applies when `execute-plan.md`'s section 4 (`### After the last task`
 3. On an explicit yes, read `references/old-start-file.md` › `## Section 4: Inline review step (Vendor: all + R7)` and replace **only** the `Look up reviewer models`, `Offer or fall back` and `Run the final block` bullets of `execute-plan.md` (preserving `<base>` and `<plan-folder>` from the saved start file in the fenced review prompt and `git diff` command), then append one log entry to `progress.md` recording the migration (this edit does not set an Approved plan back to Draft). On no, leave `execute-plan.md` untouched and continue.
 
 When none of the three triggers matches (the file already names `mstack-build`, holds none of the six old workflows, has no auto-switching failure bullet, and already uses `Vendor: all` without `never offer \`antigravity\``), leave `execute-plan.md` untouched and add no migration entry to `progress.md`.
+
+## Voluntary upgrade of a legacy plan to `Scenario coverage: v1`
+
+Upgrade an unmarked legacy plan folder only when the user explicitly opts in (including when an executor paused after the user accepted the one-time upgrade offer). Never upgrade silently or after a decline.
+
+1. **Approved `v1` source required.** Confirm the source `spec.md` is an Approved `Scenario format: v1` specification. If the spec is still unversioned legacy, refer the user to `mstack-write-specs` for a voluntary spec upgrade first.
+2. **Scope to a new Draft plan.** Create a new Draft plan (`Status: Draft` in `plan.md`, `Plan status: Draft` in `progress.md`, refreshed `Spec:` sha256 matching the approved `v1` `spec.md`) with all four anchored `Scenario coverage: v1` signals (`Scenario coverage: v1`, `Scenario coverage required: v1`, `## Scenario exclusions`, and `- Scenarios:` on every task).
+3. **Preserve history, approvals, writers and costs.** Keep all prior approvals as dated history without widening prior approval scope, preserve every `Closed` task and its task ID without renumbering or redoing it, and retain all existing `## Log` entries, `Written by:`, `Executed by:`, `Executor:`, `Code writer:`, `Branch:`, and recorded model approvals and costs.
+4. **Mapping-only additions for Closed tasks.** For already-`Closed` tasks, add only their `- Scenarios:` metadata line matching the behavior already delivered; never rewrite their steps or reopen them. Map remaining `Open` and `In progress` tasks or record explicit user-approved exclusions in `## Scenario exclusions` and `## Decisions`.
+5. **Validate and require fresh approval.** Run `node <skill-folder>/scripts/check-plan.mjs <plan-folder>` (which runs `scripts/scenario-coverage.mjs --planning`) until it exits 0, complete plan review if needed, and require fresh explicit user approval before setting `Status: Approved <yyyy-mm-dd>` and resuming execution.
+
+## Stale `spec.md` sha256 on resume
+
+For a `Scenario coverage: v1` plan (any of the four signals present), a mismatch between `spec.md`'s sha256 and `progress.md` › `Spec:` blocks execution until the affected phases are re-planned, validated with `check-plan.mjs`, and freshly re-approved. Unmarked legacy plans keep the existing re-plan-or-continue choice unchanged.

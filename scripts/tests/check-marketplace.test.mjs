@@ -520,6 +520,18 @@ test('focus-map.mjs missing in mstack-benchmark', () => {
   fails(run(root), 'focus-map.mjs', 'missing');
 });
 
+test('scenario-coverage.mjs drifts in mstack-build', () => {
+  const root = tree();
+  edit(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-coverage.mjs', (text) => `${text}\n// drift\n`);
+  fails(run(root), 'scenario-coverage.mjs', 'mstack-plan');
+});
+
+test('scenario-coverage.mjs missing in mstack-build', () => {
+  const root = tree();
+  rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-coverage.mjs'));
+  fails(run(root), 'scenario-coverage.mjs', 'missing');
+});
+
 test('mstack-build host file missing', () => {
   const root = tree();
   rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-codex.md'));

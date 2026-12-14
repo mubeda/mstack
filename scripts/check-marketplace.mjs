@@ -121,12 +121,23 @@ for (const [file, title] of [
   assert.equal(firstLine, expected, `mstack-build: ${file} must start with "${expected}"`);
 }
 
-// mstack-plan writes plans in the format mstack-build reads, so plan-format.md ships identically in both.
+// mstack-plan writes plans in the format mstack-build reads, so plan-format.md and scenario-coverage.mjs ship identically in both.
 // The review rules live only in mstack-receive-review, which both load.
 {
   const path = (n) => `plugins/${n}/skills/${n}/references/plan-format.md`;
   assert(existsSync(resolve(root, path('mstack-build'))), 'mstack-build: references/plan-format.md is missing; copy mstack-plan\'s');
   assert.equal(read(path('mstack-build')), read(path('mstack-plan')), 'plan-format.md differs between mstack-plan and mstack-build; edit every copy');
+}
+{
+  const src = resolve(root, 'plugins/mstack-plan/skills/mstack-plan/scripts/scenario-coverage.mjs');
+  const dst = resolve(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-coverage.mjs');
+  assert(existsSync(src), 'mstack-plan: scripts/scenario-coverage.mjs is missing');
+  assert(existsSync(dst), 'mstack-build: scripts/scenario-coverage.mjs is missing; copy mstack-plan\'s scripts/scenario-coverage.mjs');
+  assert.equal(
+    Buffer.compare(readFileSync(dst), readFileSync(src)),
+    0,
+    'mstack-build: scripts/scenario-coverage.mjs differs from mstack-plan/scripts/scenario-coverage.mjs; keep byte-identical'
+  );
 }
 
 // mstack-benchmark ships a byte-identical local copy of mstack-code-review's specialize.mjs as focus-map.mjs.

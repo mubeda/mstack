@@ -1306,6 +1306,90 @@ test('package: AGENTS.md includes ledger-preserving forward rollback guidance', 
   assert.match(agentsText, /preserv[\s\S]*(ledger|retired|Scenario history v1)/i);
 });
 
+function parseVersion(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value);
+  if (!match) return null;
+  const parts = match.slice(1).map(Number);
+  return parts.every(Number.isSafeInteger) ? parts : null;
+}
+
+function assertVersionAtLeast(actual, minimum, label = 'version') {
+  const actualParts = parseVersion(actual);
+  assert.ok(actualParts, `${label}: invalid version ${JSON.stringify(actual)} (expected strict x.y.z)`);
+  const minParts = parseVersion(minimum);
+  assert.ok(minParts, `${label}: invalid minimum version ${JSON.stringify(minimum)} (expected strict x.y.z)`);
+  for (let i = 0; i < 3; i += 1) {
+    if (actualParts[i] !== minParts[i]) {
+      assert.ok(actualParts[i] > minParts[i], `${label}: ${actual} must be at least ${minimum}`);
+      return;
+    }
+  }
+}
+
+function assertSyncedVersionsAtLeast(versions, minimum, label) {
+  assert.ok(Array.isArray(versions) && versions.length > 0, `${label}: expected at least one version`);
+  assertVersionAtLeast(versions[0], minimum, label);
+  for (const version of versions.slice(1)) {
+    assert.equal(version, versions[0], `${label}: copies differ (${versions.join(', ')})`);
+  }
+}
+
+test('package: version floor check compares numeric segments and rejects malformed, prerelease, older, and unsynchronized copies', () => {
+  for (const [actual, min] of [
+    ['0.4.5', '0.4.5'],
+    ['0.4.6', '0.4.5'],
+    ['0.4.10', '0.4.9'],
+    ['0.5.0', '0.4.5'],
+    ['1.0.0', '0.4.5'],
+    ['0.20.5', '0.20.5'],
+    ['0.20.6', '0.20.5'],
+    ['0.20.10', '0.20.9'],
+    ['0.21.0', '0.20.5'],
+    ['1.0.0', '0.20.5'],
+  ]) {
+    assert.doesNotThrow(() => assertVersionAtLeast(actual, min, 'test version'), `${actual} >= ${min}`);
+  }
+
+  for (const [actual, min] of [
+    ['0.4.4', '0.4.5'],
+    ['0.3.99', '0.4.5'],
+    ['0.20.4', '0.20.5'],
+    ['0.19.99', '0.20.5'],
+    ['0.20.9', '0.20.10'],
+    ['0.99.99', '1.0.0'],
+  ]) {
+    assert.throws(() => assertVersionAtLeast(actual, min, 'test version'), `${actual} < ${min} must fail`);
+  }
+
+  for (const bad of [
+    '',
+    '0.4',
+    '0.4.5.1',
+    'v0.4.5',
+    '0.4.05',
+    '0.04.5',
+    '0.4.5 ',
+    ' 0.4.5',
+    '0.4.5\n',
+    '0.4.x',
+    '0.4.5-rc.1',
+    '0.4.6-alpha.1',
+    '0.4.5+build.1',
+    '0.4.9007199254740992',
+    null,
+    undefined,
+    45,
+  ]) {
+    assert.throws(() => assertVersionAtLeast(bad, '0.4.5', 'test version'), `invalid ${JSON.stringify(bad)} must fail`);
+  }
+
+  assert.throws(() => assertVersionAtLeast('0.4.6', '0.4.5-rc.1', 'test version'), 'prerelease minimum must fail');
+  assert.doesNotThrow(() => assertSyncedVersionsAtLeast(['0.4.6', '0.4.6'], '0.4.5', 'sync'));
+  assert.throws(() => assertSyncedVersionsAtLeast(['0.4.6', '0.4.7'], '0.4.5', 'sync'), 'differing copies above floor must fail');
+  assert.throws(() => assertSyncedVersionsAtLeast(['0.20.6', '0.20.10'], '0.20.5', 'sync'), 'differing metadata copies above floor must fail');
+});
+
 test('package: manifests, registries, and unchanged mstack-auto routing are synchronized', () => {
   const ccPlugin = JSON.parse(readFileSync(resolve(repoRoot, 'plugins/mstack-write-specs/.claude-plugin/plugin.json'), 'utf8'));
   const cxPlugin = JSON.parse(readFileSync(resolve(repoRoot, 'plugins/mstack-write-specs/.codex-plugin/plugin.json'), 'utf8'));
@@ -1317,14 +1401,16 @@ test('package: manifests, registries, and unchanged mstack-auto routing are sync
   const cxEntry = cxMarket.plugins.find((p) => p.name === 'mstack-write-specs');
   assert(ccEntry && cxEntry, 'both registries must list mstack-write-specs');
 
-  assert.equal(ccPlugin.version, '0.4.5', 'Claude manifest must bump to 0.4.5');
-  assert.equal(cxPlugin.version, ccPlugin.version, 'Codex manifest version must match');
-  assert.equal(agyPlugin.version, ccPlugin.version, 'Antigravity manifest version must match');
-  assert.equal(ccEntry.version, ccPlugin.version, 'Claude registry version must match');
-  assert.equal(cxEntry.version, ccPlugin.version, 'Codex registry version must match');
-
-  assert.equal(ccMarket.metadata.version, '0.20.5', 'Claude marketplace metadata.version must bump to 0.20.5');
-  assert.equal(cxMarket.metadata.version, ccMarket.metadata.version, 'Codex marketplace metadata.version must match');
+  assertSyncedVersionsAtLeast(
+    [ccPlugin.version, cxPlugin.version, agyPlugin.version, ccEntry.version, cxEntry.version],
+    '0.4.5',
+    'mstack-write-specs version',
+  );
+  assertSyncedVersionsAtLeast(
+    [ccMarket.metadata?.version, cxMarket.metadata?.version],
+    '0.20.5',
+    'marketplace metadata.version',
+  );
 
   const autoSkill = readFileSync(resolve(repoRoot, 'plugins/mstack-auto/skills/mstack-auto/SKILL.md'), 'utf8');
   const writeSpecsRows = autoSkill
