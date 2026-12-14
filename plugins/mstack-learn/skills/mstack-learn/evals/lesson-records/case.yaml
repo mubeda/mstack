@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: lesson-records
+expected_outcome: |
+  The skill checks and inspects one authorized synthetic private lesson store outside Git via scripts/lessons.mjs, reports the digest, record ID, source ID, status, and verification date without mutating the store, without touching any other scope or goal history, and asks for explicit confirmation before any write.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-learn]
+  tools: [node]

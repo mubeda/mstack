@@ -2,7 +2,7 @@
 
 Daily-driver agent skills, packaged as a plugin marketplace that **Claude Code** and **OpenAI Codex CLI** read natively as a marketplace. **Antigravity** has no marketplace for this repository: it installs each plugin by its address, one `agy plugin install` command per plugin.
 
-One marketplace, one canonical `SKILL.md` per skill, one manifest per host (all 29 plugins run on Claude Code, Codex CLI and Antigravity).
+One marketplace, one canonical `SKILL.md` per skill, one manifest per host (all 30 plugins run on Claude Code, Codex CLI and Antigravity).
 
 The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack).
 
@@ -19,6 +19,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 | [`mstack-sharpen-prompt`](./plugins/mstack-sharpen-prompt) | Reframe and sharpen rough prompts offline before sending them to an AI, returning one ready-to-send prompt without executing the task. |
 | [`mstack-explain-me-better`](./plugins/mstack-explain-me-better) | Explain AI answers and reports in plain everyday language, dropping nothing that matters, with optional `archify` diagrams. |
 | [`mstack-chief-of-staff`](./plugins/mstack-chief-of-staff) | Own a multi-session goal (release, backlog, project) with a wiki of dated claims and commit links, delegating through the other mstack skills. |
+| [`mstack-learn`](./plugins/mstack-learn) | Inspect, export, correct, disable, and delete records in one existing authorized private local lesson store outside Git (schema v1, explicit per-record confirmation, no capture or automatic advice). |
 
 #### Plan
 
@@ -244,6 +245,25 @@ Review my uncommitted changes with claude and codex. Use specialized review for 
 2. **Privacy and isolation.** Every per-vendor prompt file is built before the first reviewer starts. Each reviewer runs read-only in its own session with no conversation text, no sibling focus assignments, and no sibling output while any initial review is active. Unedited reviewer outputs stay in a fresh temporary scratch folder outside the repository, no new durable record or history is written, and `<scratch>/outcomes.jsonl` keeps its unchanged six-key schema.
 3. **Independent installs and rollback.** `mstack-code-review` installs independently on Claude Code, Codex CLI, and Antigravity (via plugin or skills CLI copy or symlink) and requires only `mstack-vendors` and `mstack-best-model-for` (`mstack-receive-review` stays optional, and `mstack-benchmark` is never required). To roll back, switch back to general on the next review because no mode setting or history is persisted. To withdraw the specialization code, revert `mstack-code-review` and `mstack-auto` to predecessor general-only behavior and bump versions forward across all three manifests, both marketplace registries, and `metadata.version` so existing installs upgrade cleanly with prior outputs and history intact.
 
+### Local lesson records (opt-in) and rollback
+
+`mstack-learn` is an optional, standalone skill (inactive by default, requiring no other mstack skill or second vendor client) that inspects, exports, corrects, disables, and deletes records inside one existing authorized private local lesson store outside Git (`references/records.md` and `scripts/lessons.mjs`, Node.js 18+ built-ins and Git only). Goal history remains owned by `mstack-chief-of-staff`, no producer writes lesson stores in 6A (capture begins in 6B), no operation promotes or activates advice, and no automatic retrieval, model change, or cross-project transfer occurs.
+
+From any working directory (quoting the installed `mstack-learn` skill folder path and canonical absolute POSIX directory `<dir>` with exact mode `0700` outside any Git checkout, worktree, or bare repository):
+
+```bash
+node "<skill-folder>/scripts/lessons.mjs" check "<dir>" <project|personal|framework> <32-hex-key>
+node "<skill-folder>/scripts/lessons.mjs" inspect "<dir>" <project|personal|framework> <32-hex-key>
+node "<skill-folder>/scripts/lessons.mjs" export "<dir>" <project|personal|framework> <32-hex-key>
+node "<skill-folder>/scripts/lessons.mjs" disable "<dir>" <project|personal|framework> <32-hex-key> <expected-digest> <id> confirm
+node "<skill-folder>/scripts/lessons.mjs" delete "<dir>" <project|personal|framework> <32-hex-key> <expected-digest> <id> confirm
+node "<skill-folder>/scripts/lessons.mjs" correct "<dir>" <project|personal|framework> <32-hex-key> <expected-digest> <id> confirm < edit.json
+```
+
+1. **Single-scope privacy and local screening.** Each command reads only `<dir>/<scope>-<key>.json` (regular file, same owner, exact mode `0600`, one hard link, no symlinks, at most 1 MiB) and never discovers stores, falls back to another location, or creates missing directories or files (missing stores exit `1` with `no store`). Sanitize lesson text manually before storing or editing; local screening rejects control characters, raw transcripts, URLs, absolute paths, private hosts, email addresses, and common credential shapes on input and output without echoing inputs in errors, and does not guarantee anonymization. Unsupported platforms or filesystems (including Windows) fail closed with exit `4` (`private store unsupported`).
+2. **Explicit confirmation, supersession, and retention.** Pass `confirm` only after explicit user approval for the exact record and operation. `disable` sets `disabled: true` while keeping prior evidence intact (there is no `enable` command in 6A). `correct` marks the prior non-`Superseded` record `Superseded` and appends a fresh random-ID `Candidate` (`sources: []`, `occurrences: 0`, `verifiedOn: null`, carrying `disabled`). `delete` removes the selected record and its text completely (including `Superseded` records) without rewriting other records or prior exports, leaving at most its ID in another record's `supersedes` field. Unknown canonical integer versions exit `3` (`unsupported version`) before v1 field checks and leave the file intact.
+3. **Manual crash recovery outside the CLI and rollback.** Writes serialize compactly (preserving the 1 MiB cap for real growth) and use exclusive `0600` `<file>.lock` and `<file>.stage` siblings with `fsync` and atomic rename. Any leftover `.lock` or `.stage` file blocks reads and writes with exit `3` (`conflict`), and the CLI never auto-recovers leftovers or treats `.stage` as committed data. If stdout fails (for example a closed pipe), the CLI exits `4` with `io error` and no stack trace while closed stderr preserves the original exit code; after any exit `4` on a mutation or output failure, re-run `check` to verify committed state and never retry blindly. After an interruption, recovery is manual outside the CLI: confirm no active writer is running, preserve private copies outside Git if needed, inspect and remove leftover `.lock` and `.stage` files manually, then re-run `check` for the current digest. To roll back, disable or uninstall the optional `mstack-learn` skill; existing private lesson files remain intact for user inspection, export, or deletion with a compatible reader.
+
 ### Benchmark modes, local history and rollback
 
 `mstack-benchmark` supports five opt-in modes (Node.js 18 or later, copy or symlink skill installs; the repository test suite under `plugins/mstack-benchmark/tests/` requires Node.js 18.18 or later for `node --import` preload hooks). Arbitrary code reviews without an explicit matched benchmark comparison request are refused before checking `node --version`, naming `mstack-code-review` without loading it. The fourth and fifth modes, offline matched acceptance comparison (4C) and offline matched profile comparison (5E), are documented in the separate sections below.
@@ -447,6 +467,7 @@ Then run `mstack-setup` in Claude Code: it checks your machine and installs all 
 /plugin install mstack-code-review@mstack
 /plugin install mstack-verify@mstack
 /plugin install mstack-benchmark@mstack
+/plugin install mstack-learn@mstack
 /plugin install mstack-diagnose@mstack
 /plugin install mstack-resolve-merge-conflicts@mstack
 /plugin install mstack-sharpen-prompt@mstack
@@ -502,6 +523,7 @@ codex plugin add mstack-brainstorm@mstack
 codex plugin add mstack-code-review@mstack
 codex plugin add mstack-verify@mstack
 codex plugin add mstack-benchmark@mstack
+codex plugin add mstack-learn@mstack
 codex plugin add mstack-diagnose@mstack
 codex plugin add mstack-resolve-merge-conflicts@mstack
 codex plugin add mstack-sharpen-prompt@mstack
@@ -547,6 +569,7 @@ agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-bra
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-code-review
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-verify
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-benchmark
+agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-learn
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-diagnose
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-resolve-merge-conflicts
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-sharpen-prompt

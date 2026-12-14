@@ -59,6 +59,7 @@ One row per mstack skill. "Next in its chain" names the skill that takes this on
 | Review feedback that has arrived and has to be acted on: reviewer output, bot findings, pull-request comments | `mstack-receive-review` | Claude Code, Codex, Antigravity | | |
 | A session that is ending or pausing with work left, or work to continue from a handoff file | `mstack-handoff` | Claude Code, Codex, Antigravity | | |
 | A goal that takes many sessions and needs one owner who keeps its decisions and history | `mstack-chief-of-staff` | Claude Code, Codex, Antigravity | | |
+| An explicit request to check, inspect, export, correct, disable, or delete records in one existing authorized private local lesson store outside Git. Not multi-session goal history (`mstack-chief-of-staff`) and not capturing, retrieving, or promoting lessons | `mstack-learn` | Claude Code, Codex, Antigravity | | |
 | An answer or report the user could not follow and wants in plain words, or a wish for simple answers from now on | `mstack-explain-me-better` | Claude Code, Codex, Antigravity | | |
 | A product-level plan with no code: an initiative split into ordered epics, for product or management people | `mstack-product-plan` | Claude Code, Codex, Antigravity | `mstack-epic` | |
 | One epic to detail for developers, from a product plan or from chat, with no code | `mstack-epic` | Claude Code, Codex, Antigravity | `mstack-write-specs` | |
