@@ -1254,6 +1254,26 @@ function checkNoGitEntry(dirPath) {
   }
 }
 
+function foldReservedToken(token) {
+  return token.normalize('NFKC').toUpperCase().toLowerCase();
+}
+
+function hasReservedHistoryPath(outPath) {
+  const { root } = path.parse(outPath);
+  const rel = path.relative(root, outPath);
+  const segments = rel ? rel.split(path.sep).filter(Boolean).map(foldReservedToken) : [];
+  for (let i = 0; i + 2 < segments.length; i += 1) {
+    if (
+      segments[i] === '.mstack' &&
+      segments[i + 1] === 'benchmark' &&
+      segments[i + 2] === 'v1'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function exportReportExclusively(outPath, payloadText) {
   if (process.platform === 'win32' || typeof process.getuid !== 'function') {
     throw new ExportError();
@@ -1265,7 +1285,18 @@ export function exportReportExclusively(outPath, payloadText) {
     throw new ExportError();
   }
   const baseName = path.basename(outPath);
-  if (!baseName || baseName === '.' || baseName === '..' || baseName === '.git') {
+  const foldedBase = foldReservedToken(baseName);
+  if (
+    !baseName ||
+    baseName === '.' ||
+    baseName === '..' ||
+    foldedBase === '.git' ||
+    foldedBase === '.lock.json' ||
+    foldedBase === '.lock.guard'
+  ) {
+    throw new ExportError();
+  }
+  if (hasReservedHistoryPath(outPath)) {
     throw new ExportError();
   }
 

@@ -1363,6 +1363,152 @@ test('export: racing two exports to the same target yields one complete success 
   assert.deepEqual(fs.readdirSync(privDir), ['raced-report.json'], 'no temporary files may remain after race');
 });
 
+test('export: blocks reserved .mstack/benchmark/v1 tree, descendants, final target and lock names before staging, while lookalike siblings succeed', (t) => {
+  const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ac-export-1b-guard-')));
+  t.after(() => fs.rmSync(sandbox, { recursive: true, force: true }));
+
+  const envHome = path.join(sandbox, 'active-home');
+  const otherHome = path.join(sandbox, 'other-home');
+  const mkPrivate = (dirPath) => {
+    fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dirPath, 0o700);
+  };
+  mkPrivate(envHome);
+
+  const benchDir = path.join(otherHome, '.mstack/benchmark');
+  const v1Dir = path.join(benchDir, 'v1');
+  const projDir = path.join(v1Dir, 'test-project');
+  const nestedDir = path.join(projDir, 'nested');
+  const existingHistDir = path.join(v1Dir, 'existing-project');
+  mkPrivate(otherHome);
+  mkPrivate(path.join(otherHome, '.mstack'));
+  mkPrivate(benchDir);
+  mkPrivate(v1Dir);
+  mkPrivate(projDir);
+  mkPrivate(nestedDir);
+  mkPrivate(existingHistDir);
+  const untouchedHistPath = path.join(existingHistDir, 'project.json');
+  const untouchedHistBytes = Buffer.from('{"schemaVersion":1,"project":"existing-project","revision":2,"runs":[]}\n');
+  fs.writeFileSync(untouchedHistPath, untouchedHistBytes);
+
+  const targetSelfHome = path.join(sandbox, 'self-home');
+  const targetSelfBench = path.join(targetSelfHome, '.mstack/benchmark');
+  mkPrivate(targetSelfHome);
+  mkPrivate(path.join(targetSelfHome, '.mstack'));
+  mkPrivate(targetSelfBench);
+
+  const mixedCaseHome = path.join(sandbox, 'mixed-case-home');
+  const mixedBenchDir = path.join(mixedCaseHome, '.MSTACK/BenchMark');
+  const mixedV1Dir = path.join(mixedBenchDir, 'V1');
+  const mixedProjDir = path.join(mixedV1Dir, 'test-project');
+  mkPrivate(mixedCaseHome);
+  mkPrivate(path.join(mixedCaseHome, '.MSTACK'));
+  mkPrivate(mixedBenchDir);
+  mkPrivate(mixedV1Dir);
+  mkPrivate(mixedProjDir);
+
+  const mixedSelfHome = path.join(sandbox, 'mixed-self-home');
+  const mixedSelfBench = path.join(mixedSelfHome, '.MSTACK/BenchMark');
+  mkPrivate(mixedSelfHome);
+  mkPrivate(path.join(mixedSelfHome, '.MSTACK'));
+  mkPrivate(mixedSelfBench);
+
+  const longSHome = path.join(sandbox, 'long-s-home');
+  const longSBenchDir = path.join(longSHome, '.m\u017Ftack/benchmark');
+  const longSV1Dir = path.join(longSBenchDir, 'v1');
+  const longSProjDir = path.join(longSV1Dir, 'test-project');
+  mkPrivate(longSHome);
+  mkPrivate(path.join(longSHome, '.m\u017Ftack'));
+  mkPrivate(longSBenchDir);
+  mkPrivate(longSV1Dir);
+  mkPrivate(longSProjDir);
+
+  const longSLockPriv = path.join(sandbox, 'long-s-lock-priv');
+  mkPrivate(longSLockPriv);
+
+  const nonHistPriv = path.join(sandbox, 'non-history-priv');
+  mkPrivate(nonHistPriv);
+
+  const stageSpyLog = path.join(sandbox, 'staging-spy.log');
+  const stageSpyPreload = path.join(sandbox, 'staging-spy.mjs');
+  fs.writeFileSync(
+    stageSpyPreload,
+    [
+      "import fs from 'node:fs';",
+      `const logPath = ${JSON.stringify(stageSpyLog)};`,
+      'const origOpen = fs.openSync;',
+      'fs.openSync = function spiedOpenSync(filePath, flags, mode) {',
+      '  if (String(filePath).includes(".acceptance-report.tmp.")) {',
+      '    fs.appendFileSync(logPath, `${String(filePath)}\\n`);',
+      '  }',
+      '  return origOpen.call(this, filePath, flags, mode);',
+      '};',
+      ''
+    ].join('\n')
+  );
+
+  const payloadStr = JSON.stringify(buildPassingFixture({ baselineHitsTarget: 10, candidateHitsTarget: 13 }));
+  const env = { ...process.env, HOME: envHome, USERPROFILE: envHome };
+
+  const blockedTargets = [
+    path.join(projDir, 'project.json'),
+    path.join(projDir, '.lock.json'),
+    path.join(projDir, '.lock.guard'),
+    path.join(nestedDir, 'report.json'),
+    path.join(v1Dir, 'direct-under-v1.json'),
+    path.join(targetSelfBench, 'v1'),
+    path.join(nonHistPriv, '.lock.json'),
+    path.join(nonHistPriv, '.lock.guard'),
+    path.join(mixedProjDir, 'project.json'),
+    path.join(mixedProjDir, '.LOCK.JSON'),
+    path.join(mixedSelfBench, 'V1'),
+    path.join(nonHistPriv, '.LOCK.JSON'),
+    path.join(nonHistPriv, '.Lock.Guard'),
+    path.join(nonHistPriv, '.GIT'),
+    path.join(longSProjDir, 'project.json'),
+    path.join(longSLockPriv, '.lock.j\u017Fon')
+  ];
+
+  for (const blockedPath of blockedTargets) {
+    const res = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(stageSpyPreload).href, SCRIPT_PATH, 'compare', '--out', blockedPath],
+      { cwd: SKILL_DIR, env, input: payloadStr, encoding: 'utf8' }
+    );
+    assert.equal(res.status, 4, `reserved path ${blockedPath} must exit 4, got ${res.status}`);
+    assert.equal(res.stdout, '', `reserved path ${blockedPath} must emit empty stdout`);
+    assert.equal(res.stderr, 'EXPORT_FAILED verdict=eligible\n');
+    assert.equal(fs.existsSync(blockedPath), false, `reserved path ${blockedPath} must not be created`);
+    const parentEntries = fs.readdirSync(path.dirname(blockedPath));
+    assert.deepEqual(
+      parentEntries.filter((n) => n.startsWith('.acceptance-report.tmp.')),
+      [],
+      `no temp files may exist after refusing ${blockedPath}`
+    );
+  }
+  assert.equal(fs.existsSync(stageSpyLog), false, 'refused exports must fail before staging any temp file');
+  assert.deepEqual(fs.readFileSync(untouchedHistPath), untouchedHistBytes);
+  assert.equal(fs.existsSync(path.join(envHome, '.mstack')), false, 'active HOME must remain untouched');
+
+  const lookalikeDirs = [
+    path.join(otherHome, '.mstack/benchmark/v1-exports'),
+    path.join(mixedCaseHome, '.MSTACK/BenchMark/V1-exports'),
+    path.join(otherHome, '.mstack/benchmark/v2'),
+    path.join(otherHome, '.mstack-alt/benchmark/v1'),
+    path.join(otherHome, '.mstack/benchmark-alt/v1')
+  ];
+  for (const dir of lookalikeDirs) {
+    mkPrivate(path.dirname(path.dirname(dir)));
+    mkPrivate(path.dirname(dir));
+    mkPrivate(dir);
+    const okOut = path.join(dir, 'report.json');
+    const okRes = runCli(['compare', '--out', okOut], payloadStr, { env });
+    assert.equal(okRes.status, 0, `lookalike sibling ${okOut} must succeed: ${okRes.stderr}`);
+    assert.equal(fs.readFileSync(okOut, 'utf8'), okRes.stdout);
+    assert.equal(fs.statSync(okOut).mode & 0o777, 0o600);
+  }
+});
+
 const AUTO_SKILL_DIR = path.join(REPO_ROOT, 'plugins/mstack-auto/skills/mstack-auto');
 const CHECK_SKILL_SCRIPT = path.join(
   REPO_ROOT,
@@ -1399,18 +1545,22 @@ function skillBodyBytes(text) {
 }
 
 test('packages: routing, SKILL.md byte budget, docs, rollback text, manifests and version bumps', () => {
-  // 1. mstack-benchmark SKILL.md body budget (<= 24,000 bytes and increase <= 1,200 from 22,102) and mode pointers.
+  // 1. mstack-benchmark SKILL.md body budget (<= 24,000 bytes hard cap and <= 23,156 + 800 = 23,956 bytes after 5E) and mode pointers.
   const benchSkill = fs.readFileSync(path.join(SKILL_DIR, 'SKILL.md'), 'utf8');
   const bodyBytes = skillBodyBytes(benchSkill);
   assert.ok(bodyBytes <= 24000, `mstack-benchmark SKILL.md body ${bodyBytes} exceeds 24,000`);
   assert.ok(
-    bodyBytes - 22102 <= 1200,
-    `mstack-benchmark SKILL.md body increase ${bodyBytes - 22102} exceeds 1,200 bytes`
+    bodyBytes <= 23156 + 800,
+    `mstack-benchmark SKILL.md body ${bodyBytes} exceeds 23,156 + 800 (23,956) bytes`
   );
   assert.match(benchSkill, /\ndescription:[^\n]*acceptance/i);
   assert.match(benchSkill, /references\/acceptance-comparison\.md/);
   assert.match(benchSkill, /scripts\/acceptance-comparison\.mjs/);
-  assert.match(benchSkill, /four explicit modes/i);
+  assert.match(benchSkill, /five explicit modes/i);
+  assert.match(benchSkill, /supplied-review scoring/i);
+  assert.match(benchSkill, /explicit matched review benchmark comparisons/i);
+  assert.match(benchSkill, /explicit matched acceptance comparisons/i);
+  assert.match(benchSkill, /local benchmark history management/i);
   assert.match(benchSkill, /exit statuses? 0(?:–|-| to )4|0, 1, 2, 3 or 4/i);
   assert.match(benchSkill, /^# mstack benchmark$/m);
 
@@ -1439,8 +1589,8 @@ test('packages: routing, SKILL.md byte budget, docs, rollback text, manifests an
   assert.match(refDoc, /ambiguous/i);
 
   const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
-  assert.match(readme, /four opt-in modes/i);
-  assert.doesNotMatch(readme, /`mstack-benchmark` supports three opt-in modes/i);
+  assert.match(readme, /five opt-in modes/i);
+  assert.doesNotMatch(readme, /`mstack-benchmark` supports (?:three|four) opt-in modes/i);
   assert.match(readme, /### Matched acceptance comparison \(4C\) and rollback/);
   assert.match(readme, /scripts\/acceptance-comparison\.mjs/);
   const acReadmeSec = readme.split('### Matched acceptance comparison (4C) and rollback')[1]?.split(/\r?\n## /)[0] ?? '';
