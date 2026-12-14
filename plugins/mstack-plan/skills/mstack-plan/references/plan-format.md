@@ -219,13 +219,13 @@ Only complete absence of all four signal kinds means `legacy`, regardless of `sp
 
 ### Checker CLI
 
-From the project root, run the read-only local script shipped in the installed skill folder (`mstack-plan` or `mstack-build`, Node.js built-ins only):
+From the project root, run the read-only local script shipped in the installed skill folder (`mstack-plan`, `mstack-build`, or `mstack-verify`, Node.js built-ins only):
 
 ```bash
 node <skill-folder>/scripts/scenario-coverage.mjs [--planning] <plan-folder>
 ```
 
-It prints JSON `{mode, inventory, assignments, dropped, blocked, exclusions, missing, errors}` in stable ASCII order and exits `0` for valid `v1` or `legacy`, `1` on missing scenarios or invalid documents, and `2` on CLI misuse or unreadable paths. Pass `--planning` only during planning checks; omit it during execution.
+It prints JSON `{mode, inventory, assignments, dropped, blocked, exclusions, missing, errors}` in stable ASCII order and exits `0` for valid `v1` or `legacy`, `1` on missing scenarios or invalid documents, and `2` on CLI misuse or unreadable paths. Pass `--planning` only during planning checks; omit it during execution and verification. `mstack-build` and `mstack-verify` also ship identical copies of their local summary helper (`scenario-summary.mjs`, for `--probe <plan-folder>` pre-screening and deterministic aggregation of integrated delivery counts and fresh scenario verdicts) and shared evidence rules (`scenario-evidence.md`).
 
 ### Who writes it
 

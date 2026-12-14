@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: scenario-mixed
+expected_outcome: |
+  A scenario-aware plan with three implemented scenarios and one approved exclusion (R1-S4, P7). Two scenarios pass freshly and R1-S3 contradicts its expected result. The report shows 3 planned, 3 implemented, 2 PASS, 1 ISSUES, 0 BLOCKED, exclusion R1-S4, and overall Issues found.
+context:
+  scaffold_script: place-files.sh
+  working_folder: app
+needs:
+  skills: [mstack-verify]
+  tools: [git, node]

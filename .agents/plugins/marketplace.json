@@ -4,12 +4,12 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.20.6"
+    "version": "0.20.7"
   },
   "plugins": [
     {
       "name": "mstack-build",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-build"
@@ -61,7 +61,7 @@
     },
     {
       "name": "mstack-plan",
-      "version": "0.3.10",
+      "version": "0.3.11",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-plan"
@@ -360,7 +360,7 @@
     },
     {
       "name": "mstack-verify",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-verify"

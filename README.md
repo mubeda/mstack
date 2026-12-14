@@ -104,7 +104,7 @@ Pass one file to validate a single snapshot (`unchecked transition` for `v1`, or
 
 Plans created from a `Scenario format: v1` specification use `Scenario coverage: v1` (header in `plan.md`), `Scenario coverage required: v1` (standalone sentinel in `execute-plan.md`), `## Scenario exclusions` in `plan.md` (with `| ID | Date | Reason | Approval |` linked to a unique `- P<n>. User approved exclusion of <ID> on <YYYY-MM-DD>.` entry in `## Decisions`), and exactly one `- Scenarios:` metadata line per task (`- Scenarios: R1-S1, R1-S2` or `- Scenarios: none (support)`). Dropped (`dropped: <reason>`, definition retained) and removed (`removed: <reason>`, row retained) tasks never count toward coverage and never unblock dependent tasks.
 
-From your project root, check a plan folder read-only using the script shipped in either installed `mstack-plan` or `mstack-build` (Node.js built-ins only):
+From your project root, check a plan folder read-only using the script shipped in any installed `mstack-plan`, `mstack-build`, or `mstack-verify` skill folder (Node.js built-ins only):
 
 ```bash
 node <skill-folder>/scripts/scenario-coverage.mjs [--planning] <plan-folder>
@@ -112,7 +112,29 @@ node <skill-folder>/scripts/scenario-coverage.mjs [--planning] <plan-folder>
 
 Pass `--planning` during planning checks (`check-plan.mjs` runs it automatically); omit `--planning` during execution. Unmarked plans with none of the four anchored signals stay on the legacy execution path (`mode: "legacy"`, exit 0) with Closed tasks, approvals, writers, and costs preserved. Executors offer a voluntary legacy upgrade once after existing intake, approval, and hash gates; declining appends `- YYYY-MM-DD HH:MM Scenario upgrade declined.` once to `progress.md` › `## Log` and skips repeat offers on resume. A stale `spec.md` sha256 blocks `Scenario coverage: v1` plans pending re-plan and fresh re-approval, while unmarked legacy plans keep the existing choice unchanged.
 
-To roll back scenario-coverage support, land a reverting commit with forward version bumps across all six `mstack-plan` and `mstack-build` manifests, both marketplace registries, and `metadata.version`. Rollback readers must refuse `Scenario coverage: v1` plans explicitly rather than downgrading them to legacy, while keeping existing scenario mappings, exclusions, and legacy plan validation intact.
+To roll back scenario-coverage support, land a reverting commit with forward version bumps across all nine `mstack-plan`, `mstack-build`, and `mstack-verify` manifests, both marketplace registries, and `metadata.version`. Rollback readers must refuse `Scenario coverage: v1` plans explicitly rather than downgrading them to legacy, while keeping existing scenario mappings, exclusions, and legacy plan validation intact.
+
+### Scenario verdicts, fresh verification and rollback
+
+`mstack-verify` and `mstack-build` ship identical copies of `references/scenario-evidence.md` and `scripts/scenario-summary.mjs` (Node.js built-ins only, read-only, zero writes) alongside `scripts/scenario-coverage.mjs`.
+
+1. **Pre-screening legacy versus scenario-aware plans.** After confirming the plan folder and `plan.md` exist (the missing-source guard runs first), run the probe from your project root before reading coverage:
+
+   ```bash
+   node <skill-folder>/scripts/scenario-summary.mjs --probe <plan-folder>
+   ```
+
+   Definitively unmarked plans with none of the four anchored signals, readable `plan.md`, `progress.md`, and listed phase files, and no unclosed fences print `legacy` (exit 0), even without `spec.md` or `execute-plan.md`, keeping legacy `Done when` verification and handover unchanged. Any anchored signal prints `aware` (exit 0) and requires the full supported plan. Missing or unreadable remaining files or unclosed fences print `unreadable` (exit 1), keep readable task checks intact, record explicit `BLOCKED` items, and never downgrade to `Verified`.
+
+2. **Separate delivery counts and fresh verdicts.** For scenario-aware plans, `mstack-verify` appends fresh scenario rows beside task `Done when` rows and supplemental user criteria, while `mstack-build` runs fresh post-integration scenario checks on integrated `HEAD` before final review (never reusing pre-integration passes and never calling `mstack-verify` or claiming standalone verification). Delivery counts (`planned` and `implemented`, where `implemented` requires every retained mapped task to be `Closed` with its logged hex commit or range terminal endpoint resolved via `git rev-parse --disambiguate=<hex>` filtered to commits (`git cat-file -t`) to exactly one full commit hash starting case-insensitively with `<hex>` (zero or multiple matches count as unresolved) and verified via `git merge-base --is-ancestor <commit> HEAD`; unresolved or missing commit history is omitted and reported as unavailable delivery evidence rather than bare `0 implemented`) stay separate from fresh `PASS`, `ISSUES`, and `BLOCKED` verdicts and manually verified approved `exclusions`. Aggregate deterministically on stdin from the repository root:
+
+   ```bash
+   node <skill-folder>/scripts/scenario-summary.mjs < input.json
+   ```
+
+   Exit `0` reports a complete summary (even when `ISSUES` or `BLOCKED` appear), exit `1` reports a coverage or evidence gap with every missing or unassigned ID in `ids.missing` and `ids.blocked` (never `Verified`), and exit `2` rejects invalid JSON, unknown versions, stale or duplicate IDs, or extra keys with empty stdout. Direct standalone `Scenario format: v1` specifications without a plan folder run applicable scenarios with delivery counts labeled unavailable (`integratedTasks: null`), no approved plan exclusions, and an explicit note that retired IDs were not machine-checked.
+
+3. **Rollback.** To roll back scenario-verdict reporting, land a reverting commit with forward version bumps across all nine `mstack-verify`, `mstack-build`, and `mstack-plan` manifests, both marketplace registries, and `metadata.version`. Rollback restores legacy task reporting, preserves existing plan and progress history, and explicitly withholds scenario verdicts rather than implying scenario coverage.
 
 ### Standalone code review modes and rollback
 
