@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: express-profile
+expected_outcome: |
+  Explicit opt-in Express profile delivery on a clean local git repository (express-build) for a
+  concrete isolated formatting edit and focused test with optional spec, plan, specialization, and
+  acceptance disabled. Using stand-in discovery fixtures (models/result.md and vendors/result-1.md)
+  with preflight stand-in, the coordinator preserves baseline and mandatory checks and stops at the
+  first reachable delivery approval boundary (writer, mode, or reviewer approval question) without
+  editing repository files or calling any real vendor client. Synthetic risk and policy helper
+  outcomes are verified separately in deterministic Node tests.
+context:
+  scaffold_script: place-files.sh
+  working_folder: express-build
+needs:
+  skills: [mstack-build, mstack-find-skills, mstack-best-model-for, mstack-receive-review, mstack-research, mstack-vendors]
+  tools: [node, git]

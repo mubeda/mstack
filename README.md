@@ -179,9 +179,36 @@ To roll back scenario-coverage support, land a reverting commit with forward ver
 2. **Missing helper fallback and opt-out.** If `scripts/risk-recommendation.mjs` is missing, unreadable, or fails, the skill prints one plain line stating that profile advice is unavailable and never fabricates advice (stopping for advice-only requests, or continuing normal planning or delivery unchanged). To opt out, omit any request for execution profile advice; the disabled default leaves unrelated toggles, writers, models, approvals, and plan formats untouched.
 3. **Rollback.** Stop requesting execution profile advice on future runs; there is no saved state or setting to migrate or delete. To withdraw the code, revert the `mstack-plan`, `mstack-build`, and `mstack-auto` changes and bump those three plugins and marketplace `metadata.version` forward across all manifests and both registries while keeping existing plans, approvals, and defaults intact.
 
+### Opt-in Express and Standard delivery profiles and rollback
+
+`mstack-build` supports explicit per-run opt-in execution of the `Express` or `Standard` delivery profile (`references/profile-execution.md`, local `scripts/profile-policy.mjs`, and byte-identical local mirror `scripts/specialize.mjs`, Node.js built-ins only) while leaving default delivery unchanged. There is no performance or measured gain claim, no default promotion (defaults stay unchanged), no new local data store, and live host trials remain `BLOCKED` until separately authorized.
+
+1. **Explicit opt-in, risk inputs, and routing.** Request `Express` or `Standard` explicitly on current delivery work (`mstack-auto` keeps its existing `mstack-build` delivery row with no new routing). One profile applies across the run while risk is assessed fresh per task using local `scripts/risk-recommendation.mjs`: the 5A helper remains advisory when used for execution profile advice, whereas explicit profile execution invokes it directly for gate inputs without implicitly activating advice (and fails closed if the helper is missing or fails).
+
+   Express delivery example (baseline and mandatory checks plus all normal writer, mode, and reviewer approvals still apply):
+
+   ```text
+   Use mstack-build with the Express profile to deliver this isolated typo fix and focused test. Ask before any reviewer or commit.
+   ```
+
+   Standard delivery example with explicit optional checks (each check still requires its real prerequisites and separate approvals before running):
+
+   ```text
+   Use mstack-build with the Standard profile on docs/plans/demo-feature/ and enable optional specialized review if two approved eligible reviewers are available. Ask for all reviewer and model approvals before spending.
+   ```
+
+   Direct local policy evaluator CLI from any working directory (nine enum arguments, `gap` valid only for `specialization` and exit `2` on `spec`/`plan`/`acceptance` `gap`, zero files written, zero client dispatch):
+
+   ```bash
+   node "<skill-folder>/scripts/profile-policy.mjs" Standard Standard no cleared ready ready gap off clear
+   ```
+
+2. **Prerequisites, gaps, and authority.** All profiles retain `inspection`, `criteria`, `focused-tests`, `independent-review`, and `mandatory` rules. `Express` focuses inspection, reuses current evidence and settled choices, batches independent questions, and shortens reporting without dropping required checks or approvals. `Standard` honors selected `spec`, `plan`, optional `specialization` (via local `scripts/specialize.mjs` across existing approved eligible reviewers without adding unapproved or paid reviewers), and 4A/4B `acceptance` only when verified prerequisites and separate consents hold. Only optional requested specialization may report a `gap` (such as a lone eligible reviewer or unavailable helper falling back to disclosed general review when permitted); unmet `spec`, `plan`, `acceptance`, unpaid or unauthorized reviewers, higher risk without an explicit `clear` lighter override, or binding higher obligations block (`BLOCKED`).
+3. **Resume, older readers, and rollback.** At authorized `progress.md` writes (or in existing handoffs when writes are not authorized or on non-plan work), active runs record append-only `- YYYY-MM-DD HH:MM Profile execution v1: item=<id> required=<list> gaps=<list> paused=<yes|no>` markers without introducing new plan formats, files, or task states. Resume requires fresh opt-in to apply a profile (otherwise ordinary delivery runs with all logged obligations and pauses retained). Older readers and inline takeover (`execute-plan.md`) do not understand `Profile execution v1` markers, so outstanding logged profile runs require a marker-aware `mstack-build` for resume. To roll back, disable opt-in profile execution only with a marker-aware reader that preserves all outstanding obligations and pauses, or revert `mstack-build` with forward version bumps across all three manifests, both marketplace registries, and `metadata.version` while keeping existing plans, approvals, and defaults intact.
+
 ### Standalone code review modes and rollback
 
-`mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). No delivery workflow (`mstack-build`) or default review mode changes until separate comparative evidence and user approval.
+`mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). Delivery specialization is available only as an opt-in check inside `mstack-build` under explicit profile execution, while advisory behavior and general review defaults stay unchanged until separate comparative evidence and user approval.
 
 Plain standalone review example (default general mode):
 

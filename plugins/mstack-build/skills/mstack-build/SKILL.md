@@ -25,9 +25,9 @@ The deliverable is one validated integration branch (and one PR with serialized 
 | `references/lanes-review-and-delivery.md` | You | Session writes: §6 bug rubric, §§7–9 |
 | `references/developer-brief-and-delivery.md` | You | Another vendor writes: §0 setup, items, §§1–9 |
 | `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching lanes/phases | Open choices; external facts; web UI |
-| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md`, `references/acceptance-evaluation.md`, `references/risk-recommendation.md` | You (and fresh designer) | §0 designer-only & opt-in profile advice; §1/§5/§§6–7/§9 opt-in acceptance design & evaluation; §9 follow-ups; `mstack-plan` folders; §7/§9 verdicts |
+| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md`, `references/acceptance-evaluation.md`, `references/risk-recommendation.md`, `references/profile-execution.md` | You (and fresh designer) | §0 designer-only & opt-in profile advice & profiles; §1/§5/§§6–7/§9 opt-in acceptance design & evaluation; §9 follow-ups; `mstack-plan` folders; §7/§9 verdicts |
 | `references/codegraph.md` | You only (never briefs) | §1, once, before reading code |
-| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs`, `scripts/risk-recommendation.mjs` | You | §0 preflight, coverage & opt-in profile advice; §1/§§6–7 coverage; §1/§§5–7/§9 acceptance packets & evaluation; §3 lane check; §7/§9 verdicts |
+| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs`, `scripts/risk-recommendation.mjs`, `scripts/profile-policy.mjs`, `scripts/specialize.mjs` | You | §0 preflight, coverage & opt-in profile advice & profiles; §1/§§6–7 coverage; §1/§§5–7/§9 acceptance packets & evaluation; §3 lane check; §7/§9 verdicts |
 
 ## Host table
 
@@ -100,6 +100,10 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
 
 3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** Skip this step for a plan folder with no work: reply with the line of `### No work to deliver (read-only)` instead. Otherwise, still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> for a `Scenario coverage: v1` plan (any of the four signals present) block execution pending re-plan and fresh re-approval, and for an unmarked legacy plan stop and ask whether to re-plan or continue; note `Branch:` if present.
 4. **Scenario coverage read-only check (`references/plan-format.md` › `## Scenario coverage`).** Still writing nothing (keep any legacy upgrade offer out of read-only §0 intake): run `node <skill-dir>/scripts/scenario-coverage.mjs <plan-folder>` (without `--planning`). Require a supported local reader before any scenario-aware work and on resume; if the reader is missing or unsupported for a scenario-aware plan, block and stop without editing any file. If `mode` is `v1` and `missing` or `errors` is non-empty, report the missing scenario IDs and diagnostics and block before starting work.
+
+### Opt-in profile execution
+
+ONLY on an explicit request to run `Express` or `Standard` on current delivery (or a `Profile execution` log marker on resume), follow `references/profile-execution.md` › `Delivery gates`.
 
 ### Choosing who writes the code (still read-only)
 
