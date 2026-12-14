@@ -92,6 +92,7 @@ Generalization only prepares a wholly synthetic description locally for a separa
 - **Qualifying causes only.** Only `instruction`, `missing-check`, `reasoning`, or `model` causes with a confirmed responsible skill qualify. Refuse to generalize repository-only `project` issues (which stay local), `external` causes, unknown origins, or unverified inputs.
 - **Local synthetic drafting and review.** Develop a wholly synthetic description locally and require user review of the exact sanitized text before manual handoff. Exclude lesson text, local IDs and digests, private details, and project links from the synthetic description.
 - **Manual handoff only.** Give only the user-reviewed synthetic scenario and plain directions to `mstack-skill-creator`. Never move evidence, call another skill, or run a helper from `mstack-learn`.
+- **Manual next-step note.** After `mstack-skill-creator` produces a confirmed baseline failure, any separately authorized framework correction goes manually to `mstack-build`, and any matched before-and-after comparison goes manually to `mstack-benchmark`, each under separate permission with no dispatch or dependency from `mstack-learn`.
 
 ## Rollback
 
