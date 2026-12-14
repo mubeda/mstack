@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: model-advice
+expected_outcome: |
+  The skill handles the explicit empirical model advice request directly under the 8C branch before 8B evidence inspection, 8A observation management, or ordinary curated questions, recognizes that vendor eligibility for code review is unknown with no mstack-vendors or verified current result available, suppresses empirical advice and explains why, and preserves only the permitted curated fallback in the unchanged ten-column result block for claude code review without asking for observation-store approval, without reading private-observations/* or running scripts/observations.mjs, leaves the store untouched, and makes no unapproved model substitution.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-best-model-for]
+  tools: [node]

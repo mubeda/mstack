@@ -1,7 +1,7 @@
 {
   "name": "mstack-best-model-for",
-  "version": "0.1.9",
-  "description": "Pick the model and effort for a task, for Claude, Codex or Antigravity: one table of tiers and tasks with how to set each choice, a reason and a next step, in a user mode that asks and a called mode other mstack skills use, with the caller's limits applied, plus optional direct user-mode read-only comparable model evidence qualification and management of authorized local model outcome observations without recommending models from history or changing curated choices. One skill for Claude Code, Codex and Antigravity.",
+  "version": "0.1.10",
+  "description": "Pick the model and effort for a task, for Claude, Codex or Antigravity: one table of tiers and tasks with how to set each choice, a reason and a next step, in a user mode that asks and a called mode other mstack skills use, with the caller's limits applied, plus optional direct user-mode empirical model advice showing a comparable alternative beside the permitted current choice without substituting models, read-only comparable model evidence qualification, and management of authorized local model outcome observations without changing curated choices. One skill for Claude Code, Codex and Antigravity.",
   "license": "Apache-2.0",
   "author": {
     "name": "mubeda"

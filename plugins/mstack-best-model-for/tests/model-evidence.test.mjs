@@ -1189,10 +1189,12 @@ test('routing: mstack-best-model-for places explicit evidence qualification befo
   assert.ok(modesStart >= 0 && vendorsStart > modesStart);
   const modesSec = body.slice(modesStart, vendorsStart);
 
+  const adviceIdx = modesSec.search(/references\/model-advice\.md/i);
   const qualifyIdx = modesSec.search(/references\/model-evidence\.md/i);
   const obsIdx = modesSec.search(/references\/observations\.md/i);
   const askIdx = modesSec.search(/If the task or the vendor is missing, ask for both/i);
-  assert.ok(qualifyIdx >= 0, 'User mode must route explicit evidence qualification to references/model-evidence.md');
+  assert.ok(adviceIdx >= 0, 'User mode must route explicit empirical advice to references/model-advice.md');
+  assert.ok(qualifyIdx > adviceIdx, '8C empirical advice must precede 8B evidence qualification');
   assert.ok(obsIdx > qualifyIdx, 'Explicit evidence qualification branch must precede 8A observation management');
   assert.ok(askIdx > obsIdx, 'Both evidence qualification and 8A observation management must precede curated model advice');
 
@@ -1200,7 +1202,7 @@ test('routing: mstack-best-model-for places explicit evidence qualification befo
   assert.match(modesSec, /plain record inspection[\s\S]*references\/observations\.md|record, inspect, export or delete local model outcome observations[\s\S]*references\/observations\.md/i);
 
   // Separate explicit approval guard for qualify (mutation target for Task 1.3 step 9)
-  const qualifyBulletStart = modesSec.indexOf('**Explicit model evidence qualification first**');
+  const qualifyBulletStart = modesSec.indexOf('**Explicit model evidence qualification**');
   const obsBulletStart = modesSec.indexOf('**Explicit observation management**');
   assert.ok(qualifyBulletStart >= 0 && obsBulletStart > qualifyBulletStart);
   const qualifySec = modesSec.slice(qualifyBulletStart, obsBulletStart);
@@ -1213,9 +1215,9 @@ test('routing: mstack-best-model-for places explicit evidence qualification befo
   assert.match(qualifySec, /never infer consent/i);
   assert.match(qualifySec, /without recommending or selecting/i);
 
-  // Called mode excludes both evidence qualification and observation management
+  // Called mode excludes empirical advice, evidence qualification, and observation management
   const calledLine = modesSec.slice(modesSec.indexOf('**Called mode**'));
-  assert.match(calledLine, /never enters evidence qualification or observation management/i);
+  assert.match(calledLine, /never enters empirical advice, evidence qualification, or observation management/i);
   assert.match(calledLine, /never reads or writes observation storage/i);
 
   // Ten-column result block preserved verbatim
@@ -1231,9 +1233,10 @@ test('routing: mstack-auto routes explicit model evidence qualification and expi
   const row = tableSec.split('\n').find((l) => l.includes('`mstack-best-model-for`'));
   assert.ok(row, 'mstack-auto must contain a routing row for mstack-best-model-for');
 
+  const idx8B = row.search(/compare or qualify comparable model/i);
   const idx8A = row.search(/record, inspect, export or delete local model outcome observations/i);
-  assert.ok(idx8A >= 0, 'mstack-auto row must keep the 8A observation clause');
-  const clause8B = row.slice(0, idx8A);
+  assert.ok(idx8B >= 0 && idx8A > idx8B, 'mstack-auto row must keep the 8B clause before the 8A observation clause');
+  const clause8B = row.slice(idx8B, idx8A);
   const clause8A = row.slice(idx8A);
 
   assert.match(clause8B, /compare or qualify comparable model/i);

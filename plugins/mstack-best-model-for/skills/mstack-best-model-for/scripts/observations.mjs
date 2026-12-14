@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Record, inspect, export, delete, and qualify authorized local model outcomes (schema v1).
+// Record, inspect, export, delete, qualify, and advise on authorized local model outcomes (schema v1).
 // Usage:
 //   node observations.mjs record <dir> <project> <expected> confirm < observation.json
 //   node observations.mjs inspect <dir> <project>
 //   node observations.mjs export <dir> <project>
 //   node observations.mjs delete <dir> <project> <expected> <id> confirm
 //   node observations.mjs qualify <dir> <project> <expected> confirm < query.json
+//   node observations.mjs advise <dir> <project> <expected> confirm < advise.json
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -87,6 +88,19 @@ const QUALIFY_QUERY_KEYS = [
   'baseline',
   'candidate',
 ];
+const ADVISE_ENVELOPE_KEYS = ['version', 'query', 'policy'];
+const ADVISE_POLICY_KEYS = ['choice', 'baseline', 'candidate'];
+const ADVISE_SIDE_KEYS = [
+  'rules',
+  'limits',
+  'permitted',
+  'available',
+  'quality',
+  'expensive',
+  'approved',
+];
+const ADVISE_CHOICES = new Set(['curated', 'named', 'tier']);
+const ADVISE_GATE_FIELDS = ['rules', 'limits', 'permitted', 'available', 'quality'];
 const MAX_FRESH_AGE_DAYS = 90;
 
 const HOLD_EXPLANATIONS = {
@@ -1862,19 +1876,7 @@ function computeQualifyMetrics(eligibleAssignments, holds, count) {
   };
 }
 
-function handleQualify(dir, project, expected, confirmToken, expectedUid) {
-  if (
-    !HEX_32_RE.test(project) ||
-    !HEX_64_RE.test(expected) ||
-    confirmToken !== 'confirm'
-  ) {
-    throw new CliError(2, 'invalid');
-  }
-
-  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
-  const parsedQuery = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
-  const query = validateQualifyQuery(parsedQuery.value, parsedQuery.numberMeta);
-
+function qualifyStore(dir, project, expected, query, expectedUid) {
   const asOfStart = currentUtcDay();
   assertPrivateDirectory(dir, expectedUid);
   const storePath = path.posix.join(dir, `observations-${project}.json`);
@@ -2087,6 +2089,172 @@ function handleQualify(dir, project, expected, confirmToken, expectedUid) {
   };
 }
 
+function handleQualify(dir, project, expected, confirmToken, expectedUid) {
+  if (
+    !HEX_32_RE.test(project) ||
+    !HEX_64_RE.test(expected) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
+  const parsedQuery = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
+  const query = validateQualifyQuery(parsedQuery.value, parsedQuery.numberMeta);
+
+  return qualifyStore(dir, project, expected, query, expectedUid);
+}
+
+function validateAdviseSide(side) {
+  if (!isPlainObject(side)) throw new CliError(2, 'invalid');
+  assertExactKeys(side, ADVISE_SIDE_KEYS);
+  for (const key of ADVISE_SIDE_KEYS) {
+    if (typeof side[key] !== 'boolean') {
+      throw new CliError(2, 'invalid');
+    }
+  }
+  return {
+    rules: side.rules,
+    limits: side.limits,
+    permitted: side.permitted,
+    available: side.available,
+    quality: side.quality,
+    expensive: side.expensive,
+    approved: side.approved,
+  };
+}
+
+function validateAdvisePolicy(policy) {
+  if (!isPlainObject(policy)) throw new CliError(2, 'invalid');
+  assertExactKeys(policy, ADVISE_POLICY_KEYS);
+  if (typeof policy.choice !== 'string' || !ADVISE_CHOICES.has(policy.choice)) {
+    throw new CliError(2, 'invalid');
+  }
+  return {
+    choice: policy.choice,
+    baseline: validateAdviseSide(policy.baseline),
+    candidate: validateAdviseSide(policy.candidate),
+  };
+}
+
+function validateAdviseEnvelope(envelope, numberMeta) {
+  if (!isPlainObject(envelope)) throw new CliError(2, 'invalid');
+  assertExactKeys(envelope, ADVISE_ENVELOPE_KEYS);
+  const version = assertCanonicalInteger(envelope, 'version', numberMeta);
+  if (version !== 1) throw new CliError(2, 'invalid');
+  const query = validateQualifyQuery(envelope.query, numberMeta);
+  const policy = validateAdvisePolicy(envelope.policy);
+  return { version: 1, query, policy };
+}
+
+function handleAdvise(dir, project, expected, confirmToken, expectedUid) {
+  validateCanonicalDirPath(dir);
+  if (
+    !HEX_32_RE.test(project) ||
+    !HEX_64_RE.test(expected) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
+  const parsed = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
+  const { query, policy } = validateAdviseEnvelope(parsed.value, parsed.numberMeta);
+
+  const choiceCode = `choice_${policy.choice}`;
+  const baselineFailures = [];
+  for (const field of ADVISE_GATE_FIELDS) {
+    if (!policy.baseline[field]) {
+      baselineFailures.push(`baseline_${field}`);
+    }
+  }
+  const candidateFailures = [];
+  for (const field of ADVISE_GATE_FIELDS) {
+    if (!policy.candidate[field]) {
+      candidateFailures.push(`candidate_${field}`);
+    }
+  }
+  if (policy.candidate.expensive && !policy.candidate.approved) {
+    candidateFailures.push('candidate_approval');
+  }
+
+  if (baselineFailures.length > 0) {
+    return {
+      version: 1,
+      status: 'no model fits',
+      active: null,
+      alternative: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures],
+      evidence: null,
+    };
+  }
+  if (candidateFailures.length > 0) {
+    return {
+      version: 1,
+      status: 'fallback',
+      active: 'baseline',
+      alternative: null,
+      reasons: [choiceCode, ...candidateFailures],
+      evidence: null,
+    };
+  }
+
+  const evidence = qualifyStore(dir, project, expected, query, expectedUid);
+
+  const evidenceReasons = [];
+  if (
+    evidence.count === 0 &&
+    evidence.exclusions.stale > 0 &&
+    evidence.exclusions.unmatched +
+      evidence.exclusions.blocked +
+      evidence.exclusions.incompleteAssignment ===
+      0
+  ) {
+    evidenceReasons.push('stale_only');
+  }
+  if (evidence.count < 10) {
+    evidenceReasons.push('curated_band');
+  }
+  if (evidence.holds.length > 0) {
+    evidenceReasons.push('hold_active');
+  }
+  if (evidence.metrics.quality.signal !== 'candidate') {
+    evidenceReasons.push('quality_unsupported');
+  }
+  if (
+    evidence.metrics.speed.signal === 'baseline' ||
+    evidence.metrics.economy.signal === 'baseline'
+  ) {
+    evidenceReasons.push('conflicting_direction');
+  }
+  if (
+    evidence.metrics.quality.candidate.failedOrRejectedAssignments >
+    evidence.metrics.quality.baseline.failedOrRejectedAssignments
+  ) {
+    evidenceReasons.push('more_failures');
+  }
+
+  if (evidenceReasons.length === 0) {
+    return {
+      version: 1,
+      status: 'advisory',
+      active: 'baseline',
+      alternative: 'candidate',
+      reasons: [choiceCode, 'supported'],
+      evidence,
+    };
+  }
+
+  return {
+    version: 1,
+    status: 'fallback',
+    active: 'baseline',
+    alternative: null,
+    reasons: [choiceCode, ...evidenceReasons],
+    evidence,
+  };
+}
+
 let stdoutFailed = false;
 
 function writeStderrSafe(text) {
@@ -2157,6 +2325,15 @@ function main() {
       throw new CliError(2, 'invalid');
     }
     const result = handleQualify(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'advise') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleAdvise(argv[1], argv[2], argv[3], argv[4], expectedUid);
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }
