@@ -1,8 +1,15 @@
 #!/usr/bin/env node
-// Inspect and manage one authorized private local lesson store (schema v1).
+// Inspect, manage, capture, and promote records in one authorized private local lesson store (schema v1).
 // Usage:
 //   node lessons.mjs <check|inspect|export> <dir> <scope> <key>
 //   node lessons.mjs <disable|correct|delete> <dir> <scope> <key> <expected-digest> <id> confirm
+//   node lessons.mjs capture-status <dir> project <key> <root>
+//   node lessons.mjs capture-off-status <dir> project <key>
+//   node lessons.mjs capture-on <dir> project <key> <root> <expected-consent-or-none> <expected-store-or-none> confirm
+//   node lessons.mjs capture-off <dir> project <key> <expected-consent> confirm
+//   node lessons.mjs capture <dir> project <key> <root> <expected-store-digest>
+//   node lessons.mjs lesson-status <dir> project <key> <root> <id>
+//   node lessons.mjs <verify-lesson|activate-lesson> <dir> project <key> <root> <expected-store-digest> <id> <advisory-digest> confirm
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -47,6 +54,19 @@ const STATUSES = new Set([
 ]);
 
 const STORE_KEYS = ['version', 'scope', 'key', 'lessons'];
+const CONSENT_KEYS = ['version', 'key', 'rootDigest', 'enabled'];
+const CAPTURE_KEYS = [
+  'version',
+  'category',
+  'problem',
+  'cause',
+  'prevention',
+  'applicability',
+  'verifiedOn',
+  'boundaryDigest',
+  'verifiedCause',
+  'origin',
+];
 const EDIT_KEYS = ['category', 'problem', 'cause', 'prevention', 'applicability'];
 const LESSON_KEYS = [
   'id',
@@ -104,6 +124,65 @@ class CliError extends Error {
 
 function sha256Hex(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function computeRootDigest(canonicalRoot) {
+  return sha256Hex(Buffer.from(JSON.stringify(['mstack-learn-root-v1', canonicalRoot]), 'utf8'));
+}
+
+function computeCauseFingerprint(category, cause) {
+  return sha256Hex(
+    Buffer.from(JSON.stringify(['mstack-learn-cause-v1', category, cause.normalize('NFC')]), 'utf8'),
+  );
+}
+
+function computeSourceId(key, boundaryDigest, fingerprint) {
+  return sha256Hex(
+    Buffer.from(JSON.stringify(['mstack-learn-source-v1', key, boundaryDigest, fingerprint]), 'utf8'),
+  ).slice(0, 32);
+}
+
+function computeAdvisoryDigest(key, lesson) {
+  return sha256Hex(
+    Buffer.from(
+      JSON.stringify([
+        'mstack-learn-advice-v1',
+        'project',
+        key,
+        lesson.category,
+        lesson.problem.normalize('NFC'),
+        lesson.cause.normalize('NFC'),
+        lesson.prevention.normalize('NFC'),
+        lesson.applicability,
+      ]),
+      'utf8',
+    ),
+  );
+}
+
+function computeLessonConflict(store, target) {
+  if (target.status === 'Superseded') return false;
+  const targetFp = computeCauseFingerprint(target.category, target.cause);
+  const targetPrevNfc = target.prevention.normalize('NFC');
+  for (const other of store.lessons) {
+    if (other.id === target.id || other.status === 'Superseded') continue;
+    if (computeCauseFingerprint(other.category, other.cause) !== targetFp) continue;
+    if (
+      other.prevention.normalize('NFC') !== targetPrevNfc ||
+      !arraysEqual(other.applicability, target.applicability)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function arraysEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 function assertSupportedPlatform() {
@@ -585,6 +664,30 @@ function validateStoreDocument(doc, numberMeta, expectedScope, expectedKey) {
   return doc;
 }
 
+function validateConsentDocument(doc, numberMeta, expectedKey) {
+  if (!isPlainObject(doc)) throw new CliError(2, 'invalid');
+
+  // Version check runs first after strict JSON parsing, before v1 field checks.
+  const version = assertCanonicalInteger(doc, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+
+  assertExactKeys(doc, CONSENT_KEYS);
+
+  if (typeof doc.key !== 'string' || !HEX_32_RE.test(doc.key) || doc.key !== expectedKey) {
+    throw new CliError(2, 'invalid');
+  }
+  if (typeof doc.rootDigest !== 'string' || !HEX_64_RE.test(doc.rootDigest)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (typeof doc.enabled !== 'boolean') {
+    throw new CliError(2, 'invalid');
+  }
+
+  return doc;
+}
+
 function recheckOutputSensitivity(store) {
   for (const lesson of store.lessons) {
     validateLessonText(lesson.problem);
@@ -743,6 +846,76 @@ function assertPrivateDirectory(dir, expectedUid) {
   assertOutsideGit(dir);
 }
 
+function assertValidProjectRoot(root, storeDir) {
+  validateCanonicalDirPath(root);
+  const parts = root.split('/').filter(Boolean);
+  let cur = '/';
+  let leafLst = null;
+
+  for (let i = 0; i < parts.length; i += 1) {
+    cur = cur === '/' ? `/${parts[i]}` : `${cur}/${parts[i]}`;
+    let lst;
+    try {
+      lst = fs.lstatSync(cur, { bigint: true });
+    } catch (err) {
+      if (err && typeof err === 'object' && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+        throw new CliError(2, 'invalid');
+      }
+      if (err && typeof err === 'object' && (err.code === 'EOPNOTSUPP' || err.code === 'ENOSYS')) {
+        throw new CliError(4, 'private store unsupported');
+      }
+      throw new CliError(4, 'io error');
+    }
+    if (lst.isSymbolicLink() || !lst.isDirectory()) {
+      throw new CliError(2, 'invalid');
+    }
+    if (i === parts.length - 1) {
+      leafLst = lst;
+    }
+  }
+
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch {
+    throw new CliError(4, 'io error');
+  }
+  if (realRoot !== root) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const dirFlags =
+    fs.constants.O_RDONLY |
+    (fs.constants.O_DIRECTORY ?? 0) |
+    fs.constants.O_NOFOLLOW;
+  let dirFd;
+  try {
+    dirFd = fs.openSync(root, dirFlags);
+  } catch (err) {
+    if (err && typeof err === 'object' && (err.code === 'ENOENT' || err.code === 'ELOOP' || err.code === 'ENOTDIR')) {
+      throw new CliError(2, 'invalid');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  try {
+    const dirSt = fs.fstatSync(dirFd, { bigint: true });
+    if (dirSt.dev !== leafLst.dev || dirSt.ino !== leafLst.ino) {
+      throw new CliError(3, 'conflict');
+    }
+    if (!dirSt.isDirectory()) {
+      throw new CliError(2, 'invalid');
+    }
+  } finally {
+    fs.closeSync(dirFd);
+  }
+
+  // Store and project root must be strictly disjoint directories (neither equal nor nested in the other).
+  if (storeDir === root || storeDir.startsWith(`${root}/`) || root.startsWith(`${storeDir}/`)) {
+    throw new CliError(2, 'invalid');
+  }
+}
+
 function assertNoWriterArtifacts(storePath) {
   for (const suffix of ['.lock', '.stage']) {
     const p = `${storePath}${suffix}`;
@@ -872,6 +1045,875 @@ function handleReadOperation(operation, dir, scope, key, expectedUid) {
     return { status: 'ok', digest, count: store.lessons.length };
   }
   return { status: 'ok', digest, store };
+}
+
+function readOptionalPrivateBytes(filePath, expectedUid) {
+  try {
+    return readCommittedStoreBytes(filePath, expectedUid);
+  } catch (err) {
+    if (err instanceof CliError && err.exitCode === 1 && err.diagnostic === 'no store') {
+      return null;
+    }
+    throw err;
+  }
+}
+
+function readOptionalConsent(consentPath, key, expectedUid) {
+  const raw = readOptionalPrivateBytes(consentPath, expectedUid);
+  if (raw === null) return null;
+  const { value, numberMeta } = parseStrictJson(raw.bytes);
+  const doc = validateConsentDocument(value, numberMeta, key);
+  return { ...raw, doc };
+}
+
+function readOptionalStore(storePath, scope, key, expectedUid) {
+  const raw = readOptionalPrivateBytes(storePath, expectedUid);
+  if (raw === null) return null;
+  const { value, numberMeta } = parseStrictJson(raw.bytes);
+  const doc = validateStoreDocument(value, numberMeta, scope, key);
+  recheckOutputSensitivity(doc);
+  return { ...raw, doc };
+}
+
+function verifyOptionalUnchangedAfterRead(filePath, beforeState) {
+  if (beforeState === null) {
+    try {
+      fs.lstatSync(filePath, { bigint: true });
+      throw new CliError(3, 'conflict');
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      if (err && typeof err === 'object' && err.code === 'ENOENT') {
+        return;
+      }
+      throw new CliError(4, 'io error');
+    }
+  }
+  let after;
+  try {
+    after = fs.lstatSync(filePath, { bigint: true });
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(3, 'conflict');
+    }
+    throw new CliError(4, 'io error');
+  }
+  if (
+    after.dev !== beforeState.stat.dev ||
+    after.ino !== beforeState.stat.ino ||
+    after.size !== BigInt(beforeState.bytes.length) ||
+    after.mtimeNs !== beforeState.stat.mtimeNs
+  ) {
+    throw new CliError(3, 'conflict');
+  }
+}
+
+function assertStageAbsentUnderLock(stagePath) {
+  try {
+    fs.lstatSync(stagePath, { bigint: true });
+    throw new CliError(3, 'conflict');
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    if (!(err && typeof err === 'object' && err.code === 'ENOENT')) {
+      throw new CliError(4, 'io error');
+    }
+  }
+}
+
+function publishUnderLock(dir, targetPath, stagePath, lockPath, state, payloadBytes, beforeStateOrNull, expectedUid) {
+  assertStageAbsentUnderLock(stagePath);
+  state.stageIdentity = writeExclusiveStage(stagePath, payloadBytes, expectedUid);
+
+  // Immediately before atomic rename, re-verify lock, stage, and target state (or absence on first publication).
+  let lockNow;
+  let stageNow;
+  try {
+    lockNow = fs.lstatSync(lockPath, { bigint: true });
+    stageNow = fs.lstatSync(stagePath, { bigint: true });
+  } catch {
+    throw new CliError(3, 'conflict');
+  }
+  if (!sameIdentity(lockNow, state.lockIdentity)) {
+    state.lockIdentity = null;
+    throw new CliError(3, 'conflict');
+  }
+  if (!sameIdentity(stageNow, state.stageIdentity)) {
+    state.stageIdentity = null;
+    throw new CliError(3, 'conflict');
+  }
+
+  if (beforeStateOrNull === null) {
+    try {
+      fs.lstatSync(targetPath, { bigint: true });
+      throw new CliError(3, 'conflict');
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      if (!(err && typeof err === 'object' && err.code === 'ENOENT')) {
+        throw new CliError(4, 'io error');
+      }
+    }
+  } else {
+    let targetNow;
+    try {
+      targetNow = fs.lstatSync(targetPath, { bigint: true });
+    } catch {
+      throw new CliError(3, 'conflict');
+    }
+    if (
+      targetNow.isSymbolicLink() ||
+      targetNow.dev !== beforeStateOrNull.stat.dev ||
+      targetNow.ino !== beforeStateOrNull.stat.ino ||
+      targetNow.size !== BigInt(beforeStateOrNull.bytes.length) ||
+      targetNow.mtimeNs !== beforeStateOrNull.stat.mtimeNs
+    ) {
+      throw new CliError(3, 'conflict');
+    }
+  }
+
+  state.ambiguous = true;
+  try {
+    fs.renameSync(stagePath, targetPath);
+  } catch {
+    throw new CliError(4, 'io error');
+  }
+  state.stageIdentity = null;
+  fsyncDirectory(dir);
+  state.ambiguous = false;
+  return sha256Hex(payloadBytes);
+}
+
+function releaseOwnedLock(lockPath, state) {
+  state.ambiguous = true;
+  try {
+    const lockAfter = fs.lstatSync(lockPath, { bigint: true });
+    if (!sameIdentity(lockAfter, state.lockIdentity)) {
+      state.lockIdentity = null;
+      throw new CliError(4, 'io error');
+    }
+    fs.unlinkSync(lockPath);
+    state.lockIdentity = null;
+    state.ambiguous = false;
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    throw new CliError(4, 'io error');
+  }
+}
+
+function isDigestOrNone(value) {
+  return value === 'none' || HEX_64_RE.test(value);
+}
+
+function handleCaptureStatus(dir, scope, key, root, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const consentState = readOptionalConsent(consentPath, key, expectedUid);
+  if (consentState !== null && consentState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(consentPath, consentState);
+  verifyOptionalUnchangedAfterRead(storePath, storeState);
+
+  const enabled = Boolean(consentState !== null && consentState.doc.enabled === true && storeState !== null);
+  return {
+    status: 'ok',
+    enabled,
+    consentDigest: consentState ? consentState.digest : null,
+    storeDigest: storeState ? storeState.digest : null,
+  };
+}
+
+function handleCaptureOffStatus(dir, scope, key, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const consentState = readOptionalConsent(consentPath, key, expectedUid);
+  if (consentState === null) {
+    throw new CliError(3, 'capture unavailable');
+  }
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(consentPath, consentState);
+
+  return {
+    status: 'ok',
+    consentDigest: consentState.digest,
+  };
+}
+
+function handleCaptureOn(dir, scope, key, root, expectedConsent, expectedStore, confirmToken, expectedUid) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !isDigestOrNone(expectedConsent) ||
+    !isDigestOrNone(expectedStore) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+
+    const consentState = readOptionalConsent(consentPath, key, expectedUid);
+    if (consentState !== null && consentState.doc.rootDigest !== expectedRootDigest) {
+      throw new CliError(3, 'scope mismatch');
+    }
+    const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
+
+    if (consentState === null) {
+      if (expectedConsent !== 'none') {
+        throw new CliError(3, 'stale digest');
+      }
+    } else if (expectedConsent !== consentState.digest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    if (storeState === null) {
+      if (consentState !== null) {
+        throw new CliError(1, 'no store');
+      }
+      if (expectedStore !== 'none') {
+        throw new CliError(3, 'stale digest');
+      }
+    } else if (expectedStore !== storeState.digest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    let finalStoreDigest = storeState ? storeState.digest : null;
+
+    // Publish empty v1 store before consent sidecar so an interruption never grants permission prematurely.
+    if (storeState === null) {
+      const emptyStore = {
+        version: 1,
+        scope: 'project',
+        key,
+        lessons: [],
+      };
+      const emptyStoreBytes = Buffer.from(`${JSON.stringify(emptyStore)}\n`, 'utf8');
+      const reParsedStore = parseStrictJson(emptyStoreBytes);
+      validateStoreDocument(reParsedStore.value, reParsedStore.numberMeta, 'project', key);
+      finalStoreDigest = publishUnderLock(
+        dir,
+        storePath,
+        stagePath,
+        lockPath,
+        state,
+        emptyStoreBytes,
+        null,
+        expectedUid,
+      );
+    }
+
+    let finalConsentDigest = consentState ? consentState.digest : null;
+    if (consentState === null || consentState.doc.enabled !== true) {
+      const nextConsent = {
+        version: 1,
+        key,
+        rootDigest: expectedRootDigest,
+        enabled: true,
+      };
+      const consentBytes = Buffer.from(`${JSON.stringify(nextConsent)}\n`, 'utf8');
+      const reParsedConsent = parseStrictJson(consentBytes);
+      validateConsentDocument(reParsedConsent.value, reParsedConsent.numberMeta, key);
+      finalConsentDigest = publishUnderLock(
+        dir,
+        consentPath,
+        stagePath,
+        lockPath,
+        state,
+        consentBytes,
+        consentState,
+        expectedUid,
+      );
+    }
+
+    releaseOwnedLock(lockPath, state);
+    return {
+      status: 'ok',
+      enabled: true,
+      consentDigest: finalConsentDigest,
+      storeDigest: finalStoreDigest,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
+}
+
+function handleCaptureOff(dir, scope, key, expectedConsent, confirmToken, expectedUid) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !HEX_64_RE.test(expectedConsent) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+
+    const consentState = readOptionalConsent(consentPath, key, expectedUid);
+    if (consentState === null) {
+      throw new CliError(3, 'capture unavailable');
+    }
+    if (consentState.digest !== expectedConsent) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    let finalConsentDigest = consentState.digest;
+    if (consentState.doc.enabled !== false) {
+      const nextConsent = {
+        version: 1,
+        key: consentState.doc.key,
+        rootDigest: consentState.doc.rootDigest,
+        enabled: false,
+      };
+      const consentBytes = Buffer.from(`${JSON.stringify(nextConsent)}\n`, 'utf8');
+      const reParsedConsent = parseStrictJson(consentBytes);
+      validateConsentDocument(reParsedConsent.value, reParsedConsent.numberMeta, key);
+      finalConsentDigest = publishUnderLock(
+        dir,
+        consentPath,
+        stagePath,
+        lockPath,
+        state,
+        consentBytes,
+        consentState,
+        expectedUid,
+      );
+    }
+
+    // Best-effort read of store digest without failing disablement if lessons are unavailable.
+    let storeDigest = null;
+    try {
+      const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
+      if (storeState !== null) {
+        storeDigest = storeState.digest;
+      }
+    } catch {
+      storeDigest = null;
+    }
+
+    releaseOwnedLock(lockPath, state);
+    return {
+      status: 'ok',
+      enabled: false,
+      consentDigest: finalConsentDigest,
+      storeDigest,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
+}
+
+function parseCapturePayload(rawBytes) {
+  const { value, numberMeta } = parseStrictJson(rawBytes);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  const version = assertCanonicalInteger(value, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+  assertExactKeys(value, CAPTURE_KEYS);
+  if (typeof value.category !== 'string' || !CATEGORIES.has(value.category)) {
+    throw new CliError(2, 'invalid');
+  }
+  validateLessonText(value.problem);
+  validateLessonText(value.cause);
+  validateLessonText(value.prevention);
+  validateApplicability(value.applicability);
+  validateUtcDateNotFuture(value.verifiedOn);
+  if (typeof value.boundaryDigest !== 'string' || !HEX_64_RE.test(value.boundaryDigest)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (value.verifiedCause !== true) {
+    throw new CliError(2, 'invalid');
+  }
+  if (value.origin !== 'host-evidence') {
+    throw new CliError(2, 'invalid');
+  }
+  return {
+    category: value.category,
+    problem: value.problem,
+    cause: value.cause,
+    prevention: value.prevention,
+    applicability: [...value.applicability],
+    verifiedOn: value.verifiedOn,
+    boundaryDigest: value.boundaryDigest,
+  };
+}
+
+function handleCapture(dir, scope, key, root, expectedStoreDigest, expectedUid) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !HEX_64_RE.test(expectedStoreDigest)
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  // Check consent binding before reading any intake payload.
+  const expectedRootDigest = computeRootDigest(root);
+  const preConsent = readOptionalConsent(consentPath, key, expectedUid);
+  if (preConsent === null) {
+    throw new CliError(3, 'capture unavailable');
+  }
+  if (preConsent.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  if (preConsent.doc.enabled !== true) {
+    throw new CliError(3, 'capture unavailable');
+  }
+
+  const rawStdin = readStdinBounded();
+  const payload = parseCapturePayload(rawStdin);
+
+  // Confirm store file exists before creating a lock so missing stores leave no lock artifacts.
+  try {
+    const preLst = fs.lstatSync(storePath, { bigint: true });
+    if (
+      preLst.isSymbolicLink() ||
+      !preLst.isFile() ||
+      preLst.nlink !== 1n ||
+      preLst.uid !== expectedUid ||
+      (Number(preLst.mode) & 0o7777) !== 0o600 ||
+      preLst.size > BigInt(MAX_STORE_BYTES)
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+
+    // Re-verify consent and bound root inside the shared writer lock.
+    const consentState = readOptionalConsent(consentPath, key, expectedUid);
+    if (consentState === null) {
+      throw new CliError(3, 'capture unavailable');
+    }
+    if (consentState.doc.rootDigest !== expectedRootDigest) {
+      throw new CliError(3, 'scope mismatch');
+    }
+    if (consentState.doc.enabled !== true) {
+      throw new CliError(3, 'capture unavailable');
+    }
+
+    const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+    const { value, numberMeta } = parseStrictJson(bytes);
+    const store = validateStoreDocument(value, numberMeta, 'project', key);
+    recheckOutputSensitivity(store);
+
+    if (digest !== expectedStoreDigest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    const causeFingerprint = computeCauseFingerprint(payload.category, payload.cause);
+    const sourceId = computeSourceId(key, payload.boundaryDigest, causeFingerprint);
+
+    // Any source ID already present anywhere in this store is a replay (no mutation even of verifiedOn).
+    for (const lesson of store.lessons) {
+      if (lesson.sources.includes(sourceId)) {
+        releaseOwnedLock(lockPath, state);
+        return {
+          status: 'ok',
+          digest,
+          count: store.lessons.length,
+          outcome: 'replay',
+        };
+      }
+    }
+
+    const nextLessons = store.lessons.map((l) => ({
+      ...l,
+      applicability: [...l.applicability],
+      sources: [...l.sources],
+    }));
+
+    const sameFpIndices = [];
+    const exactIndices = [];
+    for (let i = 0; i < nextLessons.length; i += 1) {
+      const lesson = nextLessons[i];
+      if (lesson.status === 'Superseded') continue;
+      if (computeCauseFingerprint(lesson.category, lesson.cause) !== causeFingerprint) continue;
+      sameFpIndices.push(i);
+      if (
+        lesson.prevention.normalize('NFC') === payload.prevention.normalize('NFC') &&
+        arraysEqual(lesson.applicability, payload.applicability)
+      ) {
+        exactIndices.push(i);
+      }
+    }
+
+    let outcome;
+    if (exactIndices.length > 1) {
+      throw new CliError(3, 'lesson conflict');
+    } else if (exactIndices.length === 1) {
+      const target = nextLessons[exactIndices[0]];
+      if (target.disabled === true || target.status === 'Stale') {
+        throw new CliError(3, 'lesson conflict');
+      }
+      if (target.status === 'Candidate' && target.supersedes !== null) {
+        const allFiveMatch =
+          target.category === payload.category &&
+          target.problem.normalize('NFC') === payload.problem.normalize('NFC') &&
+          target.cause.normalize('NFC') === payload.cause.normalize('NFC') &&
+          target.prevention.normalize('NFC') === payload.prevention.normalize('NFC') &&
+          arraysEqual(target.applicability, payload.applicability);
+        if (!allFiveMatch) {
+          throw new CliError(3, 'lesson conflict');
+        }
+      }
+      target.sources.push(sourceId);
+      target.occurrences = target.sources.length;
+      if (target.verifiedOn === null || payload.verifiedOn > target.verifiedOn) {
+        target.verifiedOn = payload.verifiedOn;
+      }
+      outcome = 'merged';
+    } else {
+      let newId = generateFreshId(store);
+      while (newId === sourceId) {
+        newId = generateFreshId(store);
+      }
+      nextLessons.push({
+        id: newId,
+        category: payload.category,
+        problem: payload.problem,
+        cause: payload.cause,
+        prevention: payload.prevention,
+        applicability: [...payload.applicability],
+        sources: [sourceId],
+        occurrences: 1,
+        status: 'Candidate',
+        verifiedOn: payload.verifiedOn,
+        disabled: false,
+        supersedes: null,
+      });
+      outcome = sameFpIndices.length > 0 ? 'conflict-candidate' : 'new';
+    }
+
+    const nextStore = {
+      version: 1,
+      scope: store.scope,
+      key: store.key,
+      lessons: nextLessons,
+    };
+
+    const payloadBytes = Buffer.from(`${JSON.stringify(nextStore)}\n`, 'utf8');
+    if (payloadBytes.length > MAX_STORE_BYTES) {
+      throw new CliError(2, 'invalid');
+    }
+
+    const reParsed = parseStrictJson(payloadBytes);
+    const reValidated = validateStoreDocument(reParsed.value, reParsed.numberMeta, 'project', key);
+    recheckOutputSensitivity(reValidated);
+
+    const finalDigest = publishUnderLock(
+      dir,
+      storePath,
+      stagePath,
+      lockPath,
+      state,
+      payloadBytes,
+      { stat, bytes },
+      expectedUid,
+    );
+    releaseOwnedLock(lockPath, state);
+
+    return {
+      status: 'ok',
+      digest: finalDigest,
+      count: reValidated.lessons.length,
+      outcome,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
+}
+
+function handleLessonStatus(dir, scope, key, root, targetId, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key) || !HEX_32_RE.test(targetId)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const consentState = readOptionalConsent(consentPath, key, expectedUid);
+  if (consentState === null) {
+    throw new CliError(3, 'capture unavailable');
+  }
+  if (consentState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+
+  const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+  const { value, numberMeta } = parseStrictJson(bytes);
+  const store = validateStoreDocument(value, numberMeta, 'project', key);
+  recheckOutputSensitivity(store);
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(consentPath, consentState);
+  verifyUnchangedAfterRead(storePath, stat, bytes.length);
+
+  const target = store.lessons.find((l) => l.id === targetId);
+  if (!target) {
+    throw new CliError(2, 'invalid');
+  }
+
+  return {
+    status: 'ok',
+    digest,
+    advisoryDigest: computeAdvisoryDigest(key, target),
+    conflict: computeLessonConflict(store, target),
+    state: target.status,
+  };
+}
+
+function handleLessonTransition(
+  operation,
+  dir,
+  scope,
+  key,
+  root,
+  expectedStoreDigest,
+  targetId,
+  expectedAdvisoryDigest,
+  confirmToken,
+  expectedUid,
+) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !HEX_64_RE.test(expectedStoreDigest) ||
+    !HEX_32_RE.test(targetId) ||
+    !HEX_64_RE.test(expectedAdvisoryDigest) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const preConsent = readOptionalConsent(consentPath, key, expectedUid);
+  if (preConsent === null) {
+    throw new CliError(3, 'capture unavailable');
+  }
+  if (preConsent.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+
+  try {
+    const preLst = fs.lstatSync(storePath, { bigint: true });
+    if (
+      preLst.isSymbolicLink() ||
+      !preLst.isFile() ||
+      preLst.nlink !== 1n ||
+      preLst.uid !== expectedUid ||
+      (Number(preLst.mode) & 0o7777) !== 0o600 ||
+      preLst.size > BigInt(MAX_STORE_BYTES)
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+
+    // Verify bound project consent under lock (independent of capture switch once bound).
+    const consentState = readOptionalConsent(consentPath, key, expectedUid);
+    if (consentState === null) {
+      throw new CliError(3, 'capture unavailable');
+    }
+    if (consentState.doc.rootDigest !== expectedRootDigest) {
+      throw new CliError(3, 'scope mismatch');
+    }
+
+    const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+    const { value, numberMeta } = parseStrictJson(bytes);
+    const store = validateStoreDocument(value, numberMeta, 'project', key);
+    recheckOutputSensitivity(store);
+
+    if (digest !== expectedStoreDigest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    const targetIndex = store.lessons.findIndex((l) => l.id === targetId);
+    if (targetIndex === -1) {
+      throw new CliError(2, 'invalid');
+    }
+    const target = store.lessons[targetIndex];
+    if (computeAdvisoryDigest(key, target) !== expectedAdvisoryDigest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    if (
+      target.disabled === true ||
+      target.sources.length === 0 ||
+      target.verifiedOn === null ||
+      computeLessonConflict(store, target)
+    ) {
+      throw new CliError(3, 'lesson conflict');
+    }
+
+    const nextLessons = store.lessons.map((l) => ({
+      ...l,
+      applicability: [...l.applicability],
+      sources: [...l.sources],
+    }));
+
+    if (operation === 'verify-lesson') {
+      if (target.status !== 'Candidate') {
+        throw new CliError(3, 'lesson conflict');
+      }
+      nextLessons[targetIndex].status = 'Verified';
+    } else if (operation === 'activate-lesson') {
+      if (target.status !== 'Verified') {
+        throw new CliError(3, 'lesson conflict');
+      }
+      nextLessons[targetIndex].status = 'Active';
+    } else {
+      throw new CliError(2, 'invalid');
+    }
+
+    const nextStore = {
+      version: 1,
+      scope: store.scope,
+      key: store.key,
+      lessons: nextLessons,
+    };
+
+    const payloadBytes = Buffer.from(`${JSON.stringify(nextStore)}\n`, 'utf8');
+    if (payloadBytes.length > MAX_STORE_BYTES) {
+      throw new CliError(2, 'invalid');
+    }
+
+    const reParsed = parseStrictJson(payloadBytes);
+    const reValidated = validateStoreDocument(reParsed.value, reParsed.numberMeta, 'project', key);
+    recheckOutputSensitivity(reValidated);
+
+    const finalDigest = publishUnderLock(
+      dir,
+      storePath,
+      stagePath,
+      lockPath,
+      state,
+      payloadBytes,
+      { stat, bytes },
+      expectedUid,
+    );
+    releaseOwnedLock(lockPath, state);
+
+    return {
+      status: 'ok',
+      digest: finalDigest,
+      count: reValidated.lessons.length,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
 }
 
 function readStdinBounded() {
@@ -1355,6 +2397,80 @@ function main() {
       argv[4],
       argv[5],
       argv[6],
+      expectedUid,
+    );
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'capture-status') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleCaptureStatus(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'capture-off-status') {
+    if (argv.length !== 4) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleCaptureOffStatus(argv[1], argv[2], argv[3], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'capture-on') {
+    if (argv.length !== 8) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleCaptureOn(argv[1], argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'capture-off') {
+    if (argv.length !== 6) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleCaptureOff(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'capture') {
+    if (argv.length !== 6) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleCapture(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'lesson-status') {
+    if (argv.length !== 6) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleLessonStatus(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'verify-lesson' || operation === 'activate-lesson') {
+    if (argv.length !== 9) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleLessonTransition(
+      operation,
+      argv[1],
+      argv[2],
+      argv[3],
+      argv[4],
+      argv[5],
+      argv[6],
+      argv[7],
+      argv[8],
       expectedUid,
     );
     writeStdoutSafe(`${JSON.stringify(result)}\n`);

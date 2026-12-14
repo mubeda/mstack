@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.21.0"
+    "version": "0.21.1"
   },
   "plugins": [
     {
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -386,7 +386,7 @@
     },
     {
       "name": "mstack-learn",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-learn"
