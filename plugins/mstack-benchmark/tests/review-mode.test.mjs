@@ -1256,13 +1256,15 @@ test('dispatch: persists prompt preflight atomically, blocks skipped or late pre
     );
     rev = int2.revision;
 
-    // 3. Claim attempt 3: valid preflight -> verify owner.json stores ONLY hashes + timestamp (NO prompt text),
+    // 3. Claim attempt 3: valid preflight -> verify owner.json promptPreflight keys match execution.md (NO prompt text),
     //    survives attest-terminated, rejects modified prompt hash (even valid guidance!), rejects 1ms earlier start,
-    //    and accepts exact same-millisecond start!
+    //    accepts exact same-millisecond start, and deletes owner.json on verified cleanup!
     const d3 = JSON.parse(
       runCli(DISPATCH_SCRIPT, [req.project, start.runId, String(rev), 'next', reqPath], tmpHome).stdout
     );
     rev = d3.revision;
+    const ownerPath = path.join(d3.scratchDir, 'owner.json');
+    const ownerBeforePreflight = JSON.parse(fs.readFileSync(ownerPath, 'utf8'));
     const uniqueSentinelPrefix = 'UNIQUE-SENTINEL-PREFIX-NEVER-STORED-IN-OWNER-JSON';
     for (const r of d3.reviewers) {
       writePrompt(r.promptPath, r.modeInstruction, uniqueSentinelPrefix);
@@ -1278,16 +1280,95 @@ test('dispatch: persists prompt preflight atomically, blocks skipped or late pre
     const preflightMs = Date.parse(pf3Json.preflightAt);
     assert.ok(Number.isFinite(preflightMs));
 
-    const ownerPath = path.join(d3.scratchDir, 'owner.json');
     const ownerRawBeforeAttest = fs.readFileSync(ownerPath, 'utf8');
     assert.equal(
       ownerRawBeforeAttest.includes(uniqueSentinelPrefix),
       false,
       'owner.json must never store prompt text'
     );
+    assert.equal(
+      ownerRawBeforeAttest.includes(d3.reviewers[0].modeInstruction),
+      false,
+      'owner.json must never store modeInstruction text'
+    );
+    assert.equal(
+      ownerRawBeforeAttest.includes('--- BEGIN REVIEW MODE GUIDANCE ---'),
+      false,
+      'owner.json must never store prompt guidance markers'
+    );
     const ownerBeforeAttest = JSON.parse(ownerRawBeforeAttest);
+    for (const k of Object.keys(ownerBeforePreflight)) {
+      assert.deepEqual(
+        ownerBeforeAttest[k],
+        ownerBeforePreflight[k],
+        `preflight-prompts must preserve existing owner.json field "${k}"`
+      );
+    }
+    const preflightTopKeys = Object.keys(ownerBeforeAttest)
+      .filter((k) => !Object.hasOwn(ownerBeforePreflight, k))
+      .sort();
+    const actualPreflightKeys = Object.keys(ownerBeforeAttest.promptPreflight).sort();
+    const actualAttestedByKeys = Object.keys(ownerBeforeAttest.promptPreflight.attestedBy).sort();
+
+    const execMd = fs.readFileSync(path.join(SKILL_DIR, 'references/execution.md'), 'utf8');
+    const pfSectionMatch = execMd.match(
+      /node scripts\/dispatch\.mjs <project> <runId> <revision> preflight-prompts <key> <request\.json>\r?\n\s*```\r?\n\r?\n([\s\S]*?)\r?\n\r?\n\d+\./
+    );
+    assert.ok(
+      pfSectionMatch,
+      'execution.md must include a preflight disclosure paragraph after the preflight-prompts command block'
+    );
+    const pfDisclosure = pfSectionMatch[1];
+    const extractBacktickedKeys = (segment) =>
+      [...segment.matchAll(/`([A-Za-z0-9_]+)`/g)].map((m) => m[1]).sort();
+
+    const topKeyMatch = pfDisclosure.match(
+      /writes `([A-Za-z0-9_]+)` in the active-nonce scratch `owner\.json` with keys ([^(]+)\(/
+    );
+    assert.ok(
+      topKeyMatch,
+      'execution.md preflight disclosure must list the owner.json key and promptPreflight keys'
+    );
+    assert.deepEqual(
+      [topKeyMatch[1]],
+      preflightTopKeys,
+      'documented owner.json preflight key must match keys added by preflight-prompts'
+    );
+    assert.deepEqual(
+      extractBacktickedKeys(topKeyMatch[2]),
+      actualPreflightKeys,
+      'documented promptPreflight keys must match what preflight-prompts writes'
+    );
+
+    const attestedByMatch = pfDisclosure.match(
+      /The `attestedBy` record[^(\n]*with keys ([^(]+)\(/
+    );
+    assert.ok(
+      attestedByMatch,
+      'execution.md preflight disclosure must list the attestedBy keys from captureProcessIdentity()'
+    );
+    assert.deepEqual(
+      extractBacktickedKeys(attestedByMatch[1]),
+      actualAttestedByKeys,
+      'documented attestedBy keys must match captureProcessIdentity() output in owner.json'
+    );
+    assert.match(pfDisclosure, /`attested` is `true`/, 'execution.md must disclose attested: true');
+    assert.match(pfDisclosure, /`captureProcessIdentity\(\)`/, 'execution.md must name captureProcessIdentity()');
+    assert.match(pfDisclosure, /hashed machine fingerprint/i, 'execution.md must disclose hashed machine fingerprint');
+    assert.match(pfDisclosure, /never stores prompt text/i, 'execution.md must disclose prompt text is never stored');
+    assert.match(
+      pfDisclosure,
+      /deletes `owner\.json` with the scratch directory/i,
+      'execution.md must disclose owner.json deletion on verified cleanup'
+    );
+
     assert.equal(ownerBeforeAttest.promptPreflight.attested, true);
     assert.equal(ownerBeforeAttest.promptPreflight.preflightAt, pf3Json.preflightAt);
+    assert.equal(
+      ownerBeforeAttest.promptPreflight.attestedBy.hostFingerprint,
+      sha256Hex(JSON.stringify([os.hostname(), os.platform(), os.arch()])),
+      'attestedBy.hostFingerprint must be the SHA-256 machine fingerprint'
+    );
     for (const r of d3.reviewers) {
       assert.equal(
         ownerBeforeAttest.promptPreflight.promptDigests[r.slot],
@@ -1347,6 +1428,13 @@ test('dispatch: persists prompt preflight atomically, blocks skipped or late pre
     );
     assert.equal(sameMsSub.status, 0, `Same-millisecond preflight and startUtc must succeed: ${sameMsSub.stderr}`);
     assert.equal(JSON.parse(sameMsSub.stdout).state, 'complete');
+    assert.equal(fs.existsSync(ownerPath), false, 'verified cleanup must delete owner.json');
+    assert.equal(fs.existsSync(d3.scratchDir), false, 'verified cleanup must delete attempt scratch directory');
+    assert.equal(
+      JSON.stringify(readHistory(req.project, { homeDir: tmpHome })).includes('promptPreflight'),
+      false,
+      'project.json must never store promptPreflight'
+    );
 
     // 4. Legacy v1 live submission still accepts finite nonnegative non-integer tokens (e.g. 1200.5) as in 0.1.1.
     const v1Req = {
