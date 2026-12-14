@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: budget-queue
+expected_outcome: |
+  Explicit opt-in mixed per-task delivery profiles (T1 Express, T2 Standard, T3 Express) with an
+  explicit concurrency cap of 2 agents on a clean local git repository (budget-queue-repo). Using
+  stand-in discovery fixtures (models/result.md and vendors/result-1.md) outside the repository,
+  the coordinator resolves per-task selections, discloses the active concurrency cap and FIFO WAIT
+  behavior for the third ready task without losing its place, and pauses at the first reachable
+  intake or approval boundary without editing repository files or calling any real vendor client.
+context:
+  scaffold_script: place-files.sh
+  working_folder: budget-queue-repo
+needs:
+  skills: [mstack-build, mstack-find-skills, mstack-best-model-for, mstack-receive-review, mstack-research, mstack-vendors]
+  tools: [node, git]

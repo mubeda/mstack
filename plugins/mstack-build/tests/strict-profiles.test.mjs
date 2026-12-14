@@ -1075,7 +1075,7 @@ test('intake: SKILL.md shortens and generalizes Section 0 profile activation wit
   );
 
   const execBlock = text.slice(profileExecIdx, chooseWriterIdx);
-  assert.match(execBlock, /ONLY on an explicit delivery profile request/i, 'SKILL.md §0 activation guard must require an explicit delivery profile request');
+  assert.match(execBlock, /For explicit delivery profiles, resource limits or a `Profile execution` marker on resume/i, 'SKILL.md §0 activation guard must cover explicit delivery profiles, resource limits, or a Profile execution marker on resume');
   assert.match(execBlock, /`Profile execution` marker on resume/i, 'SKILL.md §0 must recognize Profile execution markers on resume');
   assert.match(execBlock, /`references\/profile-execution\.md` › `Delivery gates`/);
   assert.doesNotMatch(execBlock, /ONLY on an explicit request to run `Express` or `Standard`/, 'SKILL.md §0 must generalize beyond Express/Standard');

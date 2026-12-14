@@ -4,12 +4,12 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.20.13"
+    "version": "0.20.14"
   },
   "plugins": [
     {
       "name": "mstack-build",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-build"

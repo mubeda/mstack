@@ -63,7 +63,7 @@ Use only existing authorized `progress.md` writes under `## Log`, or existing ha
 
 ### Resume verifier CLI
 
-Before acting on any resumed run, verify the raw UTF-8 progress log or handoff text read-only with the local helper using the repository's actual Git object format (`sha1` or `sha256`):
+Before acting on any resumed run with unbudgeted known v1-only, v2-only, or mixed v1/v2 history (including handoffs), verify the raw UTF-8 progress log or handoff text read-only with the local helper using the repository's actual Git object format (`sha1` or `sha256`). Whenever resource limits are set or any `Profile execution v3` marker may exist (including handoffs), use `scripts/budget.mjs resume-v3 <sha1|sha256>` (`references/budgets.md` › `Resume and budget snapshots`) instead, because standalone `resume-v2` rejects `v3`:
 
 ```bash
 node "<skill-dir>/scripts/profile-policy.mjs" resume-v2 <sha1|sha256> < progress.md
@@ -73,7 +73,7 @@ node "<skill-dir>/scripts/profile-policy.mjs" resume-v2 <sha1|sha256> < progress
 - Scans likely `Profile execution` marker lines conservatively (matching optional damaged prefixes or timestamps, `Profile` and `execution` with or without the space, version plus `item=`, truncated lines, malformed v1, and unknown future versions, while ignoring ordinary prose, headings, table cells, dated `Ruling:` or `Closed` prose, and §9 report text). Writes zero files, reads nothing except stdin, and makes no decision about user permission or test passing.
 - For profile histories (one or more marker lines), requires one of three anchors: (a) one unique standalone `## Log` line (with no `# Handoff:` title) with every marker strictly inside that section, anchored at the `## Log` line inclusive; (b) a real `# Handoff: <description>` document (unique title as the first heading, no `## Log`) with one unique standalone `## State` line and all markers in one contiguous block inside `## State` before the next section, anchored at the first marker byte of that block so ordinary `## State` lines outside the block stay editable; or (c) a headerless handoff with no Markdown headings, anchored at offset `0`. Ambiguous headings (duplicate or missing `## State` in `# Handoff:`, duplicate `## Log`, hybrid `# Handoff:` plus `## Log`, or non-exact casing, level, or suffix), non-contiguous handoff markers, and misplaced markers fail closed with `blocked`. Ordinary legacy logs or handoffs with zero profile markers stay `legacy` (exit `0`).
 - Outputs `{version:2,mode,items}` with exit `0` for valid `legacy` (no profile markers), `v1` (v1 history only), or `v2` (v2 history or valid v1-to-v2 carry-over), even when one or more items are paused. `items` holds normalized per-item records including `floor`, `bindingFloor`, `paused`, `authorityPending`, `outstanding`, `gaps`, `carriedV1`, and per-criterion failure, trigger, proof, and staleness state.
-- Any invalid, unknown-version (such as `v3`), conflicting, truncated, unattributable, or damaged marker returns exit `1` with `{"version":2,"mode":"blocked","items":[]}` and emits zero raw log text.
+- Any invalid, unknown-version (such as `v3` on `resume-v2`, which keeps earlier 5C readers failing closed; runs with resource limits use `scripts/budget.mjs resume-v3 <sha1|sha256>` in `references/budgets.md` › `Resume and budget snapshots` while preserving exact v2 proof prefixes), conflicting, truncated, unattributable, or damaged marker returns exit `1` with `{"version":2,"mode":"blocked","items":[]}` and emits zero raw log text.
 - Bad CLI arguments exit `2` with generic stderr and empty stdout.
 
 ### Marker grammar and append points
@@ -116,11 +116,11 @@ Field rules:
 
 ## Intake, reassessment, and dependency propagation
 
-Activate v2 profile execution only when the user explicitly requests a delivery profile (`Express`, `Standard`, `Rigorous`, or `Critical`) for the current delivery run, or when a recognized `Profile execution` marker exists on resume. Never apply advice as activation, never infer activation from repository files, saved plans, or quoted text, and never let a profile select or change `Single` versus `Workflow` layout. When no execution profile is requested and no marker exists, keep ordinary delivery unchanged and ask no profile questions.
+Activate v2 profile execution only when the user explicitly requests a delivery profile (`Express`, `Standard`, `Rigorous`, or `Critical`) for named tasks or via an explicit default on the current delivery run, or when a recognized `Profile execution` marker exists on resume. Optional resource limits activate independently (`references/budgets.md`). Resolve per-task choices against pinned task IDs with `scripts/budget.mjs select <ids> <default> <choices>` (`references/budgets.md` › `Task profile selection`): before starting, an explicit named task choice takes precedence over an explicit default subject to all binding floors, identical choices coalesce, unknown or conflicting choices pause affected work, and ordinary work without a matched selection stays ordinary. Never apply advice as activation, never infer activation from repository files, saved plans, or quoted text, and never let a profile select or change `Single` versus `Workflow` layout. When no execution profile is requested, no resource limit is set, and no marker exists, keep ordinary delivery unchanged and ask no profile or budget questions.
 
 ### Intake and reassessment triggers
 
-1. On resume, run `node "<skill-dir>/scripts/profile-policy.mjs" resume-v2 <sha1|sha256>` against the full raw UTF-8 progress log or handoff before any profile work. Never treat an old record as permission or completion. Require fresh explicit opt-in to run a profile and fresh user authority for any action or spending.
+1. On resume, run `node "<skill-dir>/scripts/budget.mjs" resume-v3 <sha1|sha256>` whenever resource limits are set or any `Profile execution v3` marker may exist (including handoffs), and run `node "<skill-dir>/scripts/profile-policy.mjs" resume-v2 <sha1|sha256>` for unbudgeted known v1-only, v2-only, or mixed v1/v2 history (including handoffs), against the full raw UTF-8 progress log or handoff before any profile or budget work. Never treat an old record as permission or completion. Require fresh explicit opt-in to run a profile and fresh user authority for any action or spending. For ordinary budget-only runs (no delivery profile requested and no carried profile obligations), skip `select`, per-item risk rating, `evaluateV2`, and profile opt-in prompts while preserving all existing mandatory rules and any prior logged obligations.
 2. Require a fresh per-item risk rating from local `scripts/risk-recommendation.mjs` (using `references/risk-recommendation.md` › `Factor anchors and inputs` without implicitly activating advisory profile advice) at every reassessment trigger:
    - Before starting work (intake and resume).
    - On any new dependency, newly discovered risk, or newly surfaced ambiguity.
@@ -133,9 +133,9 @@ Activate v2 profile execution only when the user explicitly requests a delivery 
 
 When a task acquires or modifies a shared dependency with another task or component:
 
-1. Propagate the highest active floor across all changed shared dependencies until reaching a fixed point (repeat propagation until no connected task's floor increases further).
+1. Propagate the highest active floor across all changed shared dependencies until reaching a fixed point (repeat propagation until no connected task's floor increases further). When a shared change touches an unmatched ordinary task, retain existing obligations, apply the propagated binding floor before dispatch, and stop for any required expansion of authority before proceeding.
 2. Invalidate affected evidence on both sides of the changed shared dependency (prior review credit, focused test proof, acceptance evaluation, and item proof cannot be reused for the affected scope).
-3. Require `interaction` checks (`dependency` non-`none`) for the affected tasks and require interaction checks at integration with combined risk from `scripts/risk-recommendation.mjs`.
+3. Require `interaction` checks (`dependency` non-`none`) for the affected tasks and require interaction checks at integration with combined risk from `scripts/risk-recommendation.mjs` under the combined maximum applicable floor across integrated items (never letting ordinary or lower-profile work erase a stricter check).
 4. Report exactly what changed, which tasks were affected and paused, which tasks remain unaffected, and why the floor or obligations changed.
 
 ## Strict delivery checks and isolation

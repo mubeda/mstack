@@ -30,6 +30,8 @@ git worktree add -b mstack/<run-id>/<lane> .mstack-worktrees/<lane> <lane base>
 
 Ensure `.mstack-worktrees/` is listed in the exclude file resolved by `git rev-parse --git-path info/exclude` (never in `.gitignore`, never committed; resolving with `--git-path` works in linked worktrees too). Clean up finished worktrees after integration (`git worktree remove`).
 
+**Budgeted FIT batch.** When explicit resource limits are active (`references/budgets.md` › `Metering, reservations, and dispatch gates`), launch only the current `FIT` batch of lanes, hold remaining ready lanes in FIFO order on `WAIT`, and keep external reviewers serial (`**Sequential reviewers:**` above) and all unbudgeted behavior unchanged.
+
 **Spawning a lane.** Start each lane with `invoke_subagent` using:
 
 - `TypeName`: `review-lane` (exact listed agent from this plugin; its pinned tool list allows only `read_file`, `write_file`, `edit_file`, `run_command` — no web search, question or subagent tools)

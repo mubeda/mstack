@@ -10,7 +10,7 @@
 
 ### Lanes
 
-Spawn all independent lanes in one message with the `Agent` tool, `isolation: "worktree"`, and the chosen `model` and `effort` from section 3. Use plain `Agent` subagents, not a Workflow script, so you can send fix rounds to the same lane id later (messaging a Workflow-spawned agent resumes a duplicate writer).
+Spawn all independent lanes in one message with the `Agent` tool, `isolation: "worktree"`, and the chosen `model` and `effort` from section 3 (when explicit resource limits are active under `references/budgets.md` › `Metering, reservations, and dispatch gates`, restrict each all-at-once launch wave to the current `FIT` batch and hold remaining ready lanes in FIFO order on `WAIT`). Use plain `Agent` subagents, not a Workflow script, so you can send fix rounds to the same lane id later (messaging a Workflow-spawned agent resumes a duplicate writer).
 
 Include these Claude Code rules in each lane brief:
 
