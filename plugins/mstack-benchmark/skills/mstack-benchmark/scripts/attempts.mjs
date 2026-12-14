@@ -3,12 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { reviewFiles } from './case-pack.mjs';
+import { assignFocus } from './focus-map.mjs';
 import { InputError } from './validate-input.mjs';
 import {
   WORKSPACE_DISCLOSURE,
   canonicalJson,
   computePreview,
-  sha256Hex
+  sha256Hex,
+  validateSpecializedFocusMap
 } from './schedule.mjs';
 import {
   BlockedError,
@@ -18,8 +20,227 @@ import {
 } from './history.mjs';
 
 const MAX_REQUEST_BYTES = 1024 * 1024;
+const MAX_PROMPT_BYTES = 2 * 1024 * 1024;
 const MAX_OWNER_BYTES = 64 * 1024;
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+export const GENERAL_PASS_INSTRUCTION =
+  'Perform a complete general code review across the whole change, reporting any defect found anywhere in the change.';
+export const FOCUS_DESCRIPTIONS = Object.freeze({
+  C: 'correctness, requirements and edge cases',
+  A: 'architecture, maintainability and side effects',
+  R: 'reliability, concurrency, performance and tests'
+});
+export const REVIEW_MODE_GUIDANCE_BEGIN = '--- BEGIN REVIEW MODE GUIDANCE ---';
+export const REVIEW_MODE_GUIDANCE_END = '--- END REVIEW MODE GUIDANCE ---';
+export const UNTRUSTED_DIFF_BEGIN = '--- BEGIN UNTRUSTED CHANGE DIFF ---';
+
+export function buildModeInstruction(reviewMode, focusCodes = []) {
+  if (reviewMode === 'general') {
+    if (!Array.isArray(focusCodes) || focusCodes.length !== 0) {
+      throw new InputError('General review mode must have empty focus codes');
+    }
+    return GENERAL_PASS_INSTRUCTION;
+  }
+  if (reviewMode === 'specialized') {
+    if (!Array.isArray(focusCodes) || focusCodes.length === 0) {
+      throw new InputError('Specialized review mode requires at least one assigned focus code');
+    }
+    const lines = [GENERAL_PASS_INSTRUCTION];
+    for (const code of focusCodes) {
+      if (typeof code !== 'string' || !Object.hasOwn(FOCUS_DESCRIPTIONS, code)) {
+        throw new InputError(`Unknown focus code "${String(code)}"`);
+      }
+      lines.push(`Focus on ${FOCUS_DESCRIPTIONS[code]}.`);
+    }
+    return lines.join('\n');
+  }
+  throw new InputError(`Unsupported reviewMode "${String(reviewMode)}"`);
+}
+
+export function formatModeGuidanceBlock(modeInstruction) {
+  return `${REVIEW_MODE_GUIDANCE_BEGIN}\n${modeInstruction}\n${REVIEW_MODE_GUIDANCE_END}`;
+}
+
+function readVerifiedPromptFile(filePath, slot) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  } catch (error) {
+    if (error && typeof error === 'object' && error.code === 'ENOENT') {
+      return null;
+    }
+    throw new ConflictError(
+      `Cannot read prompt file "outputs/${slot}.prompt.txt": ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1) {
+      throw new ConflictError(
+        `Prompt file "outputs/${slot}.prompt.txt" must be a regular non-linked file`
+      );
+    }
+    if (st.size > MAX_PROMPT_BYTES) {
+      throw new ConflictError(
+        `Prompt file "outputs/${slot}.prompt.txt" exceeds ${MAX_PROMPT_BYTES} bytes`
+      );
+    }
+    const buf = Buffer.alloc(st.size);
+    let offset = 0;
+    while (offset < st.size) {
+      const n = fs.readSync(fd, buf, offset, st.size - offset, offset);
+      if (n === 0) {
+        break;
+      }
+      offset += n;
+    }
+    const slice = buf.subarray(0, offset);
+    try {
+      return {
+        text: UTF8_DECODER.decode(slice),
+        sha256: sha256Hex(slice)
+      };
+    } catch {
+      throw new ConflictError(`Prompt file "outputs/${slot}.prompt.txt" is not valid UTF-8`);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function verifyPromptGuidanceText(promptText, expectedModeInstruction, diffBytes, slot) {
+  if (typeof promptText !== 'string' || promptText.length === 0) {
+    throw new ConflictError(`Prompt file "outputs/${slot}.prompt.txt" is empty`);
+  }
+  const normalized = promptText.replace(/\r\n/g, '\n');
+
+  let headerPart = normalized;
+  const diffMarker = `\n${UNTRUSTED_DIFF_BEGIN}\n`;
+  const diffIdx = normalized.indexOf(diffMarker);
+  if (diffIdx !== -1) {
+    if (!Buffer.isBuffer(diffBytes)) {
+      throw new InputError('diffBytes Buffer is required to verify embedded untrusted diff section');
+    }
+    headerPart = normalized.slice(0, diffIdx);
+    const trailing = normalized.slice(diffIdx + diffMarker.length);
+    const expectedDiff = diffBytes.toString('utf8').replace(/\r\n/g, '\n');
+    if (trailing !== expectedDiff && trailing !== `${expectedDiff}\n`) {
+      throw new ConflictError(
+        `Prompt file "outputs/${slot}.prompt.txt" untrusted diff section does not match exact case change.diff bytes`
+      );
+    }
+  }
+
+  const beginIdx = headerPart.indexOf(REVIEW_MODE_GUIDANCE_BEGIN);
+  if (beginIdx === -1) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" is missing required "${REVIEW_MODE_GUIDANCE_BEGIN}" block in the instruction header`
+    );
+  }
+  if (headerPart.indexOf(REVIEW_MODE_GUIDANCE_BEGIN, beginIdx + 1) !== -1) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" contains duplicate "${REVIEW_MODE_GUIDANCE_BEGIN}" markers`
+    );
+  }
+  const endIdx = headerPart.indexOf(REVIEW_MODE_GUIDANCE_END);
+  if (endIdx === -1 || endIdx <= beginIdx) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" is missing matching "${REVIEW_MODE_GUIDANCE_END}" marker`
+    );
+  }
+  if (headerPart.indexOf(REVIEW_MODE_GUIDANCE_END, endIdx + 1) !== -1) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" contains duplicate "${REVIEW_MODE_GUIDANCE_END}" markers`
+    );
+  }
+
+  const prefix = headerPart.slice(0, beginIdx);
+  if (prefix.trim().length === 0) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" must keep a non-empty review prefix and workspace notice before the guidance block`
+    );
+  }
+  if (!prefix.endsWith('\n')) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" must place "${REVIEW_MODE_GUIDANCE_BEGIN}" on its own line`
+    );
+  }
+  if (
+    prefix.includes(GENERAL_PASS_INSTRUCTION) ||
+    /\bfocus on\b/i.test(prefix) ||
+    Object.values(FOCUS_DESCRIPTIONS).some((desc) => prefix.includes(desc))
+  ) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" contains extra review-mode or focus guidance outside the required guidance block`
+    );
+  }
+
+  const innerRaw = headerPart.slice(beginIdx + REVIEW_MODE_GUIDANCE_BEGIN.length, endIdx);
+  if (!innerRaw.startsWith('\n') || !innerRaw.endsWith('\n')) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" guidance markers must sit on separate lines around the exact modeInstruction`
+    );
+  }
+  const actualInstruction = innerRaw.slice(1, -1);
+  if (actualInstruction !== expectedModeInstruction) {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" review-mode guidance does not match frozen v2 modeInstruction for slot "${slot}"`
+    );
+  }
+
+  const suffix = headerPart.slice(endIdx + REVIEW_MODE_GUIDANCE_END.length);
+  if (suffix !== '' && suffix !== '\n') {
+    throw new ConflictError(
+      `Prompt file "outputs/${slot}.prompt.txt" contains unexpected extra text after "${REVIEW_MODE_GUIDANCE_END}"`
+    );
+  }
+}
+
+function getExpectedReviewModeInstructions(run, attempt, cfg, caseData) {
+  const frozenCase = run.cases.find(
+    (c) => c.caseId === attempt.caseId && c.digest === attempt.caseDigest
+  );
+  if (!frozenCase) {
+    throw new ConflictError(`Frozen case "${attempt.caseId}" not found in run "${run.id}"`);
+  }
+  const rosterSlots = cfg.roster.map((row) => row.slot);
+  validateSpecializedFocusMap(
+    frozenCase.specializedFocus,
+    rosterSlots,
+    `cases["${frozenCase.caseId}"].specializedFocus`
+  );
+
+  const filesMap = reviewFiles(caseData);
+  const diffBytes = filesMap.get('change.diff');
+  const assigned = assignFocus(
+    diffBytes,
+    cfg.roster.map((row) => row.vendor)
+  );
+  if (!assigned || assigned.mode !== 'specialized') {
+    throw new ConflictError(`Focus helper failed to produce specialized assignments for "${attempt.caseId}"`);
+  }
+  const focusByVendor = new Map(assigned.assignments.map((entry) => [entry.vendor, entry.focus]));
+  const expectedBySlot = new Map();
+  for (const row of cfg.roster) {
+    const recomputedFocus = focusByVendor.get(row.vendor);
+    const frozenFocus = frozenCase.specializedFocus[row.slot];
+    if (canonicalJson(recomputedFocus) !== canonicalJson(frozenFocus)) {
+      throw new ConflictError(
+        `Frozen specializedFocus for slot "${row.slot}" drifted from focus-map.mjs on "${attempt.caseId}"`
+      );
+    }
+    const focus = cfg.reviewMode === 'specialized' ? [...frozenFocus] : [];
+    expectedBySlot.set(row.slot, {
+      reviewMode: cfg.reviewMode,
+      focus,
+      modeInstruction: buildModeInstruction(cfg.reviewMode, focus)
+    });
+  }
+  return { expectedBySlot, diffBytes };
+}
 const ASCII_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const SHA256_RE = /^[a-f0-9]{64}$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const CONCRETE_COST_BASES = new Set([
   'measured',
@@ -38,7 +259,8 @@ const OWNER_FILE_KEYS = new Set([
   'createdAt',
   'owner',
   'clients',
-  'terminationAttestation'
+  'terminationAttestation',
+  'promptPreflight'
 ]);
 const ATTESTATION_KEYS = new Set([
   'attested',
@@ -46,6 +268,12 @@ const ATTESTATION_KEYS = new Set([
   'attestedBy',
   'allClientsTerminated',
   'observedClientCount'
+]);
+const PROMPT_PREFLIGHT_KEYS = new Set([
+  'attested',
+  'preflightAt',
+  'attestedBy',
+  'promptDigests'
 ]);
 
 function compareAscii(a, b) {
@@ -185,8 +413,9 @@ export function readRequestJsonFile(requestPath, label = 'REQUEST') {
   }
 }
 
-function reconstructFrozenTermsFromRun(run, project) {
+export function reconstructFrozenTermsFromRun(run, project) {
   const s = run.settings;
+  const isV2 = run.schemaVersion === 2;
   const perSlot =
     Array.isArray(run.configurations) && run.configurations[0] && Array.isArray(run.configurations[0].roster)
       ? run.configurations[0].roster.map((row) => ({
@@ -222,7 +451,7 @@ function reconstructFrozenTermsFromRun(run, project) {
   }));
 
   return {
-    schemaVersion: 1,
+    schemaVersion: isV2 ? 2 : 1,
     project,
     source: run.source,
     preset: s.preset,
@@ -247,6 +476,7 @@ function reconstructFrozenTermsFromRun(run, project) {
     skillVersions: s.skillVersions,
     holdoutAttestation: s.holdoutAttestation,
     workspaceDisclosure: s.workspaceDisclosure,
+    ...(isV2 ? { eligibilityPolicy: s.eligibilityPolicy } : {}),
     cases: run.cases,
     configurations: run.configurations,
     attemptSchedule
@@ -257,6 +487,11 @@ export function verifyRequestAgainstRun(run, request, cases) {
   assertRunObject(run);
   const preview = computePreview(request, cases);
 
+  if (run.schemaVersion !== preview.terms.schemaVersion) {
+    throw new ConflictError(
+      `Run schemaVersion "${String(run.schemaVersion)}" does not match canonical request terms schemaVersion "${preview.terms.schemaVersion}"`
+    );
+  }
   if (request.source !== run.source) {
     throw new ConflictError(
       `Request source "${request.source}" does not match frozen run source "${run.source}"`
@@ -711,6 +946,43 @@ function validateTerminationAttestationObject(att) {
   return true;
 }
 
+function validatePromptPreflightObject(pf) {
+  if (typeof pf !== 'object' || pf === null || Array.isArray(pf)) {
+    return false;
+  }
+  for (const k of Object.keys(pf)) {
+    if (!PROMPT_PREFLIGHT_KEYS.has(k)) {
+      return false;
+    }
+  }
+  if (pf.attested !== true) {
+    return false;
+  }
+  if (typeof pf.preflightAt !== 'string' || !ISO_UTC_RE.test(pf.preflightAt)) {
+    return false;
+  }
+  if (typeof pf.attestedBy !== 'object' || pf.attestedBy === null || Array.isArray(pf.attestedBy)) {
+    return false;
+  }
+  if (typeof pf.promptDigests !== 'object' || pf.promptDigests === null || Array.isArray(pf.promptDigests)) {
+    return false;
+  }
+  const slots = Object.keys(pf.promptDigests);
+  if (slots.length === 0) {
+    return false;
+  }
+  for (const slot of slots) {
+    if (!ASCII_ID_RE.test(slot)) {
+      return false;
+    }
+    const digest = pf.promptDigests[slot];
+    if (typeof digest !== 'string' || !SHA256_RE.test(digest)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function readAndVerifyOwnerMarker(attemptDir, expected, { requireTerminationAttestation = true } = {}) {
   const ownerPath = path.join(attemptDir, 'owner.json');
   let lst;
@@ -835,6 +1107,15 @@ function readAndVerifyOwnerMarker(attemptDir, expected, { requireTerminationAtte
     if (status !== 'exited') {
       throw new BlockedError(
         'blocked: scratch cleanup refused because client termination could not be verified',
+        'CLEANUP_BLOCKED'
+      );
+    }
+  }
+
+  if (parsed.promptPreflight !== undefined && parsed.promptPreflight !== null) {
+    if (!validatePromptPreflightObject(parsed.promptPreflight)) {
+      throw new BlockedError(
+        'blocked: scratch cleanup refused due to invalid prompt preflight record in owner marker',
         'CLEANUP_BLOCKED'
       );
     }
@@ -1054,6 +1335,180 @@ function hashVerifiedOutputFile(filePath, slot) {
   }
 }
 
+export function verifyLiveAttemptPrompts(project, run, key, caseData, options = {}) {
+  assertRunObject(run);
+  if (run.source !== 'live') {
+    throw new InputError('verifyLiveAttemptPrompts only applies to live runs');
+  }
+  if (run.schemaVersion !== 2 || run.settings.factor !== 'review mode') {
+    throw new InputError('verifyLiveAttemptPrompts only applies to schemaVersion 2 review-mode runs');
+  }
+  const attempt = run.attempts.find((a) => a.key === key);
+  if (!attempt) {
+    throw new InputError(`Attempt "${key}" not found in run "${run.id}"`);
+  }
+  if (attempt.state !== 'active' || !attempt.nonce) {
+    throw new ConflictError(`Attempt "${key}" must be active with a nonce before prompt verification`);
+  }
+  const cfg = run.configurations.find((c) => c.id === attempt.configurationId);
+  if (!cfg) {
+    throw new InputError(`Configuration "${attempt.configurationId}" not found in run "${run.id}"`);
+  }
+  if (
+    !caseData ||
+    caseData.caseId !== attempt.caseId ||
+    caseData.digest !== attempt.caseDigest ||
+    caseData.reviewDigest !== attempt.reviewDigest
+  ) {
+    throw new ConflictError(`Case "${attempt.caseId}" does not match frozen attempt digests`);
+  }
+
+  const sp = resolveAttemptScratchPaths(project, run.id, key, attempt.nonce, options);
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(sp.scratchRoot);
+  } catch (error) {
+    if (error && typeof error === 'object' && error.code === 'ENOENT') {
+      throw new ConflictError(
+        `Scratch directory for attempt "${key}" with nonce "${attempt.nonce}" does not exist`
+      );
+    }
+    throw new BlockedError('blocked: cannot inspect attempt scratch root', 'CLEANUP_BLOCKED');
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new BlockedError(
+      'blocked: refusing prompt preflight because scratch root is a symbolic link or not a directory',
+      'CLEANUP_BLOCKED'
+    );
+  }
+  let dirStat;
+  try {
+    dirStat = fs.lstatSync(sp.attemptDir);
+  } catch (error) {
+    if (error && typeof error === 'object' && error.code === 'ENOENT') {
+      throw new ConflictError(
+        `Scratch directory for attempt "${key}" with nonce "${attempt.nonce}" does not exist`
+      );
+    }
+    throw new BlockedError('blocked: cannot inspect attempt scratch directory', 'CLEANUP_BLOCKED');
+  }
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new BlockedError(
+      'blocked: refusing prompt preflight because attempt scratch directory is a symbolic link or swapped',
+      'CLEANUP_BLOCKED'
+    );
+  }
+  const realRoot = fs.realpathSync(sp.scratchRoot);
+  const realAttempt = fs.realpathSync(sp.attemptDir);
+  if (realAttempt !== sp.attemptDir || !isInsideDir(realAttempt, realRoot)) {
+    throw new BlockedError(
+      'blocked: refusing prompt preflight because attempt scratch escaped containment',
+      'CLEANUP_BLOCKED'
+    );
+  }
+
+  assertDirNoSymlinks(sp.attemptDir, 'attempt scratch directory');
+  const ownerRecord = readAndVerifyOwnerMarker(
+    sp.attemptDir,
+    { project, runId: run.id, key, nonce: attempt.nonce, source: 'live' },
+    { requireTerminationAttestation: false }
+  );
+
+  if (ownerRecord.terminationAttestation !== null && ownerRecord.terminationAttestation !== undefined) {
+    throw new ConflictError(
+      `Refusing prompt preflight for "${key}" because termination attestation has already been recorded`
+    );
+  }
+
+  let outDirStat;
+  try {
+    outDirStat = fs.lstatSync(sp.outputsDir);
+  } catch {
+    throw new ConflictError(`Outputs directory is missing for active attempt "${key}"`);
+  }
+  if (outDirStat.isSymbolicLink() || !outDirStat.isDirectory()) {
+    throw new BlockedError(
+      'blocked: refusing prompt preflight because outputs directory is invalid',
+      'CLEANUP_BLOCKED'
+    );
+  }
+  const realOutputs = fs.realpathSync(sp.outputsDir);
+  if (realOutputs !== sp.outputsDir || !isInsideDir(realOutputs, realAttempt)) {
+    throw new BlockedError(
+      'blocked: refusing prompt preflight because outputs directory escaped containment',
+      'CLEANUP_BLOCKED'
+    );
+  }
+
+  const allowedPromptFiles = new Set(cfg.roster.map((row) => `${row.slot}.prompt.txt`));
+  const existingOutEntries = fs.readdirSync(sp.outputsDir).sort(compareAscii);
+  for (const entry of existingOutEntries) {
+    if (!allowedPromptFiles.has(entry)) {
+      throw new ConflictError(
+        `Refusing prompt preflight for "${key}" because observed output or unexpected entry "outputs/${entry}" already exists`
+      );
+    }
+  }
+
+  const { expectedBySlot, diffBytes } = getExpectedReviewModeInstructions(run, attempt, cfg, caseData);
+  const verifiedSlots = [];
+  const digestsBySlot = new Map();
+  for (const row of cfg.roster) {
+    const promptPath = path.join(sp.outputsDir, `${row.slot}.prompt.txt`);
+    if (!isInsideDir(promptPath, sp.outputsDir)) {
+      throw new InputError(`Prompt path for slot "${row.slot}" escaped outputs directory`);
+    }
+    const promptFile = readVerifiedPromptFile(promptPath, row.slot);
+    if (promptFile === null) {
+      throw new ConflictError(
+        `Missing prompt file "outputs/${row.slot}.prompt.txt" for slot "${row.slot}"`
+      );
+    }
+    const expected = expectedBySlot.get(row.slot);
+    verifyPromptGuidanceText(promptFile.text, expected.modeInstruction, diffBytes, row.slot);
+    verifiedSlots.push(row.slot);
+    digestsBySlot.set(row.slot, promptFile.sha256);
+  }
+
+  const nowUtc = options.nowUtc ?? new Date().toISOString();
+  if (typeof nowUtc !== 'string' || !ISO_UTC_RE.test(nowUtc)) {
+    throw new InputError('nowUtc must be a UTC ISO-8601 timestamp');
+  }
+
+  const promptDigests = {};
+  for (const slot of [...verifiedSlots].sort(compareAscii)) {
+    promptDigests[slot] = digestsBySlot.get(slot);
+  }
+
+  const updatedOwner = {
+    ...ownerRecord,
+    promptPreflight: {
+      attested: true,
+      preflightAt: nowUtc,
+      attestedBy: captureProcessIdentity(),
+      promptDigests
+    }
+  };
+  try {
+    writeOwnerFileAtomically(sp.attemptDir, updatedOwner);
+  } catch (error) {
+    if (isWriteDeniedError(error)) {
+      throw new BlockedError('blocked: storage not writable');
+    }
+    throw new BlockedError(
+      `blocked: failed to persist prompt preflight record: ${error instanceof Error ? error.message : String(error)}`,
+      'CLEANUP_BLOCKED'
+    );
+  }
+
+  return {
+    verifiedSlots,
+    nonce: attempt.nonce,
+    preflightAt: nowUtc,
+    promptDigests
+  };
+}
+
 export function verifyLiveAttemptScratch(project, run, key, expectedOutputs, options = {}) {
   assertRunObject(run);
   if (run.source !== 'live') {
@@ -1127,9 +1582,10 @@ export function verifyLiveAttemptScratch(project, run, key, expectedOutputs, opt
     );
   }
 
+  let ownerRecord;
   try {
     assertDirNoSymlinks(sp.attemptDir, 'attempt scratch directory');
-    readAndVerifyOwnerMarker(
+    ownerRecord = readAndVerifyOwnerMarker(
       sp.attemptDir,
       { project, runId: run.id, key, nonce: attempt.nonce, source: 'live' },
       { requireTerminationAttestation: false }
@@ -1211,6 +1667,77 @@ export function verifyLiveAttemptScratch(project, run, key, expectedOutputs, opt
     }
   }
 
+  if (run.schemaVersion === 2 && run.settings.factor === 'review mode') {
+    const cfg = run.configurations.find((c) => c.id === attempt.configurationId);
+    if (!cfg) {
+      throw new InputError(`Configuration "${attempt.configurationId}" not found in run "${run.id}"`);
+    }
+    if (!options.caseData) {
+      throw new InputError('caseData is required to verify live review-mode prompts at submission');
+    }
+    const pf = ownerRecord?.promptPreflight;
+    if (!validatePromptPreflightObject(pf)) {
+      throw new ConflictError(
+        `Missing prompt preflight record for live review-mode attempt "${key}"; run preflight-prompts before launching reviewers or ${attestAndInterruptHint}`
+      );
+    }
+    const pfSlots = Object.keys(pf.promptDigests).sort(compareAscii);
+    const rosterSlotsSorted = cfg.roster.map((row) => row.slot).sort(compareAscii);
+    if (
+      pfSlots.length !== rosterSlotsSorted.length ||
+      pfSlots.some((slot, idx) => slot !== rosterSlotsSorted[idx])
+    ) {
+      throw new ConflictError(
+        `Prompt preflight record slots do not match frozen roster for "${key}"; ${attestAndInterruptHint}`
+      );
+    }
+    const preflightMs = Date.parse(pf.preflightAt);
+    const expectedOutputBySlot = new Map(expectedOutputs.map((item) => [item.slot, item]));
+    for (const row of cfg.roster) {
+      const outItem = expectedOutputBySlot.get(row.slot);
+      if (!outItem || typeof outItem.startUtc !== 'string' || !ISO_UTC_RE.test(outItem.startUtc)) {
+        throw new InputError(`Missing valid startUtc for reviewer "${row.slot}" in live review-mode verification`);
+      }
+      if (Date.parse(outItem.startUtc) < preflightMs) {
+        throw new ConflictError(
+          `Reviewer "${row.slot}" startUtc (${outItem.startUtc}) precedes prompt preflight timestamp (${pf.preflightAt}); ${attestAndInterruptHint}`
+        );
+      }
+    }
+    const { expectedBySlot, diffBytes } = getExpectedReviewModeInstructions(
+      run,
+      attempt,
+      cfg,
+      options.caseData
+    );
+    for (const row of cfg.roster) {
+      const promptPath = path.join(sp.outputsDir, `${row.slot}.prompt.txt`);
+      if (!isInsideDir(promptPath, sp.outputsDir)) {
+        throw new InputError(`Prompt path for slot "${row.slot}" escaped outputs directory`);
+      }
+      const promptFile = readVerifiedPromptFile(promptPath, row.slot);
+      if (promptFile === null) {
+        throw new ConflictError(
+          `Missing prompt file "outputs/${row.slot}.prompt.txt" for slot "${row.slot}"; ${attestAndInterruptHint}`
+        );
+      }
+      if (promptFile.sha256 !== pf.promptDigests[row.slot]) {
+        throw new ConflictError(
+          `Prompt file "outputs/${row.slot}.prompt.txt" SHA-256 digest does not match preflight record for slot "${row.slot}"; ${attestAndInterruptHint}`
+        );
+      }
+      const expected = expectedBySlot.get(row.slot);
+      try {
+        verifyPromptGuidanceText(promptFile.text, expected.modeInstruction, diffBytes, row.slot);
+      } catch (error) {
+        if (error instanceof ConflictError) {
+          throw new ConflictError(`${error.message}; ${attestAndInterruptHint}`);
+        }
+        throw error;
+      }
+    }
+  }
+
   return true;
 }
 
@@ -1286,6 +1813,11 @@ export function materializeAttemptScratch(project, run, key, caseData, options =
     writeOwnerFileAtomically(sp.attemptDir, ownerRecord);
     ownerWritten = true;
 
+    const isReviewMode = run.schemaVersion === 2 && run.settings.factor === 'review mode';
+    const expectedModeBySlot = isReviewMode
+      ? getExpectedReviewModeInstructions(run, attempt, cfg, caseData).expectedBySlot
+      : null;
+
     const reviewers = [];
     for (const row of cfg.roster) {
       const wsDir = path.join(sp.workspacesDir, row.slot);
@@ -1301,7 +1833,7 @@ export function materializeAttemptScratch(project, run, key, caseData, options =
       const outputPath = path.join(sp.outputsDir, `${row.slot}.out`);
       const stderrPath = path.join(sp.outputsDir, `${row.slot}.out.err`);
 
-      reviewers.push({
+      const reviewerEntry = {
         slot: row.slot,
         role: row.role,
         vendor: row.vendor,
@@ -1318,7 +1850,14 @@ export function materializeAttemptScratch(project, run, key, caseData, options =
           options.host ?? '<host>',
           options.writers ?? 'unknown'
         )
-      });
+      };
+      if (expectedModeBySlot) {
+        const modeInfo = expectedModeBySlot.get(row.slot);
+        reviewerEntry.reviewMode = modeInfo.reviewMode;
+        reviewerEntry.focus = modeInfo.focus;
+        reviewerEntry.modeInstruction = modeInfo.modeInstruction;
+      }
+      reviewers.push(reviewerEntry);
     }
 
     return {

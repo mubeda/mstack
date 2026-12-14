@@ -8,6 +8,7 @@ import {
   ConflictError,
   IncompatibleFormatError,
   PostPublishCleanupError,
+  assertNoHoldoutDigestReuse,
   read,
   update
 } from './history.mjs';
@@ -104,10 +105,13 @@ export function main(argv) {
     let updated;
     let cleanupError = null;
     try {
-      updated = update(request.project, expectedRevision, (proj) => ({
-        ...proj,
-        runs: [...proj.runs, scheduledRun]
-      }));
+      updated = update(request.project, expectedRevision, (proj) => {
+        assertNoHoldoutDigestReuse(proj.runs, scheduledRun);
+        return {
+          ...proj,
+          runs: [...proj.runs, scheduledRun]
+        };
+      });
     } catch (error) {
       if (error instanceof PostPublishCleanupError) {
         updated = error.published;

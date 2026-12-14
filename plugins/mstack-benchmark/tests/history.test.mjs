@@ -372,6 +372,30 @@ test('Persist a schedule without losing updates', async () => {
     );
     assert.deepEqual(fs.readFileSync(futureRunFile), futureRunBytes);
 
+    // 5f. Unknown run schemaVersion: 3 inside v1 envelope rejected without changing a byte.
+    const futureV3Dir = path.join(tmpHome, '.mstack', 'benchmark', 'v1', 'proj-run-v3');
+    fs.mkdirSync(futureV3Dir, { recursive: true });
+    const futureV3File = path.join(futureV3Dir, 'project.json');
+    const futureV3Bytes = Buffer.from(
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          project: 'proj-run-v3',
+          revision: 1,
+          runs: [{ ...openedRev1.runs[0], schemaVersion: 3 }]
+        },
+        null,
+        2
+      )
+    );
+    fs.writeFileSync(futureV3File, futureV3Bytes);
+    assert.throws(() => read('proj-run-v3', { homeDir: tmpHome }), IncompatibleFormatError);
+    assert.throws(
+      () => update('proj-run-v3', 1, (p) => p, { homeDir: tmpHome }),
+      IncompatibleFormatError
+    );
+    assert.deepEqual(fs.readFileSync(futureV3File), futureV3Bytes);
+
     // 6. Denied write blocks with exit 1 and "blocked: storage not writable" without partial snapshot.
     const roHome = createTempDir('mstack-history-ro-');
     const roReqPath = path.join(tmpWork, 'ro-request.json');

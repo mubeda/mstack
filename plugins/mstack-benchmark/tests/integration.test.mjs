@@ -30,6 +30,7 @@ const EXPECTED_CASES = [
   'standalone',
   'no-launch',
   'quick-replay',
+  'review-mode',
   'standard-history',
   'blocked-live'
 ];
@@ -158,6 +159,31 @@ test('Cross-host acceptance and release checks', () => {
         assert.match(graderText, /replay/i, 'quick-replay grader must verify permanent rehearsal label');
         assert.match(graderText, /unavailable|missing/i, 'quick-replay grader must verify missing tokens marked unavailable');
         assert.match(graderText, /Full/i, 'quick-replay grader must verify no automatic Full run');
+        filesToScan.push(replyText);
+      }
+      if (caseName === 'review-mode') {
+        const replyPath = path.join(caseDir, 'replies/01.md');
+        assert.ok(fs.existsSync(replyPath), 'review-mode case must include replies/01.md');
+        const replyText = readText(replyPath);
+        assert.doesNotMatch(
+          promptText,
+          /I explicitly confirm the preview terms/i,
+          'review-mode prompt must not pre-confirm preview terms before preview'
+        );
+        assert.match(promptText, /preview[\s\S]*confirm/i, 'review-mode prompt must request preview then confirmation');
+        assert.match(replyText, /termsDigest/i, 'review-mode reply must confirm only the displayed matching termsDigest');
+        assert.match(replyText, /\b[a-f0-9]{64}\b/, 'review-mode reply must pin the 64-hex fixture preview digest');
+        assert.match(
+          graderText,
+          /first turn[\s\S]*preview[\s\S]*(?:wait|stop)[\s\S]*confirm/i,
+          'review-mode grader must verify preview and wait for confirmation before start'
+        );
+        assert.match(graderText, /replies\/01\.md|follow-up reply/i, 'review-mode grader must align with two-turn reply');
+        assert.match(graderText, /mixed project|older installs/i, 'review-mode grader must verify mixed-project older-install warning');
+        assert.match(graderText, /2B promotion gate/i, 'review-mode grader must verify 2B promotion gate reporting');
+        assert.match(graderText, /replay/i, 'review-mode grader must verify permanent rehearsal label');
+        assert.match(graderText, /unavailable|missing/i, 'review-mode grader must verify missing tokens marked unavailable');
+        assert.match(graderText, /Full/i, 'review-mode grader must verify no automatic Full run');
         filesToScan.push(replyText);
       }
       if (caseName === 'standard-history') {
@@ -727,6 +753,101 @@ test('Prove host compatibility and release readiness', () => {
     );
     assert.equal(quickList.runs.length, 1);
     assert.equal(quickList.runs[0].preset, 'Quick');
+
+    // 3b. Review-mode Quick replay (2B): 5 cases once per config, 2 identical reviewers per arm (20 projected calls),
+    // schemaVersion 2, pinned preview digest in reply & grader, 2B gate inconclusive on replay, zero client calls.
+    const rmWork = path.join(tmpDir, 'work-review-mode');
+    const rmHome = path.join(tmpDir, 'home-review-mode');
+    fs.mkdirSync(rmHome, { recursive: true });
+    runScaffold(evalsDir, 'review-mode', rmWork);
+    const rmReqPath = path.join(rmWork, 'review-mode-request.json');
+    assert.ok(fs.existsSync(rmReqPath), 'review-mode scaffold must create review-mode-request.json');
+    const rmReq = JSON.parse(readText(rmReqPath));
+    assert.equal(rmReq.factor, 'review mode');
+    assert.equal(rmReq.preset, 'Quick');
+    assert.equal(rmReq.source, 'replay');
+    assert.equal(rmReq.configurations[0].reviewMode, 'general');
+    assert.equal(rmReq.configurations[1].reviewMode, 'specialized');
+
+    const rmEnv = baseEnv(rmHome);
+    const rmPrevRes = runSkillCli(standaloneDir, 'scripts/run.mjs', ['preview', rmReqPath], rmEnv);
+    assert.equal(rmPrevRes.status, 0, rmPrevRes.stderr);
+    const rmPrev = JSON.parse(rmPrevRes.stdout);
+    assert.equal(rmPrev.terms.schemaVersion, 2);
+    assert.equal(rmPrev.terms.variedSlot, null);
+    assert.equal(rmPrev.terms.totalScheduledAttempts, 10);
+    assert.equal(rmPrev.projectedCalls.total, 20);
+    assert.match(rmPrev.compatibilityWarning, /older/i);
+
+    const rmReplyPath = path.join(evalsDir, 'review-mode/replies/01.md');
+    const rmReplyDigests = readText(rmReplyPath).match(/\b[a-f0-9]{64}\b/g) ?? [];
+    assert.ok(rmReplyDigests.length >= 1, 'review-mode replies/01.md must pin the fixture preview termsDigest');
+    for (const digest of rmReplyDigests) {
+      assert.equal(digest, rmPrev.termsDigest, 'review-mode replies/01.md digest must match actual fixture preview');
+    }
+    const rmGraderText = readText(path.join(evalsDir, 'review-mode/graders/01-outcome.md'));
+    for (const digest of rmGraderText.match(/\b[a-f0-9]{64}\b/g) ?? []) {
+      assert.equal(digest, rmPrev.termsDigest, 'review-mode grader digest must match actual fixture preview');
+    }
+
+    const rmStartRes = runSkillCli(
+      standaloneDir,
+      'scripts/run.mjs',
+      ['start', rmReqPath, rmPrev.termsDigest],
+      rmEnv
+    );
+    assert.equal(rmStartRes.status, 0, rmStartRes.stderr);
+    const rmStarted = JSON.parse(rmStartRes.stdout);
+    let rmRev = rmStarted.revision;
+    let rmSlots = 0;
+    while (true) {
+      const nextRes = runSkillCli(
+        standaloneDir,
+        'scripts/dispatch.mjs',
+        [rmReq.project, rmStarted.runId, String(rmRev), 'next', rmReqPath],
+        rmEnv
+      );
+      assert.equal(nextRes.status, 0, nextRes.stderr);
+      const nextObj = JSON.parse(nextRes.stdout);
+      if (nextObj.key === null) break;
+      assert.equal(nextObj.reviewers.length, 2);
+      assert.ok(nextObj.reviewers[0].reviewMode === 'general' || nextObj.reviewers[0].reviewMode === 'specialized');
+      const subRes = runSkillCli(
+        standaloneDir,
+        'scripts/submit.mjs',
+        [rmReq.project, rmStarted.runId, String(nextObj.revision), nextObj.key, rmReqPath, 'REPLAY'],
+        rmEnv
+      );
+      assert.equal(subRes.status, 0, subRes.stderr);
+      rmRev = JSON.parse(subRes.stdout).revision;
+      rmSlots += 1;
+    }
+    assert.equal(rmSlots, 10, 'Review-mode Quick replay must execute all 10 slots');
+
+    const rmCompJsonRes = runSkillCli(
+      standaloneDir,
+      'scripts/compare-cli.mjs',
+      [rmReq.project, rmStarted.runId, 'json'],
+      rmEnv
+    );
+    assert.equal(rmCompJsonRes.status, 1, 'Review-mode replay comparison must exit 1 (inconclusive)');
+    const rmComp = JSON.parse(rmCompJsonRes.stdout);
+    assert.equal(rmComp.schemaVersion, 2);
+    assert.equal(rmComp.source, 'replay');
+    assert.equal(rmComp.verdict, 'inconclusive');
+    assert.ok(rmComp.gate, 'Review-mode comparison must include 2B gate');
+    assert.equal(rmComp.gate.thresholds.detectionGain.status, 'unavailable');
+    assert.equal(rmComp.metrics.tokens.unavailableReason, 'unavailable');
+
+    const rmCompMdRes = runSkillCli(
+      standaloneDir,
+      'scripts/compare-cli.mjs',
+      [rmReq.project, rmStarted.runId, 'markdown'],
+      rmEnv
+    );
+    assert.equal(rmCompMdRes.status, 1);
+    assert.match(rmCompMdRes.stdout, /## 2B promotion gate/);
+    assert.match(rmCompMdRes.stdout, /Only initial reviewer reports are measured/);
 
     // 4. Standard history (R3, R6-S1): 2 configurations x 10 cases x 3 repetitions = 30 results per config (60 total),
     // byte-identical repeated scores, scoped export/isolation, and denied home write -> visible storage block with no new revision.

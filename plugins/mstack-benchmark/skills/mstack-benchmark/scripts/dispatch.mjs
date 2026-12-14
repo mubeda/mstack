@@ -21,6 +21,7 @@ import {
   reconcileScratch,
   removeAttemptScratch,
   selectNextKey,
+  verifyLiveAttemptPrompts,
   verifyRequestAgainstRun
 } from './attempts.mjs';
 
@@ -64,7 +65,7 @@ function emitJson(value) {
 export function main(argv) {
   if (!Array.isArray(argv) || argv.length < 5) {
     throw new InputError(
-      'Usage: dispatch.mjs PROJECT RUN REV next REQUEST | interrupt KEY | attest-terminated KEY NONCE [--client-pid PID]...'
+      'Usage: dispatch.mjs PROJECT RUN REV next REQUEST | preflight-prompts KEY REQUEST | interrupt KEY | attest-terminated KEY NONCE [--client-pid PID]...'
     );
   }
 
@@ -214,6 +215,55 @@ export function main(argv) {
     return 0;
   }
 
+  if (command === 'preflight-prompts') {
+    if (argv.length !== 6) {
+      throw new InputError('Usage: dispatch.mjs PROJECT RUN REV preflight-prompts KEY REQUEST');
+    }
+    const key = assertAsciiId(argv[4], 'KEY');
+    const requestPath = argv[5];
+    const request = readRequestJsonFile(requestPath, 'REQUEST');
+    if (request.project !== project) {
+      throw new InputError(
+        `Request project "${String(request.project)}" does not match CLI project "${project}"`
+      );
+    }
+
+    const currentProj = read(project);
+    if (currentProj.revision !== expectedRevision) {
+      throw new ConflictError(
+        `Stale revision for project "${project}": expected ${expectedRevision}, found ${currentProj.revision}`
+      );
+    }
+    const currentRun = currentProj.runs.find((r) => r.id === runId);
+    if (!currentRun) {
+      throw new InputError(`Run "${runId}" not found in project "${project}"`);
+    }
+
+    const cases = loadRequestCases(request);
+    const { casesById } = verifyRequestAgainstRun(currentRun, request, cases);
+    const attempt = currentRun.attempts.find((a) => a.key === key);
+    if (!attempt) {
+      throw new InputError(`Attempt "${key}" not found in run "${runId}"`);
+    }
+    const caseData = casesById.get(attempt.caseId);
+    const result = verifyLiveAttemptPrompts(project, currentRun, key, caseData, {
+      revision: currentProj.revision
+    });
+    emitJson({
+      schemaVersion: 1,
+      action: 'preflight-prompts',
+      project,
+      runId,
+      revision: currentProj.revision,
+      key,
+      nonce: result.nonce,
+      preflightAt: result.preflightAt,
+      verifiedSlots: result.verifiedSlots,
+      promptDigests: result.promptDigests
+    });
+    return 0;
+  }
+
   if (command === 'interrupt') {
     if (argv.length !== 5) {
       throw new InputError('Usage: dispatch.mjs PROJECT RUN REV interrupt KEY');
@@ -333,7 +383,7 @@ export function main(argv) {
   }
 
   throw new InputError(
-    `Unknown subcommand "${command}" (expected "next", "interrupt", or "attest-terminated")`
+    `Unknown subcommand "${command}" (expected "next", "preflight-prompts", "interrupt", or "attest-terminated")`
   );
 }
 
