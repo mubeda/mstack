@@ -1,7 +1,7 @@
 {
   "name": "mstack-learn",
-  "version": "0.1.0",
-  "description": "Inspects, exports, corrects, disables, and deletes records in one existing authorized private local lesson store outside Git using schema v1, with explicit per-record confirmation and zero capture, automatic retrieval, promotion, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+  "version": "0.1.1",
+  "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports opt-in verified project lesson capture (off by default) with explicit consent binding and separate verification and activation approvals, with no automatic retrieval, host hooks, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
   "license": "Apache-2.0",
   "author": {
     "name": "mubeda"

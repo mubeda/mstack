@@ -1,7 +1,7 @@
 {
   "name": "mstack-learn",
-  "version": "0.1.0",
-  "description": "Inspects, exports, corrects, disables, and deletes records in one existing authorized private local lesson store outside Git using schema v1, with explicit per-record confirmation and zero capture, automatic retrieval, promotion, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+  "version": "0.1.1",
+  "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports opt-in verified project lesson capture (off by default) with explicit consent binding and separate verification and activation approvals, with no automatic retrieval, host hooks, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
   "author": {
     "name": "mubeda"
   },
@@ -15,8 +15,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "mstack Learn",
-    "shortDescription": "Inspect and manage local lesson records in one authorized scope.",
-    "longDescription": "Inspects, exports, corrects, disables, and deletes records in one existing authorized private local lesson store outside Git using schema v1, with digest-checked exclusive locks, explicit per-record confirmation, and no automatic capture, retrieval, activation, or cross-project transfer.",
+    "shortDescription": "Manage local lesson records and opt-in verified project capture.",
+    "longDescription": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports opt-in verified project lesson capture (off by default) with digest-checked exclusive locks, explicit consent binding, separate verification and activation approvals, and no automatic retrieval, host wiring, or cross-project transfer.",
     "developerName": "mubeda",
     "category": "Development",
     "capabilities": [

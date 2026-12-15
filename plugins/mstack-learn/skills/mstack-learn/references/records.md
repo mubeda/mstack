@@ -4,13 +4,13 @@ This reference defines the private local lesson store format, validation boundar
 
 ## Scope and trust boundary
 
-- `scripts/lessons.mjs` operates on one exact authorized file `<dir>/<scope>-<key>.json` at a time.
+- For the 6A commands (`check`, `inspect`, `export`, `disable`, `correct`, `delete`), `scripts/lessons.mjs` operates on one exact authorized file `<dir>/<scope>-<key>.json` at a time. The one exception is project-scoped 6B capture management (`references/capture.md`), which also manages the private `0600` consent sidecar `<dir>/project-<key>.capture.json` alongside `<dir>/project-<key>.json`.
 - `<dir>` must be a canonical, absolute, non-symlink, user-owned POSIX directory with exact mode `0700` outside any Git working tree, linked worktree, or bare repository.
 - `<scope>` must be `project`, `personal`, or `framework`.
 - `<key>` must be a 32-character lowercase hexadecimal opaque identifier.
 - The store file must be a regular file owned by the current user with exact mode `0600`, one hard link (`nlink === 1`), no symlinks, and at most 1 MiB (`1048576` bytes).
 - This tool relies on a trusted local parent directory, cooperative writers using the lock and stage protocol below, and a POSIX filesystem enforcing ownership and mode checks. Unsupported platforms (including Windows) or filesystems that cannot verify ownership or mode fail closed with exit `4` (`private store unsupported`) and never fall back to another location.
-- Missing directories or missing store files outside Git return exit `1` (`no store`) without creating directories, creating files, or falling back to another path.
+- Missing directories outside Git return exit `1` (`no store`); a missing directory under a Git working tree exits `2` (`invalid`). Neither case creates directories or falls back to another path. For all 6A commands (`check`, `inspect`, `export`, `disable`, `correct`, `delete`), missing store files also return exit `1` (`no store`) without creating files. The sole creation exception is confirmation-gated `capture-on` (`references/capture.md` › Consent CLI operations), which may publish a missing empty v1 `project-<key>.json` and its `0600` `project-<key>.capture.json` sidecar inside a preexisting private `0700` directory when consent is also absent.
 
 ## Schema v1
 
@@ -32,7 +32,7 @@ One strict UTF-8 JSON document (no BOM, no duplicate keys including Unicode-esca
     - `Candidate` may have no sources and `verifiedOn: null`.
     - `Verified` and `Active` require at least one source and a real non-future UTC `YYYY-MM-DD` `verifiedOn` date.
     - `Stale` and `Superseded` preserve any prior proof; any non-null `verifiedOn` still requires at least one source and a real non-future UTC date.
-    - No lifecycle promotion exists in this increment, and incomplete or speculative input never becomes `Active`. Supplied attestations are data only.
+    - Lifecycle transitions (`Candidate` to `Verified`, then separately `Verified` to `Active`) are available only for an explicitly bound `project` scope through `verify-lesson` and `activate-lesson` with separate human approvals (`references/capture.md` › Separate verification and activation). Incomplete or speculative input never becomes `Active`. Supplied attestations are data only.
   - `disabled`: boolean, independent of `status`.
   - `supersedes`: `null` or a 32-character lowercase hex identifier. Cycles and self-references are rejected; a missing prior ID after deletion is allowed.
 
@@ -62,7 +62,7 @@ node "<skill-dir>/scripts/lessons.mjs" correct "<dir>" <scope> <key> <expected-d
 - Failures emit no stdout and one fixed single-line diagnostic on stderr with LF and no echoed input or path:
   - `1`: `no store`
   - `2`: `invalid`
-  - `3`: `unsupported version`, `stale digest`, or `conflict`
+  - `3`: `unsupported version`, `stale digest`, `conflict`, `capture unavailable`, `scope mismatch`, or `lesson conflict`
   - `4`: `private store unsupported` or `io error`
 - Output stream failures: if writing stdout fails (for example a closed pipe), the CLI exits `4` with `io error` on stderr and no stack trace; a closed stderr stream never alters the original exit code. When a mutation exits `4` (`io error`) after stdout or post-rename failure, the commit may already have succeeded on disk: always re-run `check` (or `inspect`) to confirm committed state and never retry a mutation blindly.
 
@@ -91,7 +91,7 @@ If an operation stops with exit `3` (`conflict`) because `.lock` or `.stage` is 
 
 ## Synthetic fixture example
 
-No producer writes lesson stores in increment 6A (capture begins in increment 6B). To test or rehearse `scripts/lessons.mjs`, create a synthetic private `0700` directory outside Git and a `0600` v1 file using opaque 32-character lowercase hex identifiers (never real project data or credentials):
+To test or rehearse `scripts/lessons.mjs` without enabling capture, create a synthetic private `0700` directory outside Git and a `0600` v1 file using opaque 32-character lowercase hex identifiers (never real project data or credentials):
 
 ```bash
 mkdir -m 0700 "<abs-private-dir>"

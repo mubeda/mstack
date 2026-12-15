@@ -1002,11 +1002,12 @@ test('pack: manifests, LICENSE, THIRD_PARTY_NOTICES, SKILL.md, references/record
   }
 
   // Required policy disclosures pinned by specific rule phrases across SKILL.md and references/records.md
-  assert.match(skillText, /inactive unless the user explicitly asks to inspect or manage local lesson records/i);
-  assert.match(skillText, /Never discover stores automatically, scan other directories, create a missing store, or fall back to another location/i);
+  assert.match(skillText, /inactive by default and keep project capture off by default unless the user explicitly enables it/i);
+  assert.match(skillText, /Never discover stores automatically, scan other directories, or fall back to another location/i);
+  assert.match(skillText, /Old 6A commands \(`check`, `inspect`, `export`, `disable`, `correct`, `delete`\) never create a missing store; only confirmation-gated `capture-on` may initialize an empty v1 project store/i);
   assert.match(skillText, /Never read or edit goal history \(`mstack-chief-of-staff` owns goal wikis\)/i);
-  assert.match(skillText, /Never capture new lessons, retrieve advice into planning or delivery, promote or activate a record, change model choices, or transfer records across projects or scopes/i);
-  assert.match(skillText, /No producer writes lesson stores in increment 6A \(capture arrives in increment 6B\)/i);
+  assert.match(skillText, /Never retrieve advice into planning or delivery, change model choices, or transfer records across projects or scopes/i);
+  assert.match(skillText, /separate explicit approval/i);
   assert.match(skillText, /`benchmark` is only a lesson category value/i);
   assert.match(skillText, /Run `inspect` or `export` only when the user explicitly asked/i);
   assert.match(skillText, /exported snapshot stays under the user's own retention control and is not rewritten by later edits or deletions/i);
