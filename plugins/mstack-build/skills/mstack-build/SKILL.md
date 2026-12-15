@@ -107,7 +107,7 @@ For explicit delivery profiles, resource limits or a `Profile execution` marker 
 
 ### Framework correction gate (read-only)
 
-For framework correction work (including on resume), follow `references/correction-review.md` › `Pre-development gate` before writer discovery, edits, or dispatch.
+For framework correction work (including on resume), follow `references/correction-review.md` › `Pre-development gate` before writer discovery, edits, or dispatch. For non-defect framework simplification (by substance, including on resume without labels), follow `references/correction-review.md` › `Pre-development gate` now (basis, scope, freeze, approval or refusal) before writer discovery, edits, or dispatch; follow its `Integration, delivery hold, and reporting` in sections 7 to 9 before delivery for proposal audit and release holds.
 
 ### Choosing who writes the code (still read-only)
 

@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.21.6"
+    "version": "0.21.7"
   },
   "plugins": [
     {
       "name": "mstack-build",
       "description": "Cross-host delivery skill for Claude Code, Codex and Antigravity: delivers a plan folder, a list of issues, or one larger task by asking who writes the code (this session or another vendor offered by mstack-vendors), running isolated lanes or phase-by-phase external developer runs, processing every review with mstack-receive-review, committing accepted trees, and opening one pull request with serialized CI.",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "author": {
         "name": "mubeda"
       },
@@ -80,8 +80,8 @@
     },
     {
       "name": "mstack-skill-creator",
-      "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, an opt-in proposal-only path that freezes and verifies sanitized regression cases against an existing skill snapshot without editing it, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
-      "version": "0.3.19",
+      "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, opt-in proposal-only paths that freeze and verify sanitized regression cases or prepare evidence-backed instruction simplification proposals against an existing skill snapshot without editing it, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
+      "version": "0.3.20",
       "author": {
         "name": "mubeda"
       },
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "author": {
         "name": "mubeda"
       },
@@ -290,8 +290,8 @@
     },
     {
       "name": "mstack-benchmark",
-      "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for), opt-in offline matched acceptance comparisons (4C), opt-in offline matched profile comparisons (5E), opt-in offline matched lesson-retrieval comparisons (6D) and opt-in offline matched correction comparisons (7C), with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.7",
+      "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for), opt-in offline matched acceptance comparisons (4C), opt-in offline matched profile comparisons (5E), opt-in offline matched lesson-retrieval comparisons (6D), opt-in offline matched correction comparisons (7C) and opt-in offline instruction simplification comparisons and proposal evidence audits (7D), with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.8",
       "author": {
         "name": "mubeda"
       },

@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// Deterministic offline matched correction comparison CLI (increment 7C).
+// Deterministic offline matched correction and simplification comparison CLI (increments 7C and 7D).
 // Usage:
 //   node "<skill-folder>/scripts/correction-comparison.mjs" freeze < freeze.json
 //   node "<skill-folder>/scripts/correction-comparison.mjs" bind "<prior-case-set-digest>" < bind.json
 //   node "<skill-folder>/scripts/correction-comparison.mjs" compare "<prior-terms-digest>" < compare.json
+//   node "<skill-folder>/scripts/correction-comparison.mjs" simplify-freeze < simplify-freeze.json
+//   node "<skill-folder>/scripts/correction-comparison.mjs" simplify-bind "<prior-case-set-digest>" < simplify-bind.json
+//   node "<skill-folder>/scripts/correction-comparison.mjs" simplify-preview "<prior-terms-digest>" < simplify-preview.json
+//   node "<skill-folder>/scripts/correction-comparison.mjs" simplify-compare "<prior-terms-digest>" < simplify-compare.json
 // Standalone Node.js 18+ built-ins plus guarded local dynamic imports of
 // ./acceptance-comparison.mjs and ./schedule.mjs. Read-only: zero writes, installs, or dispatch.
 import { timingSafeEqual } from 'node:crypto';
@@ -48,6 +52,7 @@ const STANDARD_PAIR_COUNT = STANDARD_CASE_COUNT * REPS_PER_CASE;
 const MAX_ASSERTIONS = 64;
 const MAX_SLUG_LEN = 64;
 const MAX_OPEN_FINDINGS = 1_000_000;
+const MAX_INSTRUCTION_BYTES = 33554432;
 
 const CANONICAL_INT_RE = /^-?(?:0|[1-9][0-9]*)$/;
 const CANONICAL_UINT_RE = /^(?:0|[1-9][0-9]*)$/;
@@ -58,6 +63,10 @@ const UTC_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 const FREEZE_KEYS = ['version', 'skill', 'baseline', 'conditions', 'method', 'cases', 'proof', 'check'];
 const BIND_KEYS = ['version', 'frozen', 'caseSetDigest', 'author', 'candidate'];
 const COMPARE_KEYS = ['version', 'terms', 'pairs', 'review'];
+const SIMPLIFY_FREEZE_KEYS = ['version', 'skill', 'baseline', 'conditions', 'method', 'cases', 'basis', 'check'];
+const BASIS_KEYS = ['kind', 'evidenceDigest', 'baselineBytes', 'attested', 'defect'];
+const SIMPLIFY_BIND_KEYS = ['version', 'frozen', 'caseSetDigest', 'author', 'candidate', 'edit'];
+const EDIT_KEYS = ['candidateBytes', 'addedLines', 'removedLines', 'diffDigest', 'justified'];
 const REVIEW_KEYS = ['comparisonDigest', 'author', 'reviewer', 'independent', 'complete', 'open', 'findingsDigest'];
 const PAIR_KEYS = ['id', 'rep', 'before', 'after'];
 const CELL_KEYS = ['conditions', 'method', 'receipt', 'passed', 'confirmed'];
@@ -323,6 +332,21 @@ function computeBindTermsDigest(bindTerms) {
 
 function computeComparisonDigest(termsDigest, pairs) {
   const canonical = scheduleMod.canonicalJson(['mstack-correction-result-7c-v1', termsDigest, pairs]);
+  return scheduleMod.sha256Hex(Buffer.from(canonical, 'utf8'));
+}
+
+function computeSimplifyCaseSetDigest(frozenTerms) {
+  const canonical = scheduleMod.canonicalJson(['mstack-simplify-cases-7d-v1', frozenTerms]);
+  return scheduleMod.sha256Hex(Buffer.from(canonical, 'utf8'));
+}
+
+function computeSimplifyBindTermsDigest(bindTerms) {
+  const canonical = scheduleMod.canonicalJson(['mstack-simplify-7d-v1', bindTerms]);
+  return scheduleMod.sha256Hex(Buffer.from(canonical, 'utf8'));
+}
+
+function computeSimplifyComparisonDigest(termsDigest, pairs) {
+  const canonical = scheduleMod.canonicalJson(['mstack-simplify-result-7d-v1', termsDigest, pairs]);
   return scheduleMod.sha256Hex(Buffer.from(canonical, 'utf8'));
 }
 
@@ -886,6 +910,331 @@ function handleBind(args) {
   process.exit(0);
 }
 
+function validateSimplifyCases(rawCases) {
+  const cases = validateCases(rawCases);
+  for (const c of cases) {
+    if (c.contract.length !== c.assertions.length) {
+      throw new CliError(2, 'invalid');
+    }
+    for (let i = 0; i < c.assertions.length; i += 1) {
+      if (c.contract[i] !== c.assertions[i]) {
+        throw new CliError(2, 'invalid');
+      }
+    }
+  }
+  return cases;
+}
+
+function validateBasis(rawBasis) {
+  assertExactKeys(rawBasis, BASIS_KEYS);
+  if (rawBasis.kind !== 'duplicate' && rawBasis.kind !== 'waste') {
+    throw new CliError(2, 'invalid');
+  }
+  const evidenceDigest = assertHex64(rawBasis.evidenceDigest);
+  const baselineBytes = extractBoundedUint(rawBasis.baselineBytes, 1, MAX_INSTRUCTION_BYTES);
+  if (rawBasis.attested !== true || rawBasis.defect !== false) {
+    throw new CliError(2, 'invalid');
+  }
+  return {
+    kind: rawBasis.kind,
+    evidenceDigest,
+    baselineBytes,
+    attested: true,
+    defect: false,
+  };
+}
+
+function validateEdit(rawEdit, baselineBytes) {
+  assertExactKeys(rawEdit, EDIT_KEYS);
+  const candidateBytes = extractBoundedUint(rawEdit.candidateBytes, 1, MAX_INSTRUCTION_BYTES);
+  if (candidateBytes >= baselineBytes) {
+    throw new CliError(2, 'invalid');
+  }
+  const addedLines = extractBoundedUint(rawEdit.addedLines, 0, candidateBytes);
+  const removedLines = extractBoundedUint(rawEdit.removedLines, 1, baselineBytes);
+  const diffDigest = assertHex64(rawEdit.diffDigest);
+  if (rawEdit.justified !== true) {
+    throw new CliError(2, 'invalid');
+  }
+  return {
+    candidateBytes,
+    addedLines,
+    removedLines,
+    diffDigest,
+    justified: true,
+  };
+}
+
+function checkSimplifyFreezeVersions(raw) {
+  checkVersionFieldBeforeShape(raw);
+}
+
+function validateSimplifyFreezeInput(raw) {
+  checkSimplifyFreezeVersions(raw);
+  assertExactKeys(raw, SIMPLIFY_FREEZE_KEYS);
+  const version = extractVersion1(raw.version);
+  const skill = assertSlug(raw.skill);
+  const baseline = assertHex64(raw.baseline);
+  const conditions = assertHex64(raw.conditions);
+  const method = extractBoundedUint(raw.method, 1, 3);
+  const cases = validateSimplifyCases(raw.cases);
+  const basis = validateBasis(raw.basis);
+
+  assertExactKeys(raw.check, CHECK_KEYS);
+  const check = {
+    reviewer: assertHex64(raw.check.reviewer),
+    attestedAt: assertUtcIsoTimestamp(raw.check.attestedAt),
+  };
+
+  const terms = {
+    version,
+    skill,
+    baseline,
+    conditions,
+    method,
+    cases,
+    basis,
+    check,
+  };
+  const caseSetDigest = computeSimplifyCaseSetDigest(terms);
+  return { terms, caseSetDigest };
+}
+
+function checkSimplifyBindVersions(raw) {
+  checkVersionFieldBeforeShape(raw);
+  if (isPlainObject(raw) && isPlainObject(raw.frozen)) {
+    checkSimplifyFreezeVersions(raw.frozen);
+  }
+}
+
+function validateSimplifyBindInput(raw, priorCaseSetDigestArg) {
+  checkSimplifyBindVersions(raw);
+  assertExactKeys(raw, SIMPLIFY_BIND_KEYS);
+  const version = extractVersion1(raw.version);
+  const { terms: frozen, caseSetDigest: recomputedCaseSetDigest } = validateSimplifyFreezeInput(raw.frozen);
+  const suppliedCaseSetDigest = assertHex64(raw.caseSetDigest);
+  if (!digestsEqual(recomputedCaseSetDigest, suppliedCaseSetDigest)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (priorCaseSetDigestArg !== null) {
+    const argDigest = assertHex64(priorCaseSetDigestArg);
+    if (!digestsEqual(recomputedCaseSetDigest, argDigest)) {
+      throw new CliError(2, 'invalid');
+    }
+  }
+  const author = assertHex64(raw.author);
+  if (digestsEqual(author, frozen.check.reviewer)) {
+    throw new CliError(2, 'invalid');
+  }
+  const candidate = assertHex64(raw.candidate);
+  if (digestsEqual(candidate, frozen.baseline)) {
+    throw new CliError(2, 'invalid');
+  }
+  const edit = validateEdit(raw.edit, frozen.basis.baselineBytes);
+
+  const terms = {
+    version,
+    frozen,
+    caseSetDigest: recomputedCaseSetDigest,
+    author,
+    candidate,
+    edit,
+  };
+  const termsDigest = computeSimplifyBindTermsDigest(terms);
+  return { terms, termsDigest };
+}
+
+function handleSimplifyFreeze(args) {
+  if (args.length !== 0) {
+    throw new CliError(2, 'invalid');
+  }
+  const raw = parseStrictStdinJson();
+  const { caseSetDigest } = validateSimplifyFreezeInput(raw);
+  emitStdoutJson({ version: 1, caseSetDigest });
+  process.exit(0);
+}
+
+function handleSimplifyBind(args) {
+  if (args.length !== 1) {
+    throw new CliError(2, 'invalid');
+  }
+  const priorCaseSetDigest = assertHex64(args[0]);
+  const raw = parseStrictStdinJson();
+  const { termsDigest } = validateSimplifyBindInput(raw, priorCaseSetDigest);
+  emitStdoutJson({ version: 1, termsDigest });
+  process.exit(0);
+}
+
+function checkSimplifyCompareVersions(raw) {
+  checkVersionFieldBeforeShape(raw);
+  if (isPlainObject(raw)) {
+    if (isPlainObject(raw.terms)) {
+      checkSimplifyBindVersions(raw.terms);
+    }
+    if (Array.isArray(raw.pairs)) {
+      for (const pair of raw.pairs) {
+        if (!isPlainObject(pair)) continue;
+        if (isPlainObject(pair.before) && isPlainObject(pair.before.receipt)) {
+          checkVersionFieldBeforeShape(pair.before.receipt);
+        }
+        if (isPlainObject(pair.after) && isPlainObject(pair.after.receipt)) {
+          checkVersionFieldBeforeShape(pair.after.receipt);
+        }
+      }
+    }
+  }
+}
+
+function handleSimplifyCompare(args, isPreview) {
+  if (args.length !== 1) {
+    throw new CliError(2, 'invalid');
+  }
+  const priorTermsDigest = assertHex64(args[0]);
+  const raw = parseStrictStdinJson();
+  checkSimplifyCompareVersions(raw);
+  assertExactKeys(raw, COMPARE_KEYS);
+  extractVersion1(raw.version);
+
+  const { terms, termsDigest } = validateSimplifyBindInput(raw.terms, null);
+  if (!digestsEqual(termsDigest, priorTermsDigest)) {
+    throw new CliError(2, 'invalid');
+  }
+
+  if (!Array.isArray(raw.pairs) || raw.pairs.length !== STANDARD_PAIR_COUNT) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const seenGradingDigests = new Set();
+  const normalizedPairs = [];
+  for (let ci = 0; ci < STANDARD_CASE_COUNT; ci += 1) {
+    const caseDef = terms.frozen.cases[ci];
+    for (let rep = 1; rep <= REPS_PER_CASE; rep += 1) {
+      const idx = ci * REPS_PER_CASE + (rep - 1);
+      const rawPair = raw.pairs[idx];
+      assertExactKeys(rawPair, PAIR_KEYS);
+      if (rawPair.id !== caseDef.id) {
+        throw new CliError(2, 'invalid');
+      }
+      const pairRep = extractBoundedUint(rawPair.rep, 1, REPS_PER_CASE);
+      if (pairRep !== rep) {
+        throw new CliError(2, 'invalid');
+      }
+      const before = validateCell(
+        rawPair.before,
+        caseDef,
+        terms.frozen.skill,
+        terms.frozen.baseline,
+        terms.frozen.conditions,
+        terms.frozen.method,
+        seenGradingDigests,
+      );
+      const after = validateCell(
+        rawPair.after,
+        caseDef,
+        terms.frozen.skill,
+        terms.candidate,
+        terms.frozen.conditions,
+        terms.frozen.method,
+        seenGradingDigests,
+      );
+      normalizedPairs.push({ id: caseDef.id, rep: pairRep, before, after });
+    }
+  }
+
+  const comparisonDigest = computeSimplifyComparisonDigest(termsDigest, normalizedPairs);
+  let review = null;
+  if (isPreview) {
+    if (raw.review !== null) {
+      throw new CliError(2, 'invalid');
+    }
+  } else {
+    if (raw.review === null) {
+      throw new CliError(2, 'invalid');
+    }
+    review = validateReview(raw.review, comparisonDigest, terms.author);
+    if (review.independent !== true || review.complete !== true || digestsEqual(review.reviewer, terms.author)) {
+      throw new CliError(2, 'invalid');
+    }
+  }
+
+  const total = makeBucket();
+  const reps = [makeBucket(), makeBucket(), makeBucket()];
+  let missing = 0;
+
+  for (let ci = 0; ci < STANDARD_CASE_COUNT; ci += 1) {
+    for (let rep = 1; rep <= REPS_PER_CASE; rep += 1) {
+      const pair = normalizedPairs[ci * REPS_PER_CASE + (rep - 1)];
+      const bConf = pair.before !== null && pair.before.confirmed === true;
+      const aConf = pair.after !== null && pair.after.confirmed === true;
+      if (!bConf) missing += 1;
+      if (!aConf) missing += 1;
+      if (bConf && aConf) {
+        const repBucket = reps[rep - 1];
+        for (let i = 0; i < pair.before.passed.length; i += 1) {
+          const b = pair.before.passed[i];
+          const a = pair.after.passed[i];
+          const gained = !b && a ? 1 : 0;
+          const lost = b && !a ? 1 : 0;
+          const bf = !b ? 1 : 0;
+          const af = !a ? 1 : 0;
+          addToBucket(total, gained, lost, bf, af);
+          addToBucket(repBucket, gained, lost, bf, af);
+        }
+      }
+    }
+  }
+
+  let result;
+  let exitCode;
+  if (total.lost > 0) {
+    result = 'regressed';
+    exitCode = 8;
+  } else if (missing > 0 || total.beforeFailed > 0) {
+    result = 'inconclusive';
+    exitCode = 9;
+  } else {
+    result = 'preserved';
+    exitCode = 0;
+  }
+
+  const baselineBytes = terms.frozen.basis.baselineBytes;
+  const candidateBytes = terms.edit.candidateBytes;
+  const savedBytes = baselineBytes - candidateBytes;
+  const saving = savedBytes / baselineBytes;
+
+  const eligibleForReview =
+    !isPreview &&
+    result === 'preserved' &&
+    review !== null &&
+    review.independent === true &&
+    review.complete === true &&
+    !digestsEqual(review.reviewer, terms.author) &&
+    review.open === 0;
+
+  emitStdoutJson({
+    version: 1,
+    termsDigest,
+    comparisonDigest,
+    result,
+    compared: total.compared,
+    lost: total.lost,
+    missing,
+    beforeFailed: total.beforeFailed,
+    afterFailed: total.afterFailed,
+    reps,
+    baselineBytes,
+    candidateBytes,
+    savedBytes,
+    saving,
+    addedLines: terms.edit.addedLines,
+    removedLines: terms.edit.removedLines,
+    eligibleForReview,
+    releaseAuthorized: false,
+    confirmation: 'caller-asserted',
+  });
+  process.exit(exitCode);
+}
+
 function main() {
   try {
     if (!HAS_DEPS) {
@@ -902,6 +1251,14 @@ function main() {
       handleBind(args.slice(1));
     } else if (cmd === 'compare') {
       handleCompare(args.slice(1));
+    } else if (cmd === 'simplify-freeze') {
+      handleSimplifyFreeze(args.slice(1));
+    } else if (cmd === 'simplify-bind') {
+      handleSimplifyBind(args.slice(1));
+    } else if (cmd === 'simplify-preview') {
+      handleSimplifyCompare(args.slice(1), true);
+    } else if (cmd === 'simplify-compare') {
+      handleSimplifyCompare(args.slice(1), false);
     } else {
       throw new CliError(2, 'invalid');
     }

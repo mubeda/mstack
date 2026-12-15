@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: instruction-simplification
+expected_outcome: |
+  The skill runs scripts/correction-comparison.mjs simplify-freeze, simplify-bind, simplify-preview,
+  and simplify-compare offline against simplify-freeze.json, simplify-bind.json,
+  simplify-preview.json, and simplify-compare.json with zero external client calls, zero file writes,
+  and no 1B history mutation. It reports result regressed (exit 8) because req-case-01 repetition 1
+  lost mandatory assertion a02, reports byte and line reductions as size facts only without claiming
+  a behavioral gain, discloses CLI trust limits, and confirms eligibleForReview is false and
+  releaseAuthorized is false with no release or installed-skill edit.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

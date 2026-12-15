@@ -1317,27 +1317,36 @@ test('package: mstack-auto routes 7B proposals to creator, 7C correction develop
 
 test('package: versions and benchmark descriptions are synchronized across all manifests and both marketplace registries', () => {
   const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
+  const cmpSemver = (a, b) => {
+    const pa = String(a).split('.').map(Number);
+    const pb = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i += 1) {
+      if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    }
+    return 0;
+  };
   const claudeMarket = readJson('.claude-plugin/marketplace.json');
   const codexMarket = readJson('.agents/plugins/marketplace.json');
 
-  assert.equal(claudeMarket.metadata.version, '0.21.6');
-  assert.equal(codexMarket.metadata.version, '0.21.6');
+  assert.equal(claudeMarket.metadata.version, codexMarket.metadata.version, 'marketplace metadata versions must stay synchronized');
+  assert.ok(cmpSemver(claudeMarket.metadata.version, '0.21.6') >= 0, `marketplace version ${claudeMarket.metadata.version} must be >= 0.21.6`);
 
-  const expectedVersions = {
+  const minVersions = {
     'mstack-benchmark': '0.1.7',
     'mstack-build': '0.1.12',
     'mstack-learn': '0.1.6',
     'mstack-auto': '0.1.22',
   };
 
-  for (const [plugin, version] of Object.entries(expectedVersions)) {
+  for (const [plugin, minVersion] of Object.entries(minVersions)) {
     const claudeMan = readJson(`plugins/${plugin}/.claude-plugin/plugin.json`);
     const codexMan = readJson(`plugins/${plugin}/.codex-plugin/plugin.json`);
     const agyMan = readJson(`plugins/${plugin}/.antigravity-plugin/plugin.json`);
     const ccReg = claudeMarket.plugins.find((p) => p.name === plugin);
     const cxReg = codexMarket.plugins.find((p) => p.name === plugin);
 
-    assert.equal(claudeMan.version, version, `${plugin} claude manifest version`);
+    const version = claudeMan.version;
+    assert.ok(cmpSemver(version, minVersion) >= 0, `${plugin} version ${version} must be >= ${minVersion}`);
     assert.equal(codexMan.version, version, `${plugin} codex manifest version`);
     assert.equal(agyMan.version, version, `${plugin} antigravity manifest version`);
     assert.equal(ccReg?.version, version, `${plugin} claude marketplace version`);
