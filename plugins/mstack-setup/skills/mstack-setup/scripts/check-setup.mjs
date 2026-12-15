@@ -302,6 +302,7 @@ for (const s of ['mstack-find-skills', 'mstack-best-model-for', 'mstack-receive-
 const uiOk = hasSkill('ui-ux-pro-max');
 add('ui-ux-pro-max', 'optional', uiOk, host === 'antigravity' && !uiOk ? 'UI design skill: not available in Antigravity' : 'UI design skill', host === 'antigravity' && !uiOk ? 'WARN' : undefined);
 add('archify', 'optional', hasSkill('archify'), 'diagram skill (mstack-explain-me-better offers diagrams with it)');
+add('glab', 'optional', which('glab'), 'GitLab issues and merge requests');
 add('gh', 'optional', which('gh'), 'GitHub command-line tool');
 add('python3', 'optional', which('python3') || (win && (which('python') || which('py'))), 'Python 3');
 if (host === 'claude') add('codex-plugin', 'optional', pluginInstalled('codex'), 'OpenAI Codex plugin (Codex as the developer in mstack-build)');

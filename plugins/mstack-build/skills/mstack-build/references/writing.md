@@ -87,6 +87,8 @@ The coordinator reads lane reports. The report fields required by the lane brief
 
 ## Pull request body
 
+On GitLab use one ready MR and check its state with `gitlab mr <n>` per `references/forge.md`. Apply the same body rules. The `gh` examples apply only to GitHub.
+
 One PR completes every work item in the run. Its body is a briefing that a reviewer with the diff reads in about a minute. Write it to a file, run the mechanical check, then pass it to the host's CLI, for example `gh pr create --title "<title>" --body-file <file>` on GitHub.
 
 The title follows Conventional Commits, `type(scope): subject`. The subject is short and imperative, has no trailing period, and names a real symbol when one carries the change. A mixed run takes the type of most of the change.

@@ -8,7 +8,7 @@ A calling skill sends this, with one group of three lines per finding:
 
 ```text
 Called by: <calling skill>
-Repository: <owner/repo, host/owner/repo when the tracker is not on github.com, or the tracker and project>
+Repository: <owner/repo, host/owner/repo when the tracker is not on github.com, gitlab host/full-path, or the tracker and project>
 
 <ID>: <bug | feature | follow-up> <the finding in one or two sentences>
 Evidence: <what was observed: the file and line, or the command and its output>
@@ -30,7 +30,7 @@ Duplicate check: "<query>", "<query>": <what they found> | not run (<reason>)
 Title: <title> | none
 Labels: <label>, <label> | none
 Body file: <absolute path> | none
-Post: <one of the two forms below> | paste | paste (<reason>) | none
+Post: <one of the two forms below> | gitlab create | gitlab comment <n> | paste | paste (<reason>) | none
 Replaced: <kinds of private values that were replaced> | nothing
 ```
 
@@ -44,7 +44,9 @@ Rules for the block:
 
 ## The line that posts
 
-There are exactly two forms. Every value sits in single quotes, where a shell expands nothing.
+For GitLab use the inert markers and checks in `references/forge.md` › Issue handoff. Do not return a shell command.
+
+For GitHub there are exactly two forms. Every value sits in single quotes, where a shell expands nothing.
 
 ```text
 gh issue create --repo '<owner/repo>' --title '<title>' --body-file '<path>'

@@ -503,7 +503,7 @@ test('antigravity: no codex-plugin row', () => {
   const r = run(completeAnti(machine()), ANTI);
   for (const id of ALL_VENDOR) assert.equal(item(r, id)?.tier, 'optional', id);
   assert.equal(r.json.items.some((i) => i.id === 'codex-plugin'), false, r.out);
-  for (const id of ['archify', 'gh', 'python3']) assert.equal(item(r, id)?.tier, 'optional', id);
+  for (const id of ['archify', 'gh', 'glab', 'python3']) assert.equal(item(r, id)?.tier, 'optional', id);
 });
 
 test('antigravity: --needs reviewer names the group of the four vendor rows, and with no ready channel none of them blocks', () => {

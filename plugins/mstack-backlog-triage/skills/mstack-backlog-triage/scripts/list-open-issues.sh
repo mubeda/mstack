@@ -7,8 +7,16 @@
 set -euo pipefail
 
 repo="${1:-}"; out="${2:-}"
+if [ "$repo" = --gitlab ] && [ -n "$out" ]; then
+  mkdir -p "$(dirname "$out")"
+  # Publish only when the two paginated IID lists agree and all notes were read.
+  rows=$(node "$(dirname "$0")/forge.mjs" gitlab issues)
+  printf '%s\n' "$rows" > "$out"
+  node -e 'console.log("complete    GitLab:", JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).length, "open issues")' "$out"
+  exit 0
+fi
 if [[ ! "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || [ -z "$out" ]; then
-  echo "usage: list-open-issues.sh <owner/repo> <output.json>" >&2; exit 2
+  echo "usage: list-open-issues.sh <owner/repo>|--gitlab <output.json>" >&2; exit 2
 fi
 owner="${repo%%/*}"; name="${repo##*/}"
 

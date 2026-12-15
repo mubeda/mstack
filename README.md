@@ -81,7 +81,9 @@ Every plugin installs on its own, and the skills chain cleanly: `mstack-backlog-
 
 One client is enough: mstack works with a single host installed. When another vendor's client is not installed or signed in, `mstack-plan`, `mstack-skill-creator`, and `mstack-build` (when this session writes) warn you and run a fresh same-vendor fallback review. In `mstack-build` when another vendor writes, your own leader review always runs and an optional second reviewer failing never triggers a fallback review. Reviews processed by `mstack-receive-review` record one of five values: `cross-vendor`, `same-vendor`, `writer unknown`, `reviewer unknown`, or `-` (human).
 
-`mstack-build` requires `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research`, `mstack-vendors`, `node` and `git`, plus `ponytail` and `mstack-diagnose` on whichever side writes the code (`gh` for GitHub issues/PRs; `ui-ux-pro-max` and Python 3 for web UI work, with a warning only in Antigravity where `ui-ux-pro-max` has no install). Claude (`claude -p`) and Antigravity (`agy -p`) developers run in a no-remote copy of the repository; a Codex developer runs in your checkout (`codex exec` or the [OpenAI Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc)).
+For GitLab.com or self-managed GitLab, install [glab](https://gitlab.com/gitlab-org/cli) and sign in to the project host. For example, ask `mstack-code-review` to review merge request !12 or `mstack-backlog-triage` to sort open issues. The skills use the full group and project path from the remote. If the service behind a custom host is unclear, identify it explicitly. `mstack-setup` reports `glab` as optional. See [tracker selection and GitLab commands](plugins/mstack-backlog-triage/skills/mstack-backlog-triage/references/forge.md).
+
+`mstack-build` requires `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research`, `mstack-vendors`, `node` and `git`, plus `ponytail` and `mstack-diagnose` on whichever side writes the code (`gh` for GitHub issues/PRs, `glab` for GitLab issues/MRs, `ui-ux-pro-max` and Python 3 for web UI work, with a warning only in Antigravity where `ui-ux-pro-max` has no install). Claude (`claude -p`) and Antigravity (`agy -p`) developers run in a no-remote copy of the repository; a Codex developer runs in your checkout (`codex exec` or the [OpenAI Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc)).
 
 To score supplied reviews with the installed `mstack-benchmark` skill without launching any reviewer, send a prompt such as:
 
@@ -651,7 +653,7 @@ node "<skill-folder>/scripts/acceptance-comparison.mjs" compare --out "<abs-repo
 /reload-plugins
 ```
 
-Then run `mstack-setup` in Claude Code: it checks your machine and installs all missing mstack skills, `codegraph`, `ponytail` and optional dependencies from one list after one yes (`node`, `git`, `gh`, Python and logins stay steps for you).
+Then run `mstack-setup` in Claude Code: it checks your machine and installs all missing mstack skills, `codegraph`, `ponytail` and optional dependencies from one list after one yes (`node`, `git`, `gh`, `glab`, Python and logins stay steps for you).
 
 ### Install single skills
 

@@ -111,8 +111,8 @@ For framework correction work (including on resume), follow `references/correcti
 
 ### Choosing who writes the code (still read-only)
 
-1. **Required skills & preflight (`--part common`).** Run `bash <skill-dir>/scripts/check-required-skills.sh --host <host> --part common [--github]` from the target repo root (add `--github` for GitHub delivery) and check that `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research` and `mstack-vendors` are in this session's skill list:
-   - Any `MISSING` on disk (priority over list absence): stop immediately before any question or write, install nothing, print remediation and `mstack-setup` (for each missing shared skill, print the block below), and end your turn:
+1. For remote work read `references/forge.md`. At repo root run `bash <skill-dir>/scripts/check-required-skills.sh --host <host> --part common` (GitHub `--github`, GitLab `--gitlab` or `--gitlab-repo URL` if explicit). Check `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research` and `mstack-vendors` are in this session's skill list:
+   - Any `MISSING` (glab fallback in `forge.md`): stop immediately before any question or write, install nothing, print remediation and `mstack-setup` (for each missing shared skill, print the block below), and end your turn:
 
      ```text
      mstack-build needs <name>, which is not installed.

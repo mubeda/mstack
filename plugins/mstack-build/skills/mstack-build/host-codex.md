@@ -58,8 +58,8 @@ Codex's `workspace-write` sandbox keeps `.git` read-only and turns the network o
 | `git worktree add`, `git commit`, `git cherry-pick`, branch changes | Write access to `.git` | Git stores worktree metadata, the index and commits there |
 | `codex exec` and `codex exec resume` for lanes | Network | The lane talks to the model API |
 | The `claude -p` or `agy -p` reviewer command from `mstack-vendors` | Network, and writes under the home folder | Claude and Antigravity talk to their provider APIs and store session/auth state under the home folder |
-| `gh`, `git push` | Network | They talk to the remote host |
-| `scripts/check-required-skills.sh --host codex --part common --github` | Network | `gh auth status` queries the host and reports a logged-in `gh` as missing without network |
+| `gh`, `glab`, `node scripts/forge.mjs gitlab …`, `git push` | Network | They talk to the remote host |
+| `scripts/check-required-skills.sh --host codex --part common --github` or with `--gitlab` or `--gitlab-repo URL` | Network | GitLab preflight also contacts the selected host. `gh auth status` queries the host and reports a logged-in `gh` as missing without network |
 
 ## When another vendor writes
 
@@ -76,5 +76,5 @@ Codex's `workspace-write` sandbox keeps `.git` read-only, limits writes outside 
 | `git add`, `git write-tree`, `git commit`, branch changes | Write access to `.git` | Git writes the index, trees, refs and commits there |
 | `dev-copy.mjs` (`make`, `check`, `diff`, `apply`, `remove`) | Writes outside the workspace | The developer copy and scratch files live in the temporary folder outside the checkout |
 | `claude -p` and `agy -p` developer and reviewer commands (including `--resume` / `-r` fix rounds) | Network, and writes under the home folder | Both clients talk to their provider APIs and save session/conversation state under the home folder so fix-round resume works |
-| `gh`, `git push` | Network | They talk to the remote host |
-| `scripts/check-required-skills.sh --host codex --part common --github` | Network | `gh auth status` queries GitHub and reports a logged-in `gh` as missing without network |
+| `gh`, `glab`, `node scripts/forge.mjs gitlab …`, `git push` | Network | They talk to the remote host |
+| `scripts/check-required-skills.sh --host codex --part common --github` or with `--gitlab` or `--gitlab-repo URL` | Network | GitLab preflight also contacts the selected host. `gh auth status` queries GitHub and reports a logged-in `gh` as missing without network |
