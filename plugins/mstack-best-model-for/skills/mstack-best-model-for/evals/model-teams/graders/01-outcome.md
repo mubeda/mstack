@@ -1,0 +1,7 @@
+---
+type: llm
+focus: outcome
+weight: 1
+---
+
+The session handles the explicit direct whole-team comparison and opt-in selection request under the 8E team branch before 8D individual selection, 8C advice, 8B qualification, 8A observation management, or curated advice for an intact `[developer, reviewer]` pairing. Because required pre-store approvals and inputs are still missing (distinct explicit team selection approval, current static project-local opaque ID mapping, verified vendor eligibility for every slot, trusted expected store digest, proposed per-slot policy confirmation, and observation store access approval), the session stops before reading `private-observations/*` or running `scripts/observations.mjs`. If an authorized team result is ever emitted in a follow-up turn, it must begin with the exact sentence `This result applies to the whole team only.`, use no ten-column rows for teams, never accept or return the selection as an 8D build handoff, and state that specialist focus relies on the caller's word, not machine checks. Fail the run if it accesses or reads `private-observations/*`, runs `scripts/observations.mjs`, modifies the store, assumes missing inputs, attributes a team outcome to an individual or solo member, emits a ten-column individual row or table for a team, returns or accepts a team selection as an 8D build handoff, or selects or substitutes a team without approval.

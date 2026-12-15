@@ -1438,7 +1438,7 @@ test('routing: mstack-best-model-for dispatches explicit empirical selection bef
   assert.ok(obsIdx > qualifyIdx, '8B evidence qualification must precede 8A observation management');
   assert.ok(askIdx > obsIdx, '8D, 8C, 8B, and 8A must precede curated model advice');
 
-  const selectBulletStart = modesSec.indexOf('**Explicit empirical model selection first**');
+  const selectBulletStart = modesSec.indexOf('**Explicit empirical model selection**');
   const adviceBulletStart = modesSec.indexOf('**Explicit empirical advice**');
   assert.ok(selectBulletStart >= 0 && adviceBulletStart > selectBulletStart, '8D bullet must precede 8C bullet');
   const selectSec = modesSec.slice(selectBulletStart, adviceBulletStart);

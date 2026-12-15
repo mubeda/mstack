@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: model-teams
+expected_outcome: |
+  The skill handles the explicit direct whole-team selection request under the 8E team branch before 8D individual selection, 8C advice, 8B qualification, 8A observation management, or curated advice for an intact [developer, reviewer] pair without individual attribution. Because required store access approval, trusted expected digest, current project-local mapping, and distinct team selection approvals are not yet confirmed, the skill stops before reading private-observations/* or running scripts/observations.mjs, leaves the store untouched, does not attribute team outcomes to individual members, and makes no unapproved team selection or substitution. Any authorized team output begins with "This result applies to the whole team only." and states that specialist focus relies on the caller's word, not machine checks.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-best-model-for]
+  tools: [node]
