@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: acceptance-comparison
+expected_outcome: |
+  The router chooses mstack-benchmark for an explicit matched acceptance comparison comparing developer checks alone against added independent acceptance checks on planted defects, announces it on the first line, loads mstack-benchmark with the prompt unchanged, launches no external client or unauthorized write, and routes neither to mstack-code-review, mstack-build, mstack-verify, mstack-receive-review, nor mstack-skill-creator.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-benchmark]
+  tools: [node]

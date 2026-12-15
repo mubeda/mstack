@@ -32,7 +32,8 @@ const EXPECTED_CASES = [
   'quick-replay',
   'review-mode',
   'standard-history',
-  'blocked-live'
+  'blocked-live',
+  'acceptance-comparison'
 ];
 
 const FORBIDDEN_PATTERNS = [
