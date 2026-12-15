@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.20.6"
+    "version": "0.20.7"
   },
   "plugins": [
     {
       "name": "mstack-build",
       "description": "Cross-host delivery skill for Claude Code, Codex and Antigravity: delivers a plan folder, a list of issues, or one larger task by asking who writes the code (this session or another vendor offered by mstack-vendors), running isolated lanes or phase-by-phase external developer runs, processing every review with mstack-receive-review, committing accepted trees, and opening one pull request with serialized CI.",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "author": {
         "name": "mubeda"
       },
@@ -51,7 +51,7 @@
     {
       "name": "mstack-plan",
       "description": "Turn an approved spec into a reviewed implementation plan: phases and tasks sized for one agent session each, red-green test steps, dependencies and parallel rounds, the best installed skills named per task (with vetted online suggestions for gaps), a review of every plan by the reviewers mstack-vendors offers (or its fallback review), a shared progress file, and an execute-plan.md that starts inline or multi-agent execution. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.3.10",
+      "version": "0.3.11",
       "author": {
         "name": "mubeda"
       },
@@ -281,7 +281,7 @@
     {
       "name": "mstack-verify",
       "description": "Checks finished work against its acceptance criteria by running the real checks: the commands a plan, spec or issue names, or the running feature itself. Reports PASS, ISSUES or BLOCKED per criterion with the command or observation and the output that decided it, and never counts a clean build, green CI or an unrun check as proof. Read-only: it edits no file and fixes nothing. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "mubeda"
       },

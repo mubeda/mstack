@@ -121,7 +121,9 @@ for (const [file, title] of [
   assert.equal(firstLine, expected, `mstack-build: ${file} must start with "${expected}"`);
 }
 
-// mstack-plan writes plans in the format mstack-build reads, so plan-format.md and scenario-coverage.mjs ship identically in both.
+// mstack-plan writes plans in the format mstack-build reads, so plan-format.md ships identically in both,
+// and scenario-coverage.mjs ships identically in mstack-plan, mstack-build, and mstack-verify.
+// mstack-verify and mstack-build also ship identical copies of scenario-evidence.md and scenario-summary.mjs.
 // The review rules live only in mstack-receive-review, which both load.
 {
   const path = (n) => `plugins/${n}/skills/${n}/references/plan-format.md`;
@@ -130,13 +132,38 @@ for (const [file, title] of [
 }
 {
   const src = resolve(root, 'plugins/mstack-plan/skills/mstack-plan/scripts/scenario-coverage.mjs');
-  const dst = resolve(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-coverage.mjs');
   assert(existsSync(src), 'mstack-plan: scripts/scenario-coverage.mjs is missing');
-  assert(existsSync(dst), 'mstack-build: scripts/scenario-coverage.mjs is missing; copy mstack-plan\'s scripts/scenario-coverage.mjs');
+  const srcBuf = readFileSync(src);
+  for (const name of ['mstack-build', 'mstack-verify']) {
+    const dst = resolve(root, `plugins/${name}/skills/${name}/scripts/scenario-coverage.mjs`);
+    assert(existsSync(dst), `${name}: scripts/scenario-coverage.mjs is missing; copy mstack-plan's scripts/scenario-coverage.mjs`);
+    assert.equal(
+      Buffer.compare(readFileSync(dst), srcBuf),
+      0,
+      `${name}: scripts/scenario-coverage.mjs differs from mstack-plan/scripts/scenario-coverage.mjs; keep byte-identical`
+    );
+  }
+}
+{
+  const src = resolve(root, 'plugins/mstack-verify/skills/mstack-verify/references/scenario-evidence.md');
+  const dst = resolve(root, 'plugins/mstack-build/skills/mstack-build/references/scenario-evidence.md');
+  assert(existsSync(src), 'mstack-verify: references/scenario-evidence.md is missing');
+  assert(existsSync(dst), 'mstack-build: references/scenario-evidence.md is missing; copy mstack-verify\'s references/scenario-evidence.md');
   assert.equal(
     Buffer.compare(readFileSync(dst), readFileSync(src)),
     0,
-    'mstack-build: scripts/scenario-coverage.mjs differs from mstack-plan/scripts/scenario-coverage.mjs; keep byte-identical'
+    'mstack-build: references/scenario-evidence.md differs from mstack-verify/references/scenario-evidence.md; keep byte-identical'
+  );
+}
+{
+  const src = resolve(root, 'plugins/mstack-verify/skills/mstack-verify/scripts/scenario-summary.mjs');
+  const dst = resolve(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-summary.mjs');
+  assert(existsSync(src), 'mstack-verify: scripts/scenario-summary.mjs is missing');
+  assert(existsSync(dst), 'mstack-build: scripts/scenario-summary.mjs is missing; copy mstack-verify\'s scripts/scenario-summary.mjs');
+  assert.equal(
+    Buffer.compare(readFileSync(dst), readFileSync(src)),
+    0,
+    'mstack-build: scripts/scenario-summary.mjs differs from mstack-verify/scripts/scenario-summary.mjs; keep byte-identical'
   );
 }
 

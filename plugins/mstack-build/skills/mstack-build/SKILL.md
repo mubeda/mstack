@@ -25,9 +25,9 @@ The deliverable is one validated integration branch (and one PR with serialized 
 | `references/lanes-review-and-delivery.md` | You | Session writes: §6 bug rubric, §§7–9 |
 | `references/developer-brief-and-delivery.md` | You | Another vendor writes: §0 setup, items, §§1–9 |
 | `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching lanes/phases | Open choices; external facts; web UI |
-| `references/follow-up-issues.md`, `references/plan-format.md` | You | §9 deferred follow-ups; `mstack-plan` folders |
+| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md` | You | §9 deferred follow-ups; `mstack-plan` folders; §7/§9 post-integration scenario verdicts |
 | `references/codegraph.md` | You only (never briefs) | §1, once, before reading code |
-| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs` | You | §0 preflight & read-only coverage check; §1/§§6–7 plan coverage; §3 lane check (session writes) |
+| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs` | You | §0 preflight & coverage check; §1/§§6–7 coverage; §3 lane check; §7/§9 scenario probe & summary |
 
 ## Host table
 
@@ -183,8 +183,8 @@ Process every review that counts with `mstack-receive-review`, ONE REVIEW AT A T
 
 ## 7. Integrate and validate locally
 
-- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 7: Integration and local validation`.
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 7`.
+- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 7: Integration and local validation` (and `references/scenario-evidence.md` › `Separating delivery from fresh verdicts`).
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 7` (and `references/scenario-evidence.md` › `Separating delivery from fresh verdicts`).
 
 ## 8. Deliver: one PR, serialized CI
 

@@ -47,7 +47,7 @@ test('SKILL.md starts with frontmatter that has the name and a description', () 
   assert.match(m[1], /^description:[ \t]*[^\s#"']/m);
 });
 
-const REFERENCES = ['references/criteria.md', 'references/report-format.md'];
+const REFERENCES = ['references/criteria.md', 'references/report-format.md', 'references/scenario-evidence.md'];
 const body = () => read('SKILL.md').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
 const referenceFiles = () => readdirSync(join(skill, 'references')).map((f) => `references/${f}`);
 

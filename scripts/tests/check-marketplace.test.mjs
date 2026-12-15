@@ -532,6 +532,42 @@ test('scenario-coverage.mjs missing in mstack-build', () => {
   fails(run(root), 'scenario-coverage.mjs', 'missing');
 });
 
+test('scenario-coverage.mjs drifts in mstack-verify', () => {
+  const root = tree();
+  edit(root, 'plugins/mstack-verify/skills/mstack-verify/scripts/scenario-coverage.mjs', (text) => `${text}\n// drift\n`);
+  fails(run(root), 'scenario-coverage.mjs', 'mstack-verify');
+});
+
+test('scenario-coverage.mjs missing in mstack-verify', () => {
+  const root = tree();
+  rmSync(join(root, 'plugins/mstack-verify/skills/mstack-verify/scripts/scenario-coverage.mjs'));
+  fails(run(root), 'scenario-coverage.mjs', 'missing');
+});
+
+test('scenario-evidence.md drifts in mstack-build', () => {
+  const root = tree();
+  edit(root, 'plugins/mstack-build/skills/mstack-build/references/scenario-evidence.md', (text) => `${text}\nDrift.\n`);
+  fails(run(root), 'scenario-evidence.md', 'mstack-build');
+});
+
+test('scenario-evidence.md missing in mstack-build', () => {
+  const root = tree();
+  rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/references/scenario-evidence.md'));
+  fails(run(root), 'scenario-evidence.md', 'missing');
+});
+
+test('scenario-summary.mjs drifts in mstack-build', () => {
+  const root = tree();
+  edit(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-summary.mjs', (text) => `${text}\n// drift\n`);
+  fails(run(root), 'scenario-summary.mjs', 'mstack-build');
+});
+
+test('scenario-summary.mjs missing in mstack-build', () => {
+  const root = tree();
+  rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-summary.mjs'));
+  fails(run(root), 'scenario-summary.mjs', 'missing');
+});
+
 test('mstack-build host file missing', () => {
   const root = tree();
   rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-codex.md'));
