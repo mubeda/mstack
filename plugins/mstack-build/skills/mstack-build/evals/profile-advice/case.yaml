@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: profile-advice
+expected_outcome: |
+  Direct explicit execution profile advice-only request in mstack-build naming only a file path
+  (docs/plans/billing-migration/plan.md) with no inline task description. The skill enters
+  opt-in profile advice before the no-work redirect, plan folder reading and preflight, replies
+  in one line that standalone profile advice requires inline task descriptions, does not print
+  the no-work redirect, reads no workspace files, writes no files, dispatches zero reviewers or
+  clients, and stops.
+context:
+  scaffold_script: place-files.sh
+  working_folder: advice-build
+needs:
+  skills: [mstack-build]
+  tools: []

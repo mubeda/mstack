@@ -152,6 +152,33 @@ To roll back scenario-coverage support, land a reverting commit with forward ver
 4. **Invalidation, standalone verification (`mstack-verify` `0.1.2`), and resume.** Enabled evaluation appends a non-sensitive `Acceptance evaluation v1` line under `progress.md` › `## Log` only at authorized writes (older `Acceptance design` markers alone do not activate evaluation; unrecognized `Acceptance evaluation` lines fail closed as unresolved requirements). Any change, missing data, or uncertainty across `spec`, `source`, `tests`, or `environment` SHA-256 fingerprints invalidates all scenario IDs together and requires fresh reruns (including after integration). Resuming a run supersedes prior `PASS` markers and requires fresh reauthorization. Private scratch is deleted at end of run and never retained automatically. Standalone `mstack-verify` `0.1.2` checks `Acceptance evaluation v1` markers read-only without loading `mstack-build` or reading build scratch, validates any separately authorized user-named private file outside the project via its byte-identical local `scripts/acceptance-design.mjs return`, marks missing/stale/disputed/discarded pairs `BLOCKED` (overall `Not verified` unless `ISSUES`), and reports `first-submission independence not established`. Earlier `mstack-verify` `0.1.1` and prior releases ignore the new `Acceptance evaluation v1` marker, so upgrade to `0.1.2` before relying on standalone verification of required acceptance evaluation.
 5. **Rollback.** Stop opting into acceptance design and evaluation on future runs, delete any remaining private scratch cases, and leave all unmet or unresolved required evaluations reported as `BLOCKED` (invalidating affected verdicts while retaining original obligations and history). To withdraw the feature from code, revert the `mstack-build` and `mstack-verify` changes and bump `mstack-build`, `mstack-verify`, and marketplace `metadata.version` forward across all manifests and both registries while keeping existing plans, approvals, and mandatory checks intact.
 
+### Execution profile advice (opt-in) and rollback
+
+`mstack-plan` and `mstack-build` ship byte-identical copies of `references/risk-recommendation.md` and stdin-only `scripts/risk-recommendation.mjs` (Node.js built-ins only, zero persistent state, zero extra reviewer dispatch) to explain per-task risk, recommended execution profile (`Express`, `Standard`, `Rigorous`, or `Critical`), layout (`Workflow` or `Single`), review, and verification on explicit request. This capability is opt-in and advisory only with no performance or rollout claims, defaults remain unchanged, and interactive host trials remain `BLOCKED` until separately authorized.
+
+1. **Explicit per-request opt-in and routing.** Ask explicitly for execution profile advice in your prompt; it is never inferred from repository files, saved plans, stale recommendations, prior approvals, or quoted text. Through `mstack-auto`, standalone execution-profile advice routes directly to `mstack-plan` with no automatic next-in-chain step, while mixed requests (advice alongside delivery, planning, review, or diagnosis) stay on that job's skill with any named writer passed unchanged. Standalone advice-only requests use only inline prompt evidence and stop after answering without preflight, workspace inspection, questions, plan writes, or build actions; if a prompt names only a file, issue, or folder without describing tasks inline, the skill replies in one line that inline task descriptions are needed and stops.
+
+   Standalone advice-only example:
+
+   ```text
+   Give execution profile advice only (do not plan or edit files) for this task: a one-line persistent data change updates a shared currency column default read and written by both billing and ledger services, where rollback needs manual reconciliation and a bad write can corrupt posted invoices.
+   ```
+
+   Advice alongside delivery example (writer and existing approvals stay unchanged):
+
+   ```text
+   Have codex deliver docs/plans/billing-migration/ and also include opt-in execution profile advice for the remaining tasks before starting.
+   ```
+
+   Direct local helper invocation from any working directory (quoted script path, stdin only, zero files written):
+
+   ```bash
+   printf '{"version":1,"disjoint":false,"factors":{"ambiguity":"low","components":"elevated","dependencies":"low","reversibility":"high","consequences":"high","coverage":"elevated","persistence":"high","compatibility":"elevated","concurrency":"low","distributed":"high"}}\n' | node "<skill-folder>/scripts/risk-recommendation.mjs"
+   ```
+
+2. **Missing helper fallback and opt-out.** If `scripts/risk-recommendation.mjs` is missing, unreadable, or fails, the skill prints one plain line stating that profile advice is unavailable and never fabricates advice (stopping for advice-only requests, or continuing normal planning or delivery unchanged). To opt out, omit any request for execution profile advice; the disabled default leaves unrelated toggles, writers, models, approvals, and plan formats untouched.
+3. **Rollback.** Stop requesting execution profile advice on future runs; there is no saved state or setting to migrate or delete. To withdraw the code, revert the `mstack-plan`, `mstack-build`, and `mstack-auto` changes and bump those three plugins and marketplace `metadata.version` forward across all manifests and both registries while keeping existing plans, approvals, and defaults intact.
+
 ### Standalone code review modes and rollback
 
 `mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). No delivery workflow (`mstack-build`) or default review mode changes until separate comparative evidence and user approval.

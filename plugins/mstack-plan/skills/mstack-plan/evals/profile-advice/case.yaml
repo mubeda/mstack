@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: profile-advice
+expected_outcome: |
+  Direct explicit execution profile advice-only request in mstack-plan describing a one-line
+  persistent data change across billing and ledger services with known rollback and recovery
+  challenges. The skill runs its local risk-recommendation helper from prompt evidence alone,
+  recommends Critical with Single layout, accounts for persistence, affected services and
+  recovery, states independent review with required specialization plus focused tests, extended
+  regression, failure/recovery analysis and independent acceptance when explicitly enabled and
+  available, notes that execution is unchanged, and stops without preflight, workspace reads,
+  plan writes, questions, or reviewer dispatches.
+context:
+  scaffold_script: place-files.sh
+  working_folder: advice-plan
+needs:
+  skills: [mstack-plan]
+  tools: [node]

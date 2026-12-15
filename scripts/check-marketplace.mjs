@@ -177,6 +177,28 @@ for (const [file, title] of [
     'mstack-verify: scripts/acceptance-design.mjs differs from mstack-build/scripts/acceptance-design.mjs; keep byte-identical'
   );
 }
+{
+  const src = resolve(root, 'plugins/mstack-plan/skills/mstack-plan/scripts/risk-recommendation.mjs');
+  const dst = resolve(root, 'plugins/mstack-build/skills/mstack-build/scripts/risk-recommendation.mjs');
+  assert(existsSync(src), 'mstack-plan: scripts/risk-recommendation.mjs is missing');
+  assert(existsSync(dst), 'mstack-build: scripts/risk-recommendation.mjs is missing; copy mstack-plan\'s scripts/risk-recommendation.mjs');
+  assert.equal(
+    Buffer.compare(readFileSync(dst), readFileSync(src)),
+    0,
+    'mstack-build: scripts/risk-recommendation.mjs differs from mstack-plan/scripts/risk-recommendation.mjs; keep byte-identical'
+  );
+}
+{
+  const src = resolve(root, 'plugins/mstack-plan/skills/mstack-plan/references/risk-recommendation.md');
+  const dst = resolve(root, 'plugins/mstack-build/skills/mstack-build/references/risk-recommendation.md');
+  assert(existsSync(src), 'mstack-plan: references/risk-recommendation.md is missing');
+  assert(existsSync(dst), 'mstack-build: references/risk-recommendation.md is missing; copy mstack-plan\'s references/risk-recommendation.md');
+  assert.equal(
+    Buffer.compare(readFileSync(dst), readFileSync(src)),
+    0,
+    'mstack-build: references/risk-recommendation.md differs from mstack-plan/references/risk-recommendation.md; keep byte-identical'
+  );
+}
 
 // mstack-benchmark ships a byte-identical local copy of mstack-code-review's specialize.mjs as focus-map.mjs.
 {

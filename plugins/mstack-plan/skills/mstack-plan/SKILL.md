@@ -7,7 +7,7 @@ description: Use when the user has a spec, requirements or a spec.md and wants a
 
 You turn an approved spec into an implementation plan that an agent in a fresh session can execute task by task. The plan is the deliverable. You never implement it.
 
-A good plan here has five properties. Every requirement in the spec maps to a task. Every task fits one fresh agent session and proves itself with a test that fails first. Every task names the skills that help with exactly that work. Every plan is reviewed before approval by the reviewers `mstack-vendors` offers, or by its fallback review when it offers none. And the plan carries its own progress file and start-up prompt, so inline execution and `mstack-build` can pick it up, hand it over, and resume it.
+A good plan maps every spec requirement to a task sized for one fresh session with a failing-first test and matched skills, passes review via `mstack-vendors` (or its fallback), and ships `progress.md` and `execute-plan.md` so inline runs and `mstack-build` can execute, hand over, and resume it.
 
 ## Host tools
 
@@ -45,32 +45,36 @@ A called skill ends that skill, never your turn. Resolve its result block intern
 
 | File | When |
 |---|---|
-| `references/plan-format.md` | Phases 3 and 5. The plan's file layout, fields, states and resume rules. `mstack-build` ships the same file |
-| `references/codegraph.md` | Phase 1, before reading the code |
+| `references/plan-format.md` | Phases 3 and 5: layout, fields, states, resume (`mstack-build` shares it) |
+| `references/codegraph.md` | Phase 1, before reading code |
 | `references/plan-review.md` | Phase 7 |
-| `references/expensive-choices.md` | The rest of rule 8: before the first lookup, phase 3 after rule 7, and whenever a stage or slot appears or changes |
-| `references/resume.md` | Section 0, when the plan folder already holds a plan |
+| `references/expensive-choices.md` | Rule 8: before first lookup, phase 3 after rule 7, and whenever a stage or slot appears or changes |
+| `references/resume.md` | Section 0, when the folder already holds a plan |
 | `references/old-start-file.md` | Section 0, when `references/resume.md` migrates an older `execute-plan.md` |
 | `references/research.md` | Phase 1, step 6 |
-| `references/required-skills.md` | Section 0, before anything else, and Preflight, after the script ran |
+| `references/required-skills.md` | Section 0 before planning, and Preflight after the script |
+| `references/risk-recommendation.md` | Section 0, opt-in profile advice alone or alongside planning |
 | `references/execute-plan-template.md` | Phase 5 |
 | `scripts/check-required-skills.sh` | Preflight |
 | `scripts/check-plan.mjs` | Phases 6 and 7 |
 | `scripts/scenario-coverage.mjs` | Phases 5, 6 and 7 (called by `check-plan.mjs`) |
+| `scripts/risk-recommendation.mjs` | Section 0 and Phase 5 opt-in profile advice |
 
 ## Ground rules
 
-1. **Plan, do not build.** Write only inside the plan folder. Never change the repository's code, and never commit or push unless the user asks.
-2. **The spec is the binding authority.** The plan argues from it. A requirement that turns out to be undecided goes back to the spec (`mstack-write-specs`), never into the plan as a guess.
-3. **Facts are yours, decisions are the user's.** Settle every fact from the repository, its docs and the sources the user gave, and cite where it came from. Ask the user only for decisions, each with your recommendation.
-4. **Test first.** Every task that changes behavior is written red-green: the failing test, the run that shows it failing, the minimum code, the run that shows it passing, and a check that the test can still fail. Only work with no behavior to test is exempt, with the reason written down.
-5. **The review always runs.** Every plan is reviewed before approval, by the reviewers `mstack-vendors` offers or by its fallback review when it offers none (`references/plan-review.md`). Never ask the user whether to review.
-6. **Approval is an explicit yes to the written plan.** A yes to an outline, an earlier "just write it", silence, or a reviewer's verdict is not approval. Any edit after approval sets the plan back to Draft.
-7. **Keep secrets out.** Cite external sources by link or name. Never copy credentials, tokens or personal data from them into the plan.
+1. **Plan, do not build.** Write only inside the plan folder, never edit repo code, and never commit or push unless asked.
+2. **The spec binds.** The plan argues from it. Undecided requirements go back to `mstack-write-specs`, never into the plan as guesses.
+3. **Facts are yours, decisions are the user's.** Settle and cite facts from the repo, docs and sources; ask only for decisions, with recommendations.
+4. **Test first.** Behavior tasks use red-green (failing test, failure run, minimal code, passing run, failure-still-fires check). Non-behavior work is exempt only with the reason written down.
+5. **The review always runs.** Review every plan before approval via `mstack-vendors` or its fallback (`references/plan-review.md`); never ask whether to review.
+6. **Approval is an explicit yes to the written plan.** Outline approval, "just write it", silence or a review verdict never approve; post-approval edits revert to Draft.
+7. **Keep secrets out.** Cite sources by link or name; never copy credentials, tokens or personal data.
 
 ## 0. Start
 
-**Required skills, first.** Before any question or other work, check the five shared skills this skill calls: `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research` and `mstack-vendors`. Follow `references/required-skills.md` now, before anything else: it gives the three cases and the install block to print before you stop. Its rules bind.
+**Opt-in profile advice (before startup).** Only on an explicit user request for execution profile advice for this request, follow `references/risk-recommendation.md` (`Advice-only requests` stops here with no preflight, workspace reads, writes, or questions, reporting unavailable in one line if no task is described inline; alongside planning, continue startup normally and follow `Planning timing`).
+
+**Required skills, first.** For actual planning, before any planning question or other planning work, check `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research` and `mstack-vendors`. Follow `references/required-skills.md` now, before any planning step: it gives the three cases and install block. Its rules bind.
 
 There is no built-in fallback for any of them.
 

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: profile-advice
+expected_outcome: |
+  The router chooses mstack-plan for an explicit standalone execution-profile advice request,
+  prints "mstack-auto: mstack-plan, because ..." as the very first line with no leading progress
+  text and no next-in-chain suffix, loads mstack-plan with the user's prompt unchanged, does not
+  walk back to mstack-brainstorm or mstack-write-specs, does not route to mstack-build, writes no
+  files, and dispatches zero extra reviewers.
+context:
+  scaffold_script: place-files.sh
+  working_folder: auto-advice
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-plan]
+  tools: [node]

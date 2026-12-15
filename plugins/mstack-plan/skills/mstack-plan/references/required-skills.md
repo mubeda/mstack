@@ -1,6 +1,6 @@
 # Required skills and the preflight
 
-Read this at the start of section 0 of SKILL.md, before any question or other work, and again in Preflight, after the script ran. Its rules bind.
+Read this at the start of actual planning in section 0 of SKILL.md (after ruling out standalone opt-in profile advice per `references/risk-recommendation.md`), before any planning question or other work, and again in Preflight, after the script ran. Its rules bind.
 
 ## The five shared skills
 
