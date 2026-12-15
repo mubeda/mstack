@@ -798,7 +798,7 @@ export function evaluateResumeV2(objectFormat, rawInput, internalOptions = undef
       }
 
       crit.hadFixedAfterFail = false;
-      crit.hadFixed = false;
+      // Verification clears current triggers. A later reopening can still consume the fix once.
       crit.repeatedFailureTrigger = false;
       crit.reopenedTrigger = false;
       crit.stale = false;

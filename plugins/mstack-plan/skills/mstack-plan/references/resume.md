@@ -11,7 +11,9 @@ Then the Draft continues from its first unfinished phase of this skill. An Appro
 
 ## Migrating an older `execute-plan.md`
 
-Three narrow migrations apply to older start files; leave any passage untouched when its trigger does not match.
+Check for profile markers before the three older workflow migrations below. If `progress.md` contains even a partial or malformed `Profile execution` marker, or the scan is uncertain, warn against using an unguarded start file. Require a compatible `mstack-build` reader for execution. With authorization, insert only the **Profile resume guard** from `references/execute-plan-template.md` into section 1 of an unguarded `execute-plan.md` before recovery or mode choice. Preserve the plan status and approvals, append a migration entry to the progress log and require fresh evidence if the plan or proof changed. If the guard cannot be added, keep execution paused.
+
+Three narrow workflow migrations apply independently to older start files. Leave each passage untouched when its trigger does not match.
 
 ### 1. Older auto-switching failure bullet
 
@@ -38,7 +40,7 @@ This check applies when `execute-plan.md`'s section 4 (`### After the last task`
 2. Ask the user once with your question tool whether to widen the saved start file's inline review step to include `antigravity` (`Vendor: all`) and the single-recommendation-plus-extra rule (`Recommend:` + extra available reviewer), or keep the saved start file as written.
 3. On an explicit yes, read `references/old-start-file.md` › `## Section 4: Inline review step (Vendor: all + R7)` and replace **only** the `Look up reviewer models`, `Offer or fall back` and `Run the final block` bullets of `execute-plan.md` (preserving `<base>` and `<plan-folder>` from the saved start file in the fenced review prompt and `git diff` command), then append one log entry to `progress.md` recording the migration (this edit does not set an Approved plan back to Draft). On no, leave `execute-plan.md` untouched and continue.
 
-When none of the three triggers matches (the file already names `mstack-build`, holds none of the six old workflows, has no auto-switching failure bullet, and already uses `Vendor: all` without `never offer \`antigravity\``), leave `execute-plan.md` untouched and add no migration entry to `progress.md`.
+When no guard update is needed and none of the three triggers matches (the file already names `mstack-build`, holds none of the six old workflows, has no auto-switching failure bullet, and already uses `Vendor: all` without `never offer \`antigravity\``), leave `execute-plan.md` untouched and add no migration entry to `progress.md`.
 
 ## Voluntary upgrade of a legacy plan to `Scenario coverage: v1`
 

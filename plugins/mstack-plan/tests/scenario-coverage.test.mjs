@@ -2309,3 +2309,42 @@ test('shipping: Leader #5 synthetic eval fixture stages Closed task 1.1 with rea
     assert.equal(rCov.json.mode, 'legacy');
   });
 });
+
+test('phase prerequisites propagate dropped and removed support through intermediate phases', () => {
+  withTempDir((root) => {
+    for (const disposition of ['dropped', 'removed']) {
+      const support = (id, deps) => `# Phase ${id}: Setup
+- Depends on: ${deps}
+## Tasks
+### Task ${id}.1: Setup
+- Satisfies: support
+- Scenarios: none (support)
+- Depends on: none
+`;
+      const dir = makePlanFolder(join(root, disposition), {
+        phasesTableRows: [
+          '| 1 | phases/PHASE-01-base.md | Setup | 1 | none | cheap |',
+          '| 2 | phases/PHASE-02-mid.md | Setup | 2 | 1 | cheap |',
+          `| 3 | phases/PHASE-03-reset.md | Reset | 3 | ${disposition === 'dropped' ? 'none' : '2'} | cheap |`,
+        ],
+        phaseFiles: {
+          'PHASE-01-base.md': disposition === 'removed' ? '# Phase 1: Setup\n' : support(1, 'none'),
+          'PHASE-02-mid.md': support(2, disposition === 'removed' ? 'none' : '1'),
+          'PHASE-03-reset.md': support(3, '2').replace('Satisfies: support', 'Satisfies: R1')
+            .replace('none (support)', 'R1-S1, R1-S2'),
+        },
+        traceabilityRows: ['| R1 | 3.1 |'],
+        progressRows: [
+          `| 1.1 | Setup | 1 | Open | | ${disposition}: deferred |`,
+          '| 2.1 | Setup | 2 | Open | | |',
+          '| 3.1 | Setup | 3 | Open | | |',
+        ],
+        progressLog: [`- 2026-12-13 10:00 1.1 ${disposition}. User decision: deferred`],
+      });
+      const r = runCoverageCli(planScript, [dir]);
+      assert.deepEqual(r.json.blocked, { '2.1': ['1.1'], '3.1': ['1.1'] }, r.stdout);
+      assert.deepEqual(r.json.missing, ['R1-S1', 'R1-S2']);
+      assert.equal(r.status, 1);
+    }
+  });
+});

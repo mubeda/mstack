@@ -20,6 +20,7 @@ import {
   update
 } from './history.mjs';
 import {
+  reviewerIntervalUnion,
   readRequestJsonFile,
   removeAttemptScratch,
   verifyLiveAttemptScratch,
@@ -603,11 +604,8 @@ function normalizeAndValidateMeasurements(run, attempt, cfg, validatedSubmission
     if (starts.length === orderedRows.length && ends.length === orderedRows.length) {
       slotStartUtc = starts[0];
       slotEndUtc = ends[ends.length - 1];
-      const computedSlotElapsed = Date.parse(slotEndUtc) - Date.parse(slotStartUtc);
-      if (computedSlotElapsed < 0) {
-        throw new InputError('Slot end timestamp precedes slot start timestamp');
-      }
-      slotElapsedMs = computedSlotElapsed;
+      slotElapsedMs = reviewerIntervalUnion({ reviewers: orderedRows }, orderedRows.length).value;
+      if (slotElapsedMs === null) throw new InputError('Invalid reviewer time intervals');
     } else {
       slotUnavailable.slotElapsedMs = 'unavailable';
     }

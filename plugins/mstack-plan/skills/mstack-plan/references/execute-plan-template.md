@@ -47,17 +47,20 @@ You are about to execute an approved implementation plan. Read this whole file b
      1. Confirm `spec.md` is an Approved, complete `Scenario format: v1` snapshot (valid positive integer `Revision:`, `## Requirements` with canonical `### R<n>.` and `#### Scenario: R<n>-S<m> <name>` matching owning `R<n>`, no `ADDED`/`MODIFIED`/`REMOVED` delta headings, valid `## Scenario history v1` with `### Highest issued` covering `1..max` and immutable `### Retired scenarios` with no active-retired reuse or dangling/cyclic successors, ignoring fenced blocks). Never execute against a Draft v1 spec.
      2. Confirm `plan.md` and `progress.md` are Approved (never Draft), `progress.md`'s `Spec:` sha256 matches `spec.md`, and phase identity matches across `plan.md` › `## Phases` table numbers (no duplicates), `phases/PHASE-NN-<slug>.md` file names, task `<phase>.<n>` prefixes, and `progress.md` `Phase` columns.
      3. Confirm all four anchored `v1` signals are present once outside fences, `## Scenario exclusions` holds `| ID | Date | Reason | Approval |` and separator, and every task in every present in-folder phase file listed in `plan.md` › `## Phases` has exactly one `- Scenarios: <active ID list>` (owning `R<n>` in `- Satisfies:`) or `- Scenarios: none (support)` metadata line.
-     4. Reconcile `progress.md` rows and `## Log`: only a leading `dropped: <reason>` (task definition retained) or `removed: <reason>` (task definition deleted) Note marks a disposed task (non-leading notes such as `blocked: 1.2 dropped` are not dispositions), with State `Open` and matching `- <yyyy-mm-dd> <hh:mm> <task-id> dropped|removed. User decision: <reason>` log line (`reinstated. User decision: <reason>` applies to dropped tasks only, newest decision wins; removed task IDs are never reused). Never count disposed or dependency-blocked task assignments, never unblock dependents of disposed tasks, and fail on missing or malformed dependencies or on blocked work whose scenarios are neither covered elsewhere nor validly excluded.
+     4. Reconcile `progress.md` rows and `## Log`: only a leading `dropped: <reason>` (task definition retained) or `removed: <reason>` (task definition deleted) Note marks a disposed task (non-leading notes such as `blocked: 1.2 dropped` are not dispositions), with State `Open` and matching `- <yyyy-mm-dd> <hh:mm> <task-id> dropped|removed. User decision: <reason>` log line (`reinstated. User decision: <reason>` applies to dropped tasks only, newest decision wins; removed task IDs are never reused). Never count disposed or dependency-blocked task assignments, never unblock dependents of disposed tasks, and fail on missing or malformed dependencies or on blocked work whose scenarios are neither covered elsewhere nor validly excluded. Each task depends on all tasks, including dropped and removed ones, in prerequisite phases named by either the phase table or the phase file. Combine both lists (comma-separated phase numbers or `none`) and follow dependencies transitively. An unknown or self-referencing prerequisite phase is an error. Recheck older scenario-aware plans on resume because previously counted scenarios can now be blocked or missing.
      5. Verify every row in `## Scenario exclusions` has an active scenario ID (not retired, unknown, duplicate, or assigned to a retained unblocked task), a valid canonical `YYYY-MM-DD` date, a non-empty reason, and a unique `P<n>` reference matching a unique entry outside fences in `plan.md` › `## Decisions` whose full text after `- P<n>. ` is exactly `User approved exclusion of <ID> on <YYYY-MM-DD>.` (never a substring, quote, or rejected proposal). Requirement-only `not planned` rows in `## Traceability` never waive active scenarios. Manually verify user approval before relying on any exclusion.
      6. Compute missing active scenario IDs from `spec.md` (active IDs neither assigned to an unblocked retained task nor validly excluded). If any ID is missing or any check fails, report the missing IDs and diagnostics and stop before any recovery or work.
    - **If all four signals are absent (unmarked legacy plan):** legacy execution stays available with Closed history, approvals, writers and costs preserved and no new costs authorized. Do not write `progress.md` or start recovery here; offer the one-time legacy upgrade in `## 2` below when `progress.md` › `## Log` does not already contain `Scenario upgrade declined.`.
+
+**Profile resume guard.** Scan all of `progress.md` for `Profile execution` markers, including unknown versions, truncated prefixes and malformed entries. If any are present or the scan is uncertain, never offer Inline or use inline fallback. Resume through a compatible `mstack-build` only. If unavailable, stop before recovery or work. Preserve all approval and commit questions in section 2, offering Workflow only. This guard overrides the mode recommendation and fallback instructions in sections 2–4.
+
 5. **Inspect recovery state (read-only; defer all recovery and work).** Note `progress.md`'s `Branch` line, check whether each `Closed` task's last logged commit is on that branch (`git merge-base --is-ancestor <commit> HEAD`), and inspect any `In progress` task's log lines and `git log`. Defer every `git cherry-pick`, `progress.md` status write, and interrupted-task recovery until after `## 2. Ask the user first`, mode selection, commit approval, and mode-specific scenario or upgrade checks have passed.
 
 ## 2. Ask the user first
 
 Before any other work or recovery, ask the user these questions in one message, using the host's question tool (in Claude Code `AskUserQuestion`; in Codex a numbered list in chat, then wait; in Antigravity `ask_question`, then wait). Skip a question only when the user's opening message already answers it. In Antigravity this run sends no `Leader model` line and does not ask for it.
 
-1. How should the plan be executed? Show these two options on every host:
+1. How should the plan be executed? When the profile resume guard applies, offer only option (b). Otherwise show these two options on every host:
    - (a) Inline. This session implements every task in order, red-green, then gets one review of the whole branch through `mstack-vendors` (or its fallback review when it offers none).
    - (b) `mstack-build`. Delivery workflow on Claude Code, Codex and Antigravity: asks who writes the code (this session in parallel lanes or one branch, or another vendor phase by phase) and reviews every unit before integration or commit.
    I recommend (<a | b>), because <the reason above>.
@@ -66,7 +69,7 @@ Before any other work or recovery, ask the user these questions in one message, 
 
 ## 3. Workflow execution
 
-1. Load `mstack-build`. If it is not installed, print its install lines for this host (never run `agy plugin install`) and offer inline execution instead:
+1. Load `mstack-build`. If it is not installed, print its install lines for this host (never run `agy plugin install`) and offer inline execution instead only if the profile resume guard permits it:
    - Claude Code: `claude plugin marketplace add mubeda/mstack`, then `claude plugin install mstack-build@mstack`, then start a new session.
    - Codex: `codex plugin marketplace add mubeda/mstack`, then `codex plugin add mstack-build@mstack`, then start a new session.
    - Antigravity: `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-build`, then start a new session.
@@ -77,6 +80,8 @@ Before any other work or recovery, ask the user these questions in one message, 
 4. When `mstack-build` has delivered and reported, follow `## 5. After the run`.
 
 ## 4. Inline execution
+
+Recheck the profile resume guard in section 1 before any inline action. Stop if a marker is present or uncertain.
 
 ### Rules for the whole run
 
