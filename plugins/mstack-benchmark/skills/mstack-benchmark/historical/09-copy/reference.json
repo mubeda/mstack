@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "caseId": "09-copy",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:7",
+      "trigger": "{\"originalId\":\"draft-0\",\"targetRound\":2,\"copies\":[{\"id\":\"review-1\",\"round\":1},{\"id\":\"review-2\",\"round\":2}]}",
+      "expected": "review-2",
+      "observed": "draft-0"
+    }
+  ]
+}

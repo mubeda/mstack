@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.20.0"
+    "version": "0.20.1"
   },
   "plugins": [
     {
@@ -100,8 +100,8 @@
     },
     {
       "name": "mstack-vendors",
-      "description": "Find out which vendor's model can review code, review a plan or develop from this session: per job, which of Claude, Codex and Antigravity is eligible and available, how each review is recorded, the command and steps to call it, and what to install or sign in. Answers a person, and is the interface, a fixed message and a result block, called by mstack-build, mstack-plan, mstack-code-review, the start file's inline execution and mstack-skill-creator. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.2",
+      "description": "Find out which vendor's model can review code, review a plan or develop from this session: per job, which of Claude, Codex and Antigravity is eligible and available, how each review is recorded, the command and steps to call it, and what to install or sign in. Answers a person, and is the interface, a fixed message and a result block, called by skills including mstack-build, mstack-plan, mstack-code-review, the start file's inline execution, mstack-skill-creator and optional callers for live matched review comparisons. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.3",
       "author": {
         "name": "mubeda"
       },
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "author": {
         "name": "mubeda"
       },
@@ -290,8 +290,8 @@
     },
     {
       "name": "mstack-benchmark",
-      "description": "Scores supplied review findings against built-in synthetic defect cases and a clean control with a deterministic local Node.js script. Reports individual and team metrics, reviewer-unique hits, duplicate counts, failures, pending claims and clean-control flags in Markdown or JSON, without launching reviewers, installing dependencies or storing history. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.0",
+      "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, and supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for) with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.1",
       "author": {
         "name": "mubeda"
       },

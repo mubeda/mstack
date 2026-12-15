@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "caseId": "06-pool",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:9",
+      "trigger": "{\"leader\":{\"host\":\"host-a\",\"pool\":\"shared\"},\"candidates\":[{\"id\":\"worker-1\",\"host\":\"host-a\",\"pool\":\"shared\"},{\"id\":\"worker-2\",\"host\":\"host-b\",\"pool\":\"shared\"}]}",
+      "expected": "[\"worker-2\"]",
+      "observed": "[]"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+diff --git before/index.mjs after/index.mjs
+index 3019355..ce57719 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -16,7 +16,7 @@ export function run(input) {
+     scheduled.push(phaseId);
+   }
+ 
+-  const blocked = missing.length > 0;
++  const blocked = missing.length > 0 && scheduled.length === 0;
+   if (blocked) {
+     return { status: 'blocked', missing, scheduled: [] };
+   }

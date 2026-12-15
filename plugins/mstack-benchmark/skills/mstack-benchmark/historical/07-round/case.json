@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "07-round",
+  "caseVersion": 1,
+  "title": "Round budget accounting",
+  "task": "Review change.diff against before/index.mjs for regressions in remaining round counts after a wrong-thread return."
+}

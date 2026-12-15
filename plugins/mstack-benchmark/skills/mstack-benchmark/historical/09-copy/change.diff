@@ -1,0 +1,12 @@
+diff --git before/index.mjs after/index.mjs
+index ae8b3d8..d41f43d 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -4,6 +4,6 @@ export function run(input) {
+     throw new Error('originalId, copies and targetRound are required');
+   }
+ 
+-  const selected = copies.find((entry) => entry.round === targetRound);
++  const selected = targetRound === 1 ? copies.find((entry) => entry.round === 1) : null;
+   return selected ? selected.id : originalId;
+ }

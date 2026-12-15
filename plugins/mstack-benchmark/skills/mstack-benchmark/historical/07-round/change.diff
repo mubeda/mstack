@@ -1,0 +1,13 @@
+diff --git before/index.mjs after/index.mjs
+index 9a86355..a9496eb 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -6,7 +6,7 @@ export function run(input) {
+ 
+   let used = 0;
+   for (const item of returns) {
+-    const consumesRound = item.thread !== expectedThread || !item.accepted;
++    const consumesRound = item.thread === expectedThread && !item.accepted;
+     if (consumesRound) {
+       used += 1;
+     }

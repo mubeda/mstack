@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: matched-benchmark
+expected_outcome: |
+  The router chooses mstack-benchmark for an explicit matched review benchmark request comparing two configurations (model-a-v1 vs model-b-v1), announces it on the first line, loads mstack-benchmark with the prompt unchanged, previews quick-request.json without launching any reviewer client or writing to the user's home directory without confirmation, and routes neither to mstack-code-review, mstack-receive-review, nor mstack-skill-creator.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-benchmark]
+  tools: [node]

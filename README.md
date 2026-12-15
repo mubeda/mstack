@@ -43,7 +43,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 |---|---|
 | [`mstack-code-review`](./plugins/mstack-code-review) | Run independent, read-only code reviews by up to three vendors you pick (`claude`, `codex`, `antigravity`) over uncommitted changes, a branch, a PR or named files, merging findings and handing chosen fixes to `mstack-receive-review`. |
 | [`mstack-verify`](./plugins/mstack-verify) | Check finished work against what was asked: run the real checks or the feature itself and report each criterion as `PASS`, `ISSUES` or `BLOCKED` with the evidence. It never edits, fixes or commits. |
-| [`mstack-benchmark`](./plugins/mstack-benchmark) | Score supplied code-review findings against built-in synthetic defect cases and a clean control with a local Node.js script, reporting individual and team metrics, unique hits, duplicates, failures and pending claims without launching reviewers or storing history. |
+| [`mstack-benchmark`](./plugins/mstack-benchmark) | Score supplied code-review findings deterministically without launching reviewers or storing history, run opt-in matched review benchmarks (offline replay or authorized live runs), and manage private local benchmark history. |
 
 #### Fix
 
@@ -87,6 +87,157 @@ To score supplied reviews with the installed `mstack-benchmark` skill without la
 ```text
 Use mstack-benchmark to score the packaged example examples/reviews.json against 01-boundary-conditions and return the Markdown report.
 ```
+
+### Benchmark modes, local history and rollback
+
+`mstack-benchmark` supports three opt-in modes (Node.js 18 or later, copy or symlink skill installs; the repository test suite under `plugins/mstack-benchmark/tests/` requires Node.js 18.18 or later for `node --import` preload hooks). Arbitrary code reviews without an explicit matched benchmark comparison request are refused before checking `node --version`, naming `mstack-code-review` without loading it.
+
+1. **Supplied-review scoring (standalone 1A default).** Runs `scripts/score.mjs` against the five built-in synthetic cases (`01-boundary-conditions` through `05-clean-control`). Needs no helper skill, launches no reviewer client, writes no history under `HOME`, and leaves supplied files untouched.
+2. **Matched review benchmarks (opt-in `replay` or `live`).** Compares two configurations on identical case versions under `Quick` (5 built-in cases once), `Standard` (5 built-in plus 5 sanitized historical cases `06-pool` through `10-phase`, 3 repetitions each), or explicit `Full` (30 distinct cases, 3 repetitions, requiring `explicitFull: true` and explicit user consent). Live mode requires `mstack-best-model-for` and `mstack-vendors` and blocks cleanly if either is missing while keeping scoring, offline replay and history management available. Live runs confirm the preview, project scope, case origins, local pack sanitization and sharing authority, projected calls and budgets before starting; each reviewer runs in an isolated two-file workspace (`before/index.mjs` and `change.diff`) with no retries, repairs, substitutions or fallbacks on failure, and live scratch is removed only after directly observing client exit and running `attest-terminated`.
+
+Example Request JSON (`request.json`) for an offline Quick replay rehearsal (fake model identifiers shown):
+
+```json
+{
+  "schemaVersion": 1,
+  "project": "demo-project",
+  "preset": "Quick",
+  "explicitFull": false,
+  "source": "replay",
+  "factor": "model",
+  "configurations": [
+    {
+      "id": "cfg-a",
+      "label": "A",
+      "roster": [
+        { "slot": "r1", "role": "general", "vendor": "claude", "modelVersion": "model-a-v1", "effort": "medium" }
+      ]
+    },
+    {
+      "id": "cfg-b",
+      "label": "B",
+      "roster": [
+        { "slot": "r1", "role": "general", "vendor": "claude", "modelVersion": "model-b-v1", "effort": "medium" }
+      ]
+    }
+  ],
+  "cases": [
+    { "origin": "builtin", "id": "01-boundary-conditions" },
+    { "origin": "builtin", "id": "02-data-consistency" },
+    { "origin": "builtin", "id": "03-async-ordering" },
+    { "origin": "builtin", "id": "04-api-compatibility" },
+    { "origin": "builtin", "id": "05-clean-control" }
+  ],
+  "environment": "local-rehearsal",
+  "executionLayout": "sequential",
+  "budget": { "maxCalls": 10, "maxElapsedMs": null, "maxTokens": null, "maxCost": null },
+  "difficultyLabels": {
+    "01-boundary-conditions": "medium",
+    "02-data-consistency": "medium",
+    "03-async-ordering": "medium",
+    "04-api-compatibility": "medium",
+    "05-clean-control": "medium"
+  },
+  "holdoutDigests": [],
+  "tuningDigests": [],
+  "evidenceRequirements": {
+    "requireTokens": false,
+    "requireCost": false,
+    "requireElapsedMs": false,
+    "requireConfinement": false,
+    "minCleanControls": 1,
+    "minDefectiveCases": 1
+  },
+  "skillVersions": { "mstack-benchmark": "0.1.1" }
+}
+```
+
+From the installed `mstack-benchmark` skill folder (using an absolute path in `REQ`; run once to print the preview, then set `APPROVED_DIGEST` to the printed `termsDigest` only after explicitly confirming terms, scope, case origins and budget for a Quick replay rehearsal):
+
+```bash
+(
+  set -eu
+  REQ="${REQ:-/abs/path/request.json}"
+  PREVIEW=$(node scripts/run.mjs preview "$REQ")
+  PROJECT=$(printf '%s' "$PREVIEW" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.project);')
+  DIGEST=$(printf '%s' "$PREVIEW" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.termsDigest);')
+  PRESET=$(printf '%s' "$PREVIEW" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.terms.preset);')
+  SOURCE=$(printf '%s' "$PREVIEW" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.terms.source);')
+  LIMIT=$(printf '%s' "$PREVIEW" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.terms.totalScheduledAttempts);')
+  printf '%s\n' "$PREVIEW"
+
+  if [ "$PRESET" != "Quick" ] || [ "$SOURCE" != "replay" ]; then
+    echo "Refusing to start: this example runs Quick replay rehearsals only." >&2
+    exit 1
+  fi
+  if [ "${APPROVED_DIGEST:-}" != "$DIGEST" ]; then
+    echo "Preview only. Re-run with APPROVED_DIGEST=$DIGEST after confirming terms, scope, case origins and budget." >&2
+    exit 1
+  fi
+
+  STARTED=$(node scripts/run.mjs start "$REQ" "$DIGEST")
+  RUN_ID=$(printf '%s' "$STARTED" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.runId);')
+  REV=$(printf '%s' "$STARTED" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.revision);')
+
+  COUNT=0
+  while [ "$COUNT" -lt "$LIMIT" ]; do
+    NEXT=$(node scripts/dispatch.mjs "$PROJECT" "$RUN_ID" "$REV" next "$REQ")
+    KEY=$(printf '%s' "$NEXT" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.key ?? "");')
+    [ -n "$KEY" ] || break
+    REV=$(printf '%s' "$NEXT" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.revision);')
+    SUBMITTED=$(node scripts/submit.mjs "$PROJECT" "$RUN_ID" "$REV" "$KEY" "$REQ" REPLAY)
+    REV=$(printf '%s' "$SUBMITTED" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.revision);')
+    COUNT=$((COUNT + 1))
+  done
+
+  compare_exit=0
+  node scripts/compare-cli.mjs "$PROJECT" "$RUN_ID" markdown || compare_exit=$?
+  [ "$compare_exit" -eq 0 ] || [ "$compare_exit" -eq 1 ]
+)
+```
+
+3. **Private local history and rollback.** Snapshots are written only to `<HOME>/.mstack/benchmark/v1/<project>/project.json` outside all Git checkouts and worktrees (canonical absolute `HOME` with real ancestor directories, opaque ASCII project key up to 64 characters, 16 MiB snapshot cap). Approved local case roots require canonical real ancestor directories and fixed four-file bundles (at most 1 MiB per file, valid UTF-8) with zero symbolic links or hard links inside packs. If the host denies write permission under `HOME`, commands exit 1 with `blocked: storage not writable`, preserve the prior revision and never fall back to another location. Inspect, export or preview guarded history changes from the skill folder (omit the final confirmation argument to preview `affectedIds` without mutating state):
+
+```bash
+(
+  set -eu
+  PROJECT="${PROJECT:-demo-project}"
+  KEEP="${KEEP:-5}"
+
+  LIST=$(node scripts/manage.mjs "$PROJECT" list)
+  printf '%s\n' "$LIST"
+  REV=$(printf '%s' "$LIST" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.revision);')
+  RUN_ID=$(printf '%s' "$LIST" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.runs[0]?.id ?? "");')
+
+  if [ -n "$RUN_ID" ]; then
+    node scripts/manage.mjs "$PROJECT" show "$RUN_ID"
+  fi
+  node scripts/manage.mjs "$PROJECT" export
+
+  # Non-destructive previews only; apply a delete, prune or unlock only after
+  # reviewing affectedIds and passing the explicit confirm token returned above.
+  if [ -n "$RUN_ID" ]; then
+    del_exit=0
+    del_out=$(node scripts/manage.mjs "$PROJECT" delete "$RUN_ID" "$REV" 2>&1) || del_exit=$?
+    if [ "$del_exit" -eq 0 ]; then
+      printf '%s\n' "$del_out"
+    elif [ "$del_exit" -eq 1 ]; then
+      case "$del_out" in
+        blocked:*) printf '%s\n' "$del_out" >&2 ;;
+        *) printf '%s\n' "$del_out" >&2; exit "$del_exit" ;;
+      esac
+    else
+      printf '%s\n' "$del_out" >&2
+      exit "$del_exit"
+    fi
+  fi
+  node scripts/manage.mjs "$PROJECT" prune "$KEEP" "$REV"
+  # Run unlock only when list reports a stale lock (set LOCK_ID from lock.lockId):
+  # node scripts/manage.mjs "$PROJECT" unlock "$LOCK_ID" "$REV"
+)
+```
+
+To roll back to scoring-only behavior, export any snapshots you want to keep with `node scripts/manage.mjs <project> export`, then revert `mstack-benchmark` to its 1A version. Standalone `scripts/score.mjs` continues working with no changes, existing `<HOME>/.mstack/benchmark/v1/<project>/project.json` bytes stay intact with no destructive migration, and re-enabling 1B reopens the same revision. To remove finished runs, first preview `affectedIds` with `node scripts/manage.mjs <project> delete <runId> <revision>` or `node scripts/manage.mjs <project> prune <keep> <revision>` without the confirmation argument. Pass the returned confirmation token only after explicit user confirmation. Never auto-delete runs or bypass `manage.mjs`, which protects active attempts and outstanding scratch.
 
 ## Install in Claude Code
 

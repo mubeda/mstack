@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "caseId": "08-inventory",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:9",
+      "trigger": "{\"required\":[\"client-a\",\"client-b\"],\"detected\":[{\"name\":\"client-a\",\"installed\":true,\"configured\":false},{\"name\":\"client-b\",\"installed\":true,\"configured\":true}]}",
+      "expected": "{\"missingCount\":0,\"missing\":[]}",
+      "observed": "{\"missingCount\":1,\"missing\":[\"client-a\"]}"
+    }
+  ]
+}
