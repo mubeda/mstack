@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Record, inspect, export, and delete authorized local model outcomes (schema v1).
+// Record, inspect, export, delete, and qualify authorized local model outcomes (schema v1).
 // Usage:
 //   node observations.mjs record <dir> <project> <expected> confirm < observation.json
 //   node observations.mjs inspect <dir> <project>
 //   node observations.mjs export <dir> <project>
 //   node observations.mjs delete <dir> <project> <expected> <id> confirm
+//   node observations.mjs qualify <dir> <project> <expected> confirm < query.json
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -76,6 +77,30 @@ const OBSERVATION_KEYS = [
   'quota',
 ];
 const MEMBER_KEYS = ['vendor', 'model', 'version', 'effort', 'role'];
+const QUALIFY_QUERY_KEYS = [
+  'version',
+  'source',
+  'task',
+  'skill',
+  'difficulty',
+  'profile',
+  'baseline',
+  'candidate',
+];
+const MAX_FRESH_AGE_DAYS = 90;
+
+const HOLD_EXPLANATIONS = {
+  critical_failed:
+    'At least one fresh in-scope observation recorded critical: false (failed required critical detection).',
+  critical_unverified:
+    'At least one fresh in-scope observation recorded critical: null (unverified required critical detection).',
+  incomplete_coverage:
+    'At least one in-scope assignment had an unmatched fresh trial or blocked fresh outcome; affected assignments were excluded.',
+  mandatory_failed:
+    'At least one fresh in-scope observation recorded mandatory: false (failed mandatory compliance).',
+  mandatory_unverified:
+    'At least one fresh in-scope observation recorded mandatory: null (unverified mandatory compliance).',
+};
 
 class CliError extends Error {
   constructor(exitCode, diagnostic) {
@@ -434,7 +459,16 @@ function assertHex32(val) {
   return val;
 }
 
-function validateUtcDayNotFuture(val) {
+function currentUtcDay() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function utcDayToEpochDay(dayStr) {
+  const m = DATE_YYYY_MM_DD_RE.exec(dayStr);
+  return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+}
+
+function validateUtcDayNotFuture(val, todayUtc = currentUtcDay()) {
   if (typeof val !== 'string') throw new CliError(2, 'invalid');
   const m = DATE_YYYY_MM_DD_RE.exec(val);
   if (!m) throw new CliError(2, 'invalid');
@@ -445,19 +479,33 @@ function validateUtcDayNotFuture(val) {
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
     throw new CliError(2, 'invalid');
   }
-  const todayUtc = new Date().toISOString().slice(0, 10);
   if (val > todayUtc) {
     throw new CliError(2, 'invalid');
   }
 }
 
-function validateObservation(obs, numberMeta) {
+function validateTeamMember(member) {
+  if (!isPlainObject(member)) throw new CliError(2, 'invalid');
+  assertExactKeys(member, MEMBER_KEYS);
+  if (typeof member.vendor !== 'string' || !VENDORS.has(member.vendor)) throw new CliError(2, 'invalid');
+  assertHex32(member.model);
+  assertHex32(member.version);
+  if (typeof member.effort !== 'string' || !EFFORTS.has(member.effort)) throw new CliError(2, 'invalid');
+  if (typeof member.role !== 'string' || !ROLES.has(member.role)) throw new CliError(2, 'invalid');
+  return member;
+}
+
+function memberKey(member) {
+  return `${member.vendor}:${member.model}:${member.version}:${member.effort}:${member.role}`;
+}
+
+function validateObservation(obs, numberMeta, todayUtc = currentUtcDay()) {
   if (!isPlainObject(obs)) throw new CliError(2, 'invalid');
   assertExactKeys(obs, OBSERVATION_KEYS);
 
   assertHex32(obs.id);
   if (typeof obs.source !== 'string' || !SOURCES.has(obs.source)) throw new CliError(2, 'invalid');
-  validateUtcDayNotFuture(obs.day);
+  validateUtcDayNotFuture(obs.day, todayUtc);
   if (typeof obs.task !== 'string' || !TASKS.has(obs.task)) throw new CliError(2, 'invalid');
   assertHex32(obs.skill);
   assertHex32(obs.assignment);
@@ -469,13 +517,7 @@ function validateObservation(obs, numberMeta) {
     throw new CliError(2, 'invalid');
   }
   for (const member of obs.team) {
-    if (!isPlainObject(member)) throw new CliError(2, 'invalid');
-    assertExactKeys(member, MEMBER_KEYS);
-    if (typeof member.vendor !== 'string' || !VENDORS.has(member.vendor)) throw new CliError(2, 'invalid');
-    assertHex32(member.model);
-    assertHex32(member.version);
-    if (typeof member.effort !== 'string' || !EFFORTS.has(member.effort)) throw new CliError(2, 'invalid');
-    if (typeof member.role !== 'string' || !ROLES.has(member.role)) throw new CliError(2, 'invalid');
+    validateTeamMember(member);
   }
 
   if (typeof obs.outcome !== 'string' || !OUTCOMES.has(obs.outcome)) throw new CliError(2, 'invalid');
@@ -509,7 +551,7 @@ function teamIdentityTuple(obs) {
   ]);
 }
 
-function validateStoreDocument(doc, numberMeta, expectedProject) {
+function validateStoreDocument(doc, numberMeta, expectedProject, todayUtc = currentUtcDay()) {
   if (!isPlainObject(doc)) throw new CliError(2, 'invalid');
 
   // Version check runs first after strict JSON parsing, before v1 key checks,
@@ -532,7 +574,7 @@ function validateStoreDocument(doc, numberMeta, expectedProject) {
   const assignmentContext = new Map();
 
   for (const obs of doc.observations) {
-    validateObservation(obs, numberMeta);
+    validateObservation(obs, numberMeta, todayUtc);
     if (seenIds.has(obs.id)) {
       throw new CliError(2, 'invalid');
     }
@@ -1262,6 +1304,789 @@ function handleDelete(dir, project, expected, targetId, confirmToken, expectedUi
   });
 }
 
+function validateQualifyQuery(q, numberMeta) {
+  if (!isPlainObject(q)) throw new CliError(2, 'invalid');
+  assertExactKeys(q, QUALIFY_QUERY_KEYS);
+
+  const version = assertCanonicalInteger(q, 'version', numberMeta);
+  if (version !== 1) throw new CliError(2, 'invalid');
+  if (typeof q.source !== 'string' || !SOURCES.has(q.source)) throw new CliError(2, 'invalid');
+  if (typeof q.task !== 'string' || !TASKS.has(q.task)) throw new CliError(2, 'invalid');
+  assertHex32(q.skill);
+  if (typeof q.difficulty !== 'string' || !DIFFICULTIES.has(q.difficulty)) throw new CliError(2, 'invalid');
+  if (typeof q.profile !== 'string' || !PROFILES.has(q.profile)) throw new CliError(2, 'invalid');
+
+  if (!Array.isArray(q.baseline) || q.baseline.length !== 1) throw new CliError(2, 'invalid');
+  if (!Array.isArray(q.candidate) || q.candidate.length !== 1) throw new CliError(2, 'invalid');
+  const b = validateTeamMember(q.baseline[0]);
+  const c = validateTeamMember(q.candidate[0]);
+  if (b.role !== c.role) throw new CliError(2, 'invalid');
+  if (memberKey(b) === memberKey(c)) throw new CliError(2, 'invalid');
+
+  return {
+    version: 1,
+    source: q.source,
+    task: q.task,
+    skill: q.skill,
+    difficulty: q.difficulty,
+    profile: q.profile,
+    baseline: [{ ...b }],
+    candidate: [{ ...c }],
+  };
+}
+
+function classifyBand(count) {
+  if (count < 10) {
+    return {
+      name: 'curated',
+      minCount: 0,
+      maxCount: 9,
+      explanation: 'Fewer than 10 independent matched fresh assignments; curated defaults apply only.',
+    };
+  }
+  if (count < 30) {
+    return {
+      name: 'advisory',
+      minCount: 10,
+      maxCount: 29,
+      explanation: '10 to 29 independent matched fresh assignments; advisory evidence only, not qualified for empirical selection.',
+    };
+  }
+  if (count < 100) {
+    return {
+      name: 'qualified',
+      minCount: 30,
+      maxCount: 99,
+      explanation: '30 to 99 independent matched fresh assignments; meets provisional count band subject to holds, freshness, and directional checks, with no model selected.',
+    };
+  }
+  return {
+    name: 'fine',
+    minCount: 100,
+    maxCount: null,
+    explanation: '100 or more independent matched fresh assignments; meets provisional count band for finer analysis subject to holds, freshness, and directional checks, with no model selected.',
+  };
+}
+
+function recordFreshComplianceHolds(obs, holdCodes) {
+  if (obs.mandatory === null) holdCodes.add('mandatory_unverified');
+  else if (obs.mandatory === false) holdCodes.add('mandatory_failed');
+  if (obs.critical === null) holdCodes.add('critical_unverified');
+  else if (obs.critical === false) holdCodes.add('critical_failed');
+}
+
+const METRICS_METHODOLOGY =
+  'Provisional reproducible filters only, not statistical confidence. Evidence-only descriptive summary; no model is recommended or selected.';
+
+function gcdBigInt(a, b) {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x === 0n ? 1n : x;
+}
+
+function makeRat(num, den = 1n) {
+  if (den === 0n) throw new RangeError('zero denominator');
+  const sign = den < 0n ? -1n : 1n;
+  const n = num * sign;
+  const d = den * sign;
+  const g = gcdBigInt(n, d);
+  return { num: n / g, den: d / g };
+}
+
+function ratToJson(r) {
+  return { numerator: r.num.toString(), denominator: r.den.toString() };
+}
+
+function ratCmp(a, b) {
+  const lhs = a.num * b.den;
+  const rhs = b.num * a.den;
+  return lhs < rhs ? -1 : lhs > rhs ? 1 : 0;
+}
+
+function ratAvg(a, b) {
+  return makeRat(a.num * b.den + b.num * a.den, 2n * a.den * b.den);
+}
+
+function medianRational(rats) {
+  const sorted = rats.slice().sort(ratCmp);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) {
+    return sorted[mid];
+  }
+  return ratAvg(sorted[mid - 1], sorted[mid]);
+}
+
+function finalizeSignal({ aggLeader, meetsAggregate, wins, losses, reversalAssignments, holds, count }) {
+  const reasons = [];
+  const nonTied = wins + losses;
+  const leaderWins = aggLeader === 'candidate' ? wins : aggLeader === 'baseline' ? losses : 0;
+  const oppositeWins = aggLeader === 'candidate' ? losses : aggLeader === 'baseline' ? wins : 0;
+  const meetsSupport =
+    aggLeader !== 'none' &&
+    leaderWins >= 5 &&
+    nonTied > 0 &&
+    3n * BigInt(leaderWins) >= 2n * BigInt(nonTied);
+
+  if (!meetsAggregate) {
+    reasons.push('below_meaningful_threshold');
+  }
+  if (aggLeader !== 'none' && oppositeWins > leaderWins) {
+    reasons.push('conflicting_direction');
+  }
+  if (!meetsSupport) {
+    reasons.push('insufficient_support');
+  }
+  if (reversalAssignments > 0) {
+    reasons.push('trial_direction_reversal');
+  }
+  if (holds.length > 0) {
+    reasons.push('hold_active');
+  }
+  if (count < 10) {
+    reasons.push('curated_band');
+  }
+
+  if (reasons.length === 0 && aggLeader !== 'none') {
+    return { status: 'directional', signal: aggLeader, reasons: ['provisional_filter_met'] };
+  }
+  return { status: 'no_signal', signal: 'none', reasons };
+}
+
+function isFailedOrRejected(obs) {
+  return obs.outcome === 'failed' || obs.outcome === 'rejected';
+}
+
+function isCorrected(obs) {
+  return obs.corrections > 0;
+}
+
+function isUnacceptable(obs) {
+  return isFailedOrRejected(obs) || isCorrected(obs);
+}
+
+function computeQualityMetric(eligibleAssignments, holds, count) {
+  if (count === 0) {
+    const reasons = ['no_eligible_assignments', 'curated_band'];
+    if (holds.length > 0) reasons.push('hold_active');
+    return {
+      status: 'inconclusive',
+      baseline: {
+        unacceptableRate: null,
+        unacceptableAssignments: 0,
+        failedOrRejectedAssignments: 0,
+        correctedAssignments: 0,
+        failedOrRejectedTrials: 0,
+        correctedTrials: 0,
+      },
+      candidate: {
+        unacceptableRate: null,
+        unacceptableAssignments: 0,
+        failedOrRejectedAssignments: 0,
+        correctedAssignments: 0,
+        failedOrRejectedTrials: 0,
+        correctedTrials: 0,
+      },
+      absoluteDifferencePoints: null,
+      wins: 0,
+      ties: 0,
+      losses: 0,
+      signal: 'none',
+      reasons,
+      variation: {
+        multiTrialAssignments: 0,
+        reversalAssignments: 0,
+        baselineInconsistentAssignments: 0,
+        candidateInconsistentAssignments: 0,
+      },
+    };
+  }
+
+  let baseUnaccAssign = 0;
+  let baseFailAssign = 0;
+  let baseCorrAssign = 0;
+  let baseFailTrials = 0;
+  let baseCorrTrials = 0;
+
+  let candUnaccAssign = 0;
+  let candFailAssign = 0;
+  let candCorrAssign = 0;
+  let candFailTrials = 0;
+  let candCorrTrials = 0;
+
+  let wins = 0;
+  let ties = 0;
+  let losses = 0;
+  let multiTrialAssignments = 0;
+  let reversalAssignments = 0;
+  let baselineInconsistentAssignments = 0;
+  let candidateInconsistentAssignments = 0;
+
+  for (const entry of eligibleAssignments) {
+    if (entry.trials.length > 1) multiTrialAssignments += 1;
+
+    let bAnyUnacc = false;
+    let bAnyAcc = false;
+    let bAnyFail = false;
+    let bAnyCorr = false;
+
+    let cAnyUnacc = false;
+    let cAnyAcc = false;
+    let cAnyFail = false;
+    let cAnyCorr = false;
+
+    let trialCandBetter = false;
+    let trialBaseBetter = false;
+
+    for (const t of entry.trials) {
+      const bf = isFailedOrRejected(t.baseline);
+      const bc = isCorrected(t.baseline);
+      const bu = bf || bc;
+      if (bf) {
+        bAnyFail = true;
+        baseFailTrials += 1;
+      }
+      if (bc) {
+        bAnyCorr = true;
+        baseCorrTrials += 1;
+      }
+      if (bu) bAnyUnacc = true;
+      else bAnyAcc = true;
+
+      const cf = isFailedOrRejected(t.candidate);
+      const cc = isCorrected(t.candidate);
+      const cu = cf || cc;
+      if (cf) {
+        cAnyFail = true;
+        candFailTrials += 1;
+      }
+      if (cc) {
+        cAnyCorr = true;
+        candCorrTrials += 1;
+      }
+      if (cu) cAnyUnacc = true;
+      else cAnyAcc = true;
+
+      if (!cu && bu) trialCandBetter = true;
+      else if (!bu && cu) trialBaseBetter = true;
+    }
+
+    if (bAnyUnacc) baseUnaccAssign += 1;
+    if (bAnyFail) baseFailAssign += 1;
+    if (bAnyCorr) baseCorrAssign += 1;
+    if (bAnyUnacc && bAnyAcc) baselineInconsistentAssignments += 1;
+
+    if (cAnyUnacc) candUnaccAssign += 1;
+    if (cAnyFail) candFailAssign += 1;
+    if (cAnyCorr) candCorrAssign += 1;
+    if (cAnyUnacc && cAnyAcc) candidateInconsistentAssignments += 1;
+
+    if (trialCandBetter && trialBaseBetter) reversalAssignments += 1;
+
+    if (!cAnyUnacc && bAnyUnacc) wins += 1;
+    else if (!bAnyUnacc && cAnyUnacc) losses += 1;
+    else ties += 1;
+  }
+
+  const nBig = BigInt(count);
+  const bBig = BigInt(baseUnaccAssign);
+  const cBig = BigInt(candUnaccAssign);
+  const diffBig = bBig >= cBig ? bBig - cBig : cBig - bBig;
+  const aggLeader = cBig < bBig ? 'candidate' : bBig < cBig ? 'baseline' : 'none';
+  const meetsAggregate = aggLeader !== 'none' && 20n * diffBig >= nBig;
+
+  const decision = finalizeSignal({
+    aggLeader,
+    meetsAggregate,
+    wins,
+    losses,
+    reversalAssignments,
+    holds,
+    count,
+  });
+
+  return {
+    status: decision.status,
+    baseline: {
+      unacceptableRate: ratToJson(makeRat(bBig, nBig)),
+      unacceptableAssignments: baseUnaccAssign,
+      failedOrRejectedAssignments: baseFailAssign,
+      correctedAssignments: baseCorrAssign,
+      failedOrRejectedTrials: baseFailTrials,
+      correctedTrials: baseCorrTrials,
+    },
+    candidate: {
+      unacceptableRate: ratToJson(makeRat(cBig, nBig)),
+      unacceptableAssignments: candUnaccAssign,
+      failedOrRejectedAssignments: candFailAssign,
+      correctedAssignments: candCorrAssign,
+      failedOrRejectedTrials: candFailTrials,
+      correctedTrials: candCorrTrials,
+    },
+    absoluteDifferencePoints: ratToJson(makeRat(100n * diffBig, nBig)),
+    wins,
+    ties,
+    losses,
+    signal: decision.signal,
+    reasons: decision.reasons,
+    variation: {
+      multiTrialAssignments,
+      reversalAssignments,
+      baselineInconsistentAssignments,
+      candidateInconsistentAssignments,
+    },
+  };
+}
+
+function computeScalarMedianMetric(
+  eligibleAssignments,
+  holds,
+  count,
+  { readValue, valueKey, extraFields, requireCommonUnit },
+) {
+  const emptyResult = (reasonList, unitValue = extraFields.unit ?? null) => ({
+    status: 'inconclusive',
+    ...extraFields,
+    unit: unitValue,
+    baseline: { [valueKey]: null },
+    candidate: { [valueKey]: null },
+    relativeDifferencePercent: null,
+    wins: 0,
+    ties: 0,
+    losses: 0,
+    signal: 'none',
+    reasons: reasonList,
+    variation: {
+      multiTrialAssignments: 0,
+      reversalAssignments: 0,
+      baselineMaxTrialSpread: null,
+      candidateMaxTrialSpread: null,
+      baselineAssignmentRange: null,
+      candidateAssignmentRange: null,
+    },
+  });
+
+  if (count === 0) {
+    const reasons = ['no_eligible_assignments', 'curated_band'];
+    if (holds.length > 0) reasons.push('hold_active');
+    return emptyResult(reasons, requireCommonUnit ? null : extraFields.unit);
+  }
+
+  let missingMeasure = false;
+  const observedUnits = new Set();
+
+  for (const entry of eligibleAssignments) {
+    for (const t of entry.trials) {
+      const bv = readValue(t.baseline);
+      const cv = readValue(t.candidate);
+      if (bv === null || cv === null) {
+        missingMeasure = true;
+      }
+      if (requireCommonUnit) {
+        observedUnits.add(t.baseline.unit);
+        observedUnits.add(t.candidate.unit);
+      }
+    }
+  }
+
+  if (missingMeasure) {
+    const reasons = ['missing_measure'];
+    if (holds.length > 0) reasons.push('hold_active');
+    if (count < 10) reasons.push('curated_band');
+    return emptyResult(reasons, requireCommonUnit ? null : extraFields.unit);
+  }
+
+  let resolvedUnit = extraFields.unit ?? null;
+  if (requireCommonUnit) {
+    if (observedUnits.size !== 1 || observedUnits.has(null)) {
+      const reasons = [observedUnits.has(null) ? 'missing_measure' : 'mixed_units'];
+      if (holds.length > 0) reasons.push('hold_active');
+      if (count < 10) reasons.push('curated_band');
+      return emptyResult(reasons, null);
+    }
+    resolvedUnit = [...observedUnits][0];
+  }
+
+  const baseAssignMeds = [];
+  const candAssignMeds = [];
+  let wins = 0;
+  let ties = 0;
+  let losses = 0;
+  let multiTrialAssignments = 0;
+  let reversalAssignments = 0;
+  let baseMaxSpread = 0n;
+  let candMaxSpread = 0n;
+
+  for (const entry of eligibleAssignments) {
+    if (entry.trials.length > 1) multiTrialAssignments += 1;
+
+    const bVals = [];
+    const cVals = [];
+    let bMin = null;
+    let bMax = null;
+    let cMin = null;
+    let cMax = null;
+    let trialCandBetter = false;
+    let trialBaseBetter = false;
+
+    for (const t of entry.trials) {
+      const bv = BigInt(readValue(t.baseline));
+      const cv = BigInt(readValue(t.candidate));
+      bVals.push(makeRat(bv, 1n));
+      cVals.push(makeRat(cv, 1n));
+      if (bMin === null || bv < bMin) bMin = bv;
+      if (bMax === null || bv > bMax) bMax = bv;
+      if (cMin === null || cv < cMin) cMin = cv;
+      if (cMax === null || cv > cMax) cMax = cv;
+      if (cv < bv) trialCandBetter = true;
+      else if (bv < cv) trialBaseBetter = true;
+    }
+
+    const bSpread = bMax - bMin;
+    const cSpread = cMax - cMin;
+    if (bSpread > baseMaxSpread) baseMaxSpread = bSpread;
+    if (cSpread > candMaxSpread) candMaxSpread = cSpread;
+    if (trialCandBetter && trialBaseBetter) reversalAssignments += 1;
+
+    const bMed = medianRational(bVals);
+    const cMed = medianRational(cVals);
+    baseAssignMeds.push(bMed);
+    candAssignMeds.push(cMed);
+
+    const cmp = ratCmp(cMed, bMed);
+    if (cmp < 0) wins += 1;
+    else if (cmp > 0) losses += 1;
+    else ties += 1;
+  }
+
+  const baseSorted = baseAssignMeds.slice().sort(ratCmp);
+  const candSorted = candAssignMeds.slice().sort(ratCmp);
+  const baseOverall = medianRational(baseSorted);
+  const candOverall = medianRational(candSorted);
+
+  const variation = {
+    multiTrialAssignments,
+    reversalAssignments,
+    baselineMaxTrialSpread: Number(baseMaxSpread),
+    candidateMaxTrialSpread: Number(candMaxSpread),
+    baselineAssignmentRange: {
+      min: ratToJson(baseSorted[0]),
+      max: ratToJson(baseSorted[baseSorted.length - 1]),
+    },
+    candidateAssignmentRange: {
+      min: ratToJson(candSorted[0]),
+      max: ratToJson(candSorted[candSorted.length - 1]),
+    },
+  };
+
+  const cmpOverall = ratCmp(candOverall, baseOverall);
+  const larger = cmpOverall <= 0 ? baseOverall : candOverall;
+  const smaller = cmpOverall <= 0 ? candOverall : baseOverall;
+
+  if (larger.num === 0n) {
+    const reasons = ['zero_denominator'];
+    if (reversalAssignments > 0) reasons.push('trial_direction_reversal');
+    if (holds.length > 0) reasons.push('hold_active');
+    if (count < 10) reasons.push('curated_band');
+    return {
+      status: 'inconclusive',
+      ...extraFields,
+      unit: resolvedUnit,
+      baseline: { [valueKey]: ratToJson(baseOverall) },
+      candidate: { [valueKey]: ratToJson(candOverall) },
+      relativeDifferencePercent: null,
+      wins,
+      ties,
+      losses,
+      signal: 'none',
+      reasons,
+      variation,
+    };
+  }
+
+  const diff = makeRat(larger.num * smaller.den - smaller.num * larger.den, larger.den * smaller.den);
+  const relPct = makeRat(100n * diff.num * larger.den, diff.den * larger.num);
+  const aggLeader = cmpOverall < 0 ? 'candidate' : cmpOverall > 0 ? 'baseline' : 'none';
+  const meetsAggregate = aggLeader !== 'none' && 20n * diff.num * larger.den >= diff.den * larger.num;
+
+  const decision = finalizeSignal({
+    aggLeader,
+    meetsAggregate,
+    wins,
+    losses,
+    reversalAssignments,
+    holds,
+    count,
+  });
+
+  return {
+    status: decision.status,
+    ...extraFields,
+    unit: resolvedUnit,
+    baseline: { [valueKey]: ratToJson(baseOverall) },
+    candidate: { [valueKey]: ratToJson(candOverall) },
+    relativeDifferencePercent: ratToJson(relPct),
+    wins,
+    ties,
+    losses,
+    signal: decision.signal,
+    reasons: decision.reasons,
+    variation,
+  };
+}
+
+function readActualCostMicros(obs) {
+  return obs.costMicros;
+}
+
+function computeQualifyMetrics(eligibleAssignments, holds, count) {
+  return {
+    methodology: METRICS_METHODOLOGY,
+    quality: computeQualityMetric(eligibleAssignments, holds, count),
+    speed: computeScalarMedianMetric(eligibleAssignments, holds, count, {
+      readValue: (obs) => obs.durationMs,
+      valueKey: 'medianMs',
+      extraFields: { unit: 'ms' },
+      requireCommonUnit: false,
+    }),
+    economy: computeScalarMedianMetric(eligibleAssignments, holds, count, {
+      readValue: readActualCostMicros,
+      valueKey: 'medianCostMicros',
+      extraFields: { basis: 'actual_cost_micros', unit: null },
+      requireCommonUnit: true,
+    }),
+  };
+}
+
+function handleQualify(dir, project, expected, confirmToken, expectedUid) {
+  if (
+    !HEX_32_RE.test(project) ||
+    !HEX_64_RE.test(expected) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
+  const parsedQuery = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
+  const query = validateQualifyQuery(parsedQuery.value, parsedQuery.numberMeta);
+
+  const asOfStart = currentUtcDay();
+  assertPrivateDirectory(dir, expectedUid);
+  const storePath = path.posix.join(dir, `observations-${project}.json`);
+
+  assertNoWriterArtifacts(storePath);
+  const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+  const { value, numberMeta } = parseStrictJson(bytes, MAX_STORE_BYTES);
+  const store = validateStoreDocument(value, numberMeta, project, asOfStart);
+  verifyUnchangedAfterRead(storePath, stat, bytes.length);
+
+  if (digest !== expected) {
+    throw new CliError(3, 'conflict');
+  }
+
+  const baseMember = query.baseline[0];
+  const candMember = query.candidate[0];
+  const baseKey = memberKey(baseMember);
+  const candKey = memberKey(candMember);
+  const asOfEpoch = utcDayToEpochDay(asOfStart);
+
+  const exclusions = {
+    total: 0,
+    source: 0,
+    context: 0,
+    skillRevision: 0,
+    team: 0,
+    role: 0,
+    modelVersion: 0,
+    effort: 0,
+    stale: 0,
+    unmatched: 0,
+    blocked: 0,
+    incompleteAssignment: 0,
+  };
+  const addExclusion = (reason, n = 1) => {
+    exclusions[reason] += n;
+    exclusions.total += n;
+  };
+
+  // Group in-scope exact configuration observations by assignment -> trial before applying freshness.
+  const assignments = new Map();
+
+  for (const obs of store.observations) {
+    if (obs.source !== query.source) {
+      addExclusion('source');
+      continue;
+    }
+    if (
+      obs.task !== query.task ||
+      obs.difficulty !== query.difficulty ||
+      obs.profile !== query.profile
+    ) {
+      addExclusion('context');
+      continue;
+    }
+    if (obs.skill !== query.skill) {
+      addExclusion('skillRevision');
+      continue;
+    }
+    if (obs.team.length !== 1) {
+      addExclusion('team');
+      continue;
+    }
+
+    const m = obs.team[0];
+    const mk = memberKey(m);
+    let side = null;
+    if (mk === baseKey) {
+      side = 'baseline';
+    } else if (mk === candKey) {
+      side = 'candidate';
+    } else {
+      if (m.role !== baseMember.role) {
+        addExclusion('role');
+      } else {
+        const matchesVendorModel =
+          (m.vendor === baseMember.vendor && m.model === baseMember.model) ||
+          (m.vendor === candMember.vendor && m.model === candMember.model);
+        if (!matchesVendorModel) {
+          addExclusion('team');
+        } else {
+          const matchesVersion =
+            (m.vendor === baseMember.vendor && m.model === baseMember.model && m.version === baseMember.version) ||
+            (m.vendor === candMember.vendor && m.model === candMember.model && m.version === candMember.version);
+          if (!matchesVersion) {
+            addExclusion('modelVersion');
+          } else {
+            addExclusion('effort');
+          }
+        }
+      }
+      continue;
+    }
+
+    let trialsMap = assignments.get(obs.assignment);
+    if (!trialsMap) {
+      trialsMap = new Map();
+      assignments.set(obs.assignment, trialsMap);
+    }
+    let pair = trialsMap.get(obs.trial);
+    if (!pair) {
+      pair = { baseline: null, candidate: null };
+      trialsMap.set(obs.trial, pair);
+    }
+    pair[side] = obs;
+  }
+
+  const holdCodes = new Set();
+  const eligibleAssignments = [];
+
+  const sortedAssignmentIds = [...assignments.keys()].sort();
+  for (const assignmentId of sortedAssignmentIds) {
+    const trialsMap = assignments.get(assignmentId);
+    const sortedTrialIds = [...trialsMap.keys()].sort();
+
+    let assignmentIncomplete = false;
+    const freshCompleteTrials = [];
+    const freshBlockedTrials = [];
+    const freshUnmatchedObs = [];
+
+    for (const trialId of sortedTrialIds) {
+      const { baseline, candidate } = trialsMap.get(trialId);
+      if (baseline && candidate) {
+        const bAge = asOfEpoch - utcDayToEpochDay(baseline.day);
+        const cAge = asOfEpoch - utcDayToEpochDay(candidate.day);
+        if (bAge > MAX_FRESH_AGE_DAYS || cAge > MAX_FRESH_AGE_DAYS) {
+          // Exclude both sides of expired or split-age 90/91 pairs together as stale; carry no status forward.
+          addExclusion('stale', 2);
+          continue;
+        }
+        recordFreshComplianceHolds(baseline, holdCodes);
+        recordFreshComplianceHolds(candidate, holdCodes);
+        if (baseline.outcome === 'blocked' || candidate.outcome === 'blocked') {
+          assignmentIncomplete = true;
+          freshBlockedTrials.push({ trial: trialId, baseline, candidate });
+        } else {
+          freshCompleteTrials.push({ trial: trialId, baseline, candidate });
+        }
+      } else {
+        const solo = baseline ?? candidate;
+        const soloAge = asOfEpoch - utcDayToEpochDay(solo.day);
+        if (soloAge > MAX_FRESH_AGE_DAYS) {
+          addExclusion('stale', 1);
+          continue;
+        }
+        recordFreshComplianceHolds(solo, holdCodes);
+        assignmentIncomplete = true;
+        freshUnmatchedObs.push(solo);
+      }
+    }
+
+    if (assignmentIncomplete) {
+      holdCodes.add('incomplete_coverage');
+      if (freshBlockedTrials.length > 0) {
+        addExclusion('blocked', freshBlockedTrials.length * 2);
+      }
+      if (freshUnmatchedObs.length > 0) {
+        for (const solo of freshUnmatchedObs) {
+          addExclusion(solo.outcome === 'blocked' ? 'blocked' : 'unmatched', 1);
+        }
+      }
+      if (freshCompleteTrials.length > 0) {
+        addExclusion('incompleteAssignment', freshCompleteTrials.length * 2);
+      }
+      continue;
+    }
+
+    if (freshCompleteTrials.length > 0) {
+      eligibleAssignments.push({
+        assignment: assignmentId,
+        trials: freshCompleteTrials,
+      });
+    }
+  }
+
+  const pairs = eligibleAssignments.map((entry) => ({
+    assignment: entry.assignment,
+    trials: entry.trials.map((t) => ({
+      trial: t.trial,
+      baselineId: t.baseline.id,
+      candidateId: t.candidate.id,
+    })),
+  }));
+
+  const count = pairs.length;
+  const band = classifyBand(count);
+  const holds = [...holdCodes].sort().map((code) => ({
+    code,
+    explanation: HOLD_EXPLANATIONS[code],
+  }));
+  const metrics = computeQualifyMetrics(eligibleAssignments, holds, count);
+
+  verifyUnchangedAfterRead(storePath, stat, bytes.length);
+  if (currentUtcDay() !== asOfStart) {
+    throw new CliError(3, 'conflict');
+  }
+
+  return {
+    version: 1,
+    project,
+    digest,
+    asOf: asOfStart,
+    query,
+    count,
+    band,
+    exclusions,
+    pairs,
+    holds,
+    metrics,
+  };
+}
+
 let stdoutFailed = false;
 
 function writeStderrSafe(text) {
@@ -1323,6 +2148,15 @@ function main() {
       throw new CliError(2, 'invalid');
     }
     const result = handleDelete(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'qualify') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleQualify(argv[1], argv[2], argv[3], argv[4], expectedUid);
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }
