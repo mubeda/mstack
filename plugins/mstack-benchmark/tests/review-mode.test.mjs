@@ -2036,6 +2036,7 @@ test('gate: exact inclusive boundaries pass as eligible (default unchanged) and 
   assert.equal(cmpSeq.gate.thresholds.elapsedOverhead.status, 'pass');
   // Both metrics exclude approval gaps. The gate additionally requires individual elapsed evidence.
   assert.equal(cmpSeq.metrics.elapsedMs.absolute.a, 300000);
+  assert.equal(cmpSeq.metrics.elapsedMs.basis, 'attempt_reviewer_interval_union_sum');
   assert.equal(cmpSeq.metrics.gateElapsedMs.absolute.a, 300000);
   assert.equal(cmpSeq.metrics.gateElapsedMs.absolute.b, 360000);
   assert.equal(cmpSeq.metrics.tokens.absolute.a, 60000);
@@ -2043,11 +2044,63 @@ test('gate: exact inclusive boundaries pass as eligible (default unchanged) and 
   assert.ok(cmpSeq.reasons.some((r) => /default remains general/i.test(r)));
   assert.ok(cmpSeq.reasons.some((r) => /initial reviewer reports/i.test(r)));
 
+  // Descriptive timing requires a recorded slot measurement.
+  const backwards = structuredClone(exactSeq);
+  const interval = backwards.attempts[0].measurements.reviewers[0];
+  [interval.startUtc, interval.endUtc] = [interval.endUtc, interval.startUtc];
+  const invalid = compare(backwards, { project: 'proj-gate' });
+  assert.equal(invalid.metrics.elapsedMs.unavailableReason, 'unavailable');
+  assert.notEqual(invalid.verdict, 'eligible');
+
+  const absent = structuredClone(exactSeq);
+  for (const a of absent.attempts) {
+    if (a.configurationId === absent.attempts[0].configurationId) delete a.measurements.slotElapsedMs;
+  }
+  const missing = compare(absent, { project: 'proj-gate' });
+  assert.equal(missing.metrics.elapsedMs.unavailableReason, 'unavailable');
+  assert.equal(missing.metrics.elapsedMs.basis, 'attempt_reviewer_interval_union_sum');
+  for (const a of absent.attempts) delete a.measurements.slotElapsedMs;
+  assert.equal(compare(absent, { project: 'proj-gate' }).metrics.elapsedMs.basis, 'unknown');
+
+  // Saved spans and unions cannot be combined within one configuration.
+  const legacy = structuredClone(exactSeq);
+  delete legacy.attempts[0].measurements.reviewers[0].endUtc;
+  const mixed = compare(legacy, { project: 'proj-gate' });
+  assert.equal(mixed.metrics.elapsedMs.basis, 'mixed-basis');
+  assert.equal(mixed.metrics.elapsedMs.relative, null);
+  assert.equal(mixed.metrics.elapsedMs.unavailableReason, 'mixed-basis');
+  const timing = mixed.configurations.find(c => c.id === legacy.attempts[0].configurationId).efficiency.elapsedMs;
+  assert.equal(timing.total, null);
+  assert.equal(timing.median, null);
+  assert.ok(timing.unavailableReasons.includes('mixed-basis'));
+  assert.equal(mixed.metrics.gateElapsedMs.basis, 'attempt_reviewer_interval_union_sum');
+  assert.notEqual(mixed.verdict, 'eligible');
+
+  // Two consistent configurations still need a common basis for a delta.
+  for (const a of legacy.attempts) {
+    if (a.configurationId === legacy.attempts[0].configurationId) delete a.measurements.reviewers[0].endUtc;
+  }
+  const across = compare(legacy, { project: 'proj-gate' });
+  assert.ok(Object.values(across.metrics.elapsedMs.absolute).every(Number.isFinite));
+  assert.equal(across.metrics.elapsedMs.unavailableReason, 'mixed-basis');
+  assert.equal(across.metrics.elapsedMs.delta, null);
+  assert.equal(across.metrics.elapsedMs.relative, null);
+  assert.match(renderComparisonMarkdown(across), /1B slot elapsed ms.*attempt_slot_span_ms.*mixed-basis/);
+  for (const a of legacy.attempts) {
+    delete a.measurements.reviewers[0].endUtc;
+    a.measurements.slotElapsedMs += 1000;
+  }
+  const spans = compare(legacy, { project: 'proj-gate' });
+  assert.equal(spans.metrics.elapsedMs.basis, 'attempt_slot_span_ms');
+  assert.equal(spans.metrics.elapsedMs.absolute.a, 330000);
+  assert.notEqual(spans.verdict, 'eligible');
+
   // 2. Parallel overlapping reviewer intervals -> union merges overlap cleanly (exact +20% passes!).
   const { run: exactPar } = makeBoundaryRun({ layout: 'parallel', parallelOverlap: true });
   const cmpPar = compare(exactPar, { project: 'proj-gate' });
   assert.equal(cmpPar.verdict, 'eligible');
   assert.equal(cmpPar.metrics.gateElapsedMs.absolute.a, 300000);
+  assert.equal(cmpPar.metrics.elapsedMs.basis, cmpPar.metrics.gateElapsedMs.basis);
   assert.equal(cmpPar.metrics.gateElapsedMs.absolute.b, 360000);
 
   // 3. Just-outside detection gain (+13.33%, 17 vs 15) -> below target.

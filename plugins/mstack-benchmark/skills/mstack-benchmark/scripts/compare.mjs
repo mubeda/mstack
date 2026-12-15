@@ -9,7 +9,7 @@ import {
   validateSpecializedFocusMap
 } from './schedule.mjs';
 import { IncompatibleFormatError } from './history.mjs';
-import { reconstructFrozenTermsFromRun, reviewerIntervalUnion, measuredSlotElapsed } from './attempts.mjs';
+import { reconstructFrozenTermsFromRun, reviewerIntervalUnion, slotTiming } from './attempts.mjs';
 import {
   LIVE_FAILURE_EXIT_CATEGORIES,
   LIVE_SUCCESS_EXIT_CATEGORIES
@@ -495,6 +495,7 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 =
 
   const cleanAttemptResults = [];
   const elapsedValues = [];
+  const elapsedBases = new Set();
   const elapsedReasons = new Set();
   const gateElapsedValues = [];
   const gateElapsedReasons = new Set();
@@ -572,9 +573,10 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 =
     }
 
     const m = att.measurements;
-    const measured = measuredSlotElapsed(m, rosterSize);
+    const { value: measured, basis } = slotTiming(m, rosterSize);
     if (measured !== null) {
       elapsedValues.push(measured);
+      elapsedBases.add(basis);
     } else if (m?.unavailableReasons?.slotElapsedMs) {
       elapsedReasons.add(m.unavailableReasons.slotElapsedMs);
     } else {
@@ -660,10 +662,12 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 =
   }
   const repSpread = computeSpread(repRates);
 
-  const elapsedSpread = computeSpread(elapsedValues);
+  const mixedElapsed = isV2 && elapsedBases.size > 1;
+  if (mixedElapsed) elapsedReasons.add('mixed-basis');
+  const elapsedSpread = computeSpread(mixedElapsed ? [] : elapsedValues);
   const elapsedAvailable = elapsedValues.length;
   const elapsedTotal =
-    expectedAttempts > 0 && elapsedAvailable === expectedAttempts
+    !mixedElapsed && expectedAttempts > 0 && elapsedAvailable === expectedAttempts
       ? elapsedValues.reduce((a, b) => a + b, 0)
       : null;
 
@@ -767,6 +771,7 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 =
     },
     efficiency: {
       elapsedMs: {
+        ...(isV2 ? { basis: mixedElapsed ? 'mixed-basis' : [...elapsedBases][0] ?? 'unknown' } : {}),
         total: elapsedTotal,
         ...elapsedSpread,
         availableCount: elapsedAvailable,
@@ -1667,11 +1672,19 @@ export function compare(run, options = {}) {
       metricPool.gateElapsedB,
       'attempt_reviewer_interval_union_sum'
     );
-    const slotElapsedMetric = pairedV2Efficiency(
-      summaryA.efficiency.elapsedMs.total,
-      summaryB.efficiency.elapsedMs.total,
-      'attempt_slot_span_ms'
-    );
+    const timeA = summaryA.efficiency.elapsedMs;
+    const timeB = summaryB.efficiency.elapsedMs;
+    const knownBases = new Set([timeA.basis, timeB.basis].filter(basis => basis !== 'unknown'));
+    const timeBasis = knownBases.size > 1 ? 'mixed-basis' : [...knownBases][0] ?? 'unknown';
+    const slotElapsedMetric = timeBasis !== 'mixed-basis'
+      ? pairedV2Efficiency(timeA.total, timeB.total, timeBasis)
+      : {
+          absolute: { a: timeA.total, b: timeB.total },
+          delta: null,
+          relative: null,
+          basis: 'mixed-basis',
+          unavailableReason: 'mixed-basis'
+        };
 
     return {
       schemaVersion: 2,
@@ -2245,7 +2258,7 @@ export function renderComparisonMarkdown(comparison) {
     const t = g.thresholds;
     lines.push(
       `- Tokens (A vs B): ${fmtNum(m.tokens.absolute.a)} vs ${fmtNum(m.tokens.absolute.b)} (relative: ${m.tokens.relative === null ? `unavailable (${m.tokens.unavailableReason})` : fmtPct(m.tokens.relative)})`,
-      `- 1B slot elapsed ms (A vs B): ${fmtNum(m.elapsedMs.absolute.a)} vs ${fmtNum(m.elapsedMs.absolute.b)} (relative: ${m.elapsedMs.relative === null ? `unavailable (${m.elapsedMs.unavailableReason})` : fmtPct(m.elapsedMs.relative)})`,
+      `- 1B slot elapsed ms (A vs B): ${fmtNum(m.elapsedMs.absolute.a)} [${cfgA.efficiency.elapsedMs.basis}] vs ${fmtNum(m.elapsedMs.absolute.b)} [${cfgB.efficiency.elapsedMs.basis}] (relative: ${m.elapsedMs.relative === null ? `unavailable (${m.elapsedMs.unavailableReason})` : fmtPct(m.elapsedMs.relative)})`,
       `- 2B gate elapsed ms (interval union, A vs B): ${fmtNum(m.gateElapsedMs.absolute.a)} vs ${fmtNum(m.gateElapsedMs.absolute.b)} (relative: ${m.gateElapsedMs.relative === null ? `unavailable (${m.gateElapsedMs.unavailableReason})` : fmtPct(m.gateElapsedMs.relative)})`,
       '',
       '## 2B promotion gate',
