@@ -95,7 +95,7 @@ Request JSON:
 <strict-v1-retrieve-payload>
 ```
 
-- **Strict caller boundaries.** Verify `Called by:` against the six allowed skills and require `Request JSON.caller` to match the skill's row in the table above. Refuse unknown callers, mismatched tags, malformed requests, non-`project` scope, non-canonical paths, or any attempt to invoke direct-only operations (`capture-off-status`, `retrieval-off-status`, `capture-on`, `capture-off`, `retrieval-on`, `retrieval-off`, `verify-lesson`, `activate-lesson`, `mark-stale`, `reverify-lesson`, `summary`) before reading any store or sidecar.
+- **Strict caller boundaries.** Verify `Called by:` against the six allowed skills and require `Request JSON.caller` to match the skill's row in the table above. Refuse unknown callers, mismatched tags, malformed requests, non-`project` scope, non-canonical paths, or any attempt to invoke direct-only operations (`capture-off-status`, `retrieval-off-status`, `capture-on`, `capture-off`, `retrieval-on`, `retrieval-off`, `verify-lesson`, `activate-lesson`, `mark-stale`, `reverify-lesson`, `summary`, `classify`) before reading any store or sidecar.
 - **Response contract.** In called retrieval mode, return ONLY the single compact UTF-8 JSON line with no additional envelope, markdown heading, or prose.
   - When `scripts/lessons.mjs retrieve` exits `0`, emit its exact single JSON line verbatim (`disabled`, `unavailable`, `context`, `no-match`, `over-budget`, or `selected`).
   - For any refused caller, tag mismatch, malformed request, unsupported helper version, or nonzero CLI exit, emit exactly:
