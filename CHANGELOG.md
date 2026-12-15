@@ -1,0 +1,47 @@
+# Changelog
+
+## v0.21.14 — 2026-12-15
+
+This first tagged release of mstack includes 30 individually installable plugins for Claude Code, Codex and Antigravity. Earlier marketplace versions shipped without GitHub releases. Their history is summarized below.
+
+### What changed
+
+- **Measure reviews.** Score supplied findings against five synthetic cases, including a clean control. Compare configurations on repeatable schedules, keep failures visible and inspect or remove local benchmark history. [#39](https://github.com/mubeda/mstack/pull/39) and [#40](https://github.com/mubeda/mstack/pull/40)
+- **Specialize reviews.** Give independent reviewers complementary areas to check and report gaps when a reviewer is unavailable. Compare specialist teams with general reviewers on the same benchmark cases. [#41](https://github.com/mubeda/mstack/pull/41) and [#42](https://github.com/mubeda/mstack/pull/42)
+- **Track acceptance criteria.** Keep scenario IDs stable from specification to plan. See which scenarios were delivered, verified, excluded or blocked. [#43](https://github.com/mubeda/mstack/pull/43) [#44](https://github.com/mubeda/mstack/pull/44) [#45](https://github.com/mubeda/mstack/pull/45)
+- **Check work independently.** Freeze acceptance cases before implementation, reassess stale results and measure what independent checks caught. [#46](https://github.com/mubeda/mstack/pull/46) [#47](https://github.com/mubeda/mstack/pull/47) [#48](https://github.com/mubeda/mstack/pull/48)
+- **Choose the depth of a build.** Request risk-based advice or opt into Express, Standard, Rigorous or Critical delivery. Set resource limits and preserve outstanding obligations on resume. [#49](https://github.com/mubeda/mstack/pull/49) [#50](https://github.com/mubeda/mstack/pull/50) [#51](https://github.com/mubeda/mstack/pull/51) [#52](https://github.com/mubeda/mstack/pull/52) [#53](https://github.com/mubeda/mstack/pull/53)
+- **Reuse verified lessons.** Capture and retrieve project lessons with separate permissions. Limit retrieval, disable stale advice and compare outcomes with retrieval on and off. [#54](https://github.com/mubeda/mstack/pull/54) [#55](https://github.com/mubeda/mstack/pull/55) [#56](https://github.com/mubeda/mstack/pull/56) [#57](https://github.com/mubeda/mstack/pull/57)
+- **Prevent recurring failures.** Classify verified failures, require a reproducible example for a correction and compare proposed instructions on unseen cases. Audit simplifications for lost checks. [#58](https://github.com/mubeda/mstack/pull/58) [#59](https://github.com/mubeda/mstack/pull/59) [#60](https://github.com/mubeda/mstack/pull/60) [#61](https://github.com/mubeda/mstack/pull/61)
+- **Compare model choices.** Inspect authorized observations and compare individuals or intact teams under Balanced, Quality, Speed or Economy. See why a choice was unavailable or why curated advice was retained. [#62](https://github.com/mubeda/mstack/pull/62) [#63](https://github.com/mubeda/mstack/pull/63) [#64](https://github.com/mubeda/mstack/pull/64) [#65](https://github.com/mubeda/mstack/pull/65) [#66](https://github.com/mubeda/mstack/pull/66) [#67](https://github.com/mubeda/mstack/pull/67)
+
+### Fixes from review
+
+- Live benchmark timing and dispatch budgets exclude gaps between reviewer runs. Concurrent work counts once. [#68](https://github.com/mubeda/mstack/pull/68)
+- Coverage checks follow prerequisite phases. Plans that previously counted work blocked by dropped tasks can now report missing scenarios. After a cherry-pick or rebase, the delivery log records verified integration commits so the verifier can distinguish a delivered task from a passing scenario. [#68](https://github.com/mubeda/mstack/pull/68)
+- The router recognizes standalone acceptance design requests. The plan launcher blocks inline recovery when it finds profile obligations. Passing verification preserves the history needed to reopen a fixed finding. [#68](https://github.com/mubeda/mstack/pull/68)
+- Private comparison exports reject destinations inside benchmark history. [#53](https://github.com/mubeda/mstack/pull/53)
+
+### Upgrading
+
+Use the instructions for your [installation method](https://github.com/mubeda/mstack/blob/v0.21.14/README.md). Replace `<plugin>` with the plugin name.
+
+- **Claude Code** — Run `/plugin marketplace update mstack`, then `/plugin update <plugin>@mstack`.
+- **Codex** — Run `codex plugin marketplace upgrade mstack`, then `codex plugin add <plugin>@mstack` again for each plugin you use.
+- **Antigravity** — Install each plugin from its directory with `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/<plugin>`. This URL follows `main`.
+- **Skills CLI** — Run `npx skills update`.
+
+### Compatibility and defaults
+
+- Existing plans can continue in their original format. Use matching, current versions of `mstack-plan`, `mstack-build` and `mstack-verify` for scenario coverage. For older plans with profile or budget markers, have `mstack-plan` add the resume guard to `execute-plan.md` before resuming through a compatible `mstack-build`.
+- Install `mstack-benchmark` or `mstack-learn` only if needed. Standalone scoring uses Node.js 18 or later. Private lesson and model observation stores require supported POSIX permissions outside Git.
+- General reviews and curated model advice remain the defaults. Live comparisons, learning and empirical selection require explicit opt-in. Synthetic tests verify the comparison rules. Real-world quality, speed and cost improvements remain unmeasured.
+
+### Earlier untagged history through 0.19.2
+
+- **November 9–11, 2026.** The Claude Code and Codex marketplaces launched with five plugins. Follow-up work added handoffs, backlog triage, skill authoring, setup, discovery, model guidance, brainstorming, review processing and long-running goal coordination.
+- **November 12–21.** Product planning, epics, evidence and decisions joined the collection. Routing, research, issue drafting, anonymization and web interface guidance expanded the workflow.
+- **November 23–30.** Antigravity became the third supported host. Shared vendor selection, multi-host delivery, merge-conflict resolution and prompt refinement followed. Inline helper calls became quieter.
+- **December 2–12.** `mstack-build` consolidated the six host-led workflows. Standalone code review and verification became available. Updates improved model recommendations and CI diagnosis for overlapping jobs.
+
+[Earlier commit history](https://github.com/mubeda/mstack/commits/3df98500a14bc5fd4a527effdb49a7e82e54e6f5) · [Changes since marketplace 0.19.2](https://github.com/mubeda/mstack/compare/3df98500a14bc5fd4a527effdb49a7e82e54e6f5...v0.21.14)
