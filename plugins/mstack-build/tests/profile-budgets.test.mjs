@@ -1432,7 +1432,7 @@ test('mixed: multi-item fixture runs select, evaluateV2, and resume-v3 for share
   assert.equal(histRes.json.budget.seq, 1);
 });
 
-test('mixed: SKILL.md uses the exact Section 0 pointer at 23,984 bytes (predecessor pointer delta 23,983 bytes) and both writer paths align task selection and combined integration rules', () => {
+test('mixed: SKILL.md uses the exact Section 0 pointer at 23,994 bytes (predecessor pointer delta 23,993 bytes) and both writer paths align task selection, empirical handoff, and combined integration rules', () => {
   const raw = readFileSync(skillMdPath, 'utf8');
   const fm = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
   assert.ok(fm, 'SKILL.md must start with YAML frontmatter');
@@ -1441,18 +1441,20 @@ test('mixed: SKILL.md uses the exact Section 0 pointer at 23,984 bytes (predeces
 
   const newPointer = 'For explicit delivery profiles, resource limits or a `Profile execution` marker on resume, follow `references/profile-execution.md` › `Delivery gates`.';
   const oldPointer = 'ONLY on an explicit delivery profile request (or a `Profile execution` marker on resume), follow `references/profile-execution.md` › `Delivery gates`.';
+  const empiricalPointer = 'For empirical choices see `references/budgets.md` › `Empirical model choices`.';
   assert.ok(body.includes(newPointer), 'SKILL.md must include the exact new Section 0 pointer sentence');
+  assert.ok(body.includes(empiricalPointer), 'SKILL.md §0 Models must include the exact empirical choices pointer');
   assert.ok(actualBytes <= 24000, `SKILL.md body (${actualBytes}) must stay within 24,000 bytes`);
-  assert.equal(actualBytes, 23984, `SKILL.md body must be 23,984 bytes, got ${actualBytes}`);
+  assert.equal(actualBytes, 23994, `SKILL.md body must be 23,994 bytes, got ${actualBytes}`);
 
   const predecessorBody = body.replace(newPointer, oldPointer);
   assert.equal(
     Buffer.byteLength(predecessorBody, 'utf8'),
-    23983,
-    'replacing the new pointer with the predecessor sentence in memory must equal the one-byte-smaller baseline (23,983 bytes)',
+    23993,
+    'replacing the new pointer with the predecessor sentence in memory must equal the one-byte-smaller baseline (23,993 bytes)',
   );
 
-  // References align activation, per-task selection, unmatched ordinary work, authority expansion stop, and combined floor
+  // References align activation, per-task selection, unmatched ordinary work, authority expansion stop, empirical handoff rejections, and combined floor
   const execText = readFileSync(profileExecRef, 'utf8');
   const strictText = readFileSync(strictProfilesRef, 'utf8');
   const budgetsText = readFileSync(budgetsRef, 'utf8');
@@ -1473,10 +1475,143 @@ test('mixed: SKILL.md uses the exact Section 0 pointer at 23,984 bytes (predeces
 
   assert.match(budgetsText, /scripts\/budget\.mjs"\s+select\s+<ids>\s+<default>\s+<choices>/);
   assert.match(budgetsText, /SELECTED/);
+  const budgetsOpening = budgetsText.slice(0, budgetsText.indexOf('## Units and scope'));
+  assert.match(
+    budgetsOpening,
+    /narrow exception[\s\S]*`?## Empirical model choices`?[\s\S]*confirmed `off`[\s\S]*no budgets activated/i,
+    'budgets.md opening must allow narrow unbudgeted Empirical model choices exception with confirmed off',
+  );
+  assert.match(budgetsText, /^## Empirical model choices$/m);
+  const assertBudgetsPreHandoffUnconfirmedRule = (doc) => {
+    const emp = doc.slice(doc.indexOf('## Empirical model choices'));
+    const pre = emp.slice(
+      emp.indexOf('### Pause points and manual chat handoff'),
+      emp.indexOf('### Verification, mismatch rejection, and writer-path boundaries'),
+    );
+    assert.match(
+      pre,
+      /treat unconfirmed absence of limits as `unknown`/,
+      'budgets.md pre-handoff must pin exact clause: treat unconfirmed absence of limits as `unknown`',
+    );
+  };
+  assertBudgetsPreHandoffUnconfirmedRule(budgetsText);
+  assert.throws(
+    () => assertBudgetsPreHandoffUnconfirmedRule(budgetsText.replace(', and treat unconfirmed absence of limits as `unknown`', '')),
+    'deleting unconfirmed-absence clause from budgets.md must fail pre-handoff assertion',
+  );
+  assert.throws(
+    () => assertBudgetsPreHandoffUnconfirmedRule(budgetsText.replace('treat unconfirmed absence of limits as `unknown`', 'treat unconfirmed absence of limits as `off`')),
+    'changing unconfirmed-absence clause to off in budgets.md must fail pre-handoff assertion',
+  );
+
+  const empVerifySec = budgetsText.slice(budgetsText.indexOf('### Verification, mismatch rejection, and writer-path boundaries'));
+  const empVerifyItem1 = empVerifySec.slice(empVerifySec.indexOf('1. **Exact match'), empVerifySec.indexOf('2. **Resume'));
+  assert.match(
+    empVerifyItem1,
+    /Verify every returned field against the current run context, and before dispatch rerun both side-specific 5D checks freshly \(or, for confirmed `off`, revalidate that no resource limits or `Profile execution v3` markers became active and that confirmed `off` still holds, never reporting a fake `FIT`\)\./,
+    'budgets.md verification item 1 must pin the post-return pre-dispatch 5D rerun and confirmed off revalidation',
+  );
+  assert.match(
+    empVerifyItem1,
+    /Reject any changed item, changed `seq`, changed `epoch`, changed role, changed approvals, changed limits, stale run, changed budgets, or any other mismatch\./,
+    'budgets.md must reject any changed item, seq, epoch, role, approvals, limits, stale run, or changed budgets on empirical handoff',
+  );
+  assert.match(budgetsText, /Require fresh 5D checks \(or revalidated confirmed `off`\) before dispatch and a fresh handoff on resume/i);
+
+  const assertLanesSec3EmpiricalOrder = (doc) => {
+    const sec3 = doc.slice(
+      doc.indexOf('## Section 3: Lane models, effort and expensive-model gate'),
+      doc.indexOf('## Section 4: Reference files and skills table'),
+    );
+    assert.doesNotMatch(sec3, /^7\.\s/m, 'lanes §3 must not add a numbered item 7');
+    assert.match(
+      sec3,
+      /If the user explicitly requests empirical model selection on an otherwise flexible lane assignment \(explicit opt-in only\), pause here before item 5 and before writing the lane table to follow `references\/budgets\.md` › `Empirical model choices` for the manual chat handoff/,
+      'lanes §3 must contain the unnumbered opt-in empirical handoff conditional before item 5',
+    );
+    const idx4 = sec3.indexOf('4. **Escalation exception:**');
+    const idxEmp = sec3.indexOf('If the user explicitly requests empirical model selection on an otherwise flexible lane assignment');
+    const idx5 = sec3.indexOf('5. **Expensive lane models (separate turn, before `check-lanes.mjs`):**');
+    const idx6 = sec3.indexOf('6. **Check before spawning:**');
+    assert.ok(idx4 >= 0 && idxEmp > idx4 && idxEmp < idx5 && idx5 < idx6, 'lanes §3 empirical conditional must come after rule 4 and before rule 5 with rules 4-6 preserved');
+  };
+  assertLanesSec3EmpiricalOrder(lanesIntake);
+  const lanesEmpMatch = lanesIntake.match(/\n\nIf the user explicitly requests empirical model selection[^\n]+/);
+  assert.ok(lanesEmpMatch, 'lanes §3 empirical conditional must be extractable for mutation checks');
+  assert.throws(
+    () => assertLanesSec3EmpiricalOrder(lanesIntake.replace(lanesEmpMatch[0], '')),
+    'deleting lanes §3 empirical conditional must fail assertion',
+  );
+  assert.throws(
+    () => assertLanesSec3EmpiricalOrder(
+      lanesIntake
+        .replace(lanesEmpMatch[0], '')
+        .replace(/(6\. \*\*Check before spawning:\*\*[^\n]+)/, `$1${lanesEmpMatch[0]}`),
+    ),
+    'moving lanes §3 empirical conditional after item 6 must fail ordering assertion',
+  );
+  assert.throws(
+    () => assertLanesSec3EmpiricalOrder(
+      lanesIntake
+        .replace(lanesEmpMatch[0], '')
+        .replace(/(5\. \*\*Expensive lane models[^\n]+)/, `$1${lanesEmpMatch[0]}`),
+    ),
+    'moving lanes §3 empirical conditional after item 5 must fail ordering assertion',
+  );
+
+  const assertDevSec01EmpiricalOrder = (doc) => {
+    const item1 = doc.slice(
+      doc.indexOf('1. **Developer model and effort (one question).**'),
+      doc.indexOf('2. **Expensive developer model (separate turn).**'),
+    );
+    assert.match(
+      item1,
+      /Restate the goal and smallest change \(`references\/working-style\.md`\) and include the upfront approval disclosure from this host's file › `When another vendor writes` › `Approvals`\./,
+      'dev §0.1 must preserve initial disclosure',
+    );
+    assert.match(
+      item1,
+      /After the developer role is chosen \(keeping role choice separate from model or effort confirmation\), if the user explicitly requests empirical model selection for an otherwise flexible developer assignment, pause before asking to confirm a developer model or starting effort and follow `references\/budgets\.md` › `Empirical model choices` for the manual chat handoff/,
+      'dev §0.1 must distinguish role choice from model confirmation and pause before asking to confirm model or effort',
+    );
+    const idxDisclosure = item1.indexOf('include the upfront approval disclosure');
+    const idxRoleSep = item1.indexOf('keeping role choice separate from model or effort confirmation');
+    const idxEmp = item1.indexOf('if the user explicitly requests empirical model selection');
+    const idxAskConfirm = item1.indexOf('ask once with your question tool');
+    assert.ok(
+      idxDisclosure >= 0 && idxRoleSep > idxDisclosure && idxEmp > idxDisclosure && idxEmp < idxAskConfirm,
+      'dev §0.1 empirical conditional must appear after initial disclosure and before model/effort confirmation',
+    );
+  };
+  assertDevSec01EmpiricalOrder(devBrief);
+  const devEmpMatch = devBrief.match(/ After the developer role is chosen \(keeping role choice separate from model or effort confirmation\), if the user explicitly requests empirical model selection[\s\S]*?before dispatch and on resume\./);
+  assert.ok(devEmpMatch, 'dev §0.1 empirical conditional must be extractable for mutation checks');
+  assert.throws(
+    () => assertDevSec01EmpiricalOrder(devBrief.replace(devEmpMatch[0], '')),
+    'deleting dev §0.1 empirical conditional must fail assertion',
+  );
+  assert.throws(
+    () => assertDevSec01EmpiricalOrder(
+      devBrief
+        .replace(devEmpMatch[0], '')
+        .replace(/(resolves to its `Claude headless id` in `Models:`\.)/, `$1${devEmpMatch[0]}`),
+    ),
+    'moving dev §0.1 empirical conditional after model confirmation must fail ordering assertion',
+  );
+  assert.throws(
+    () => assertDevSec01EmpiricalOrder(
+      devBrief
+        .replace(devEmpMatch[0], '')
+        .replace('1. **Developer model and effort (one question).**', `1. **Developer model and effort (one question).**${devEmpMatch[0]}`),
+    ),
+    'moving dev §0.1 empirical conditional before initial disclosure must fail ordering assertion',
+  );
 
   assert.match(lanesIntake, /references\/budgets\.md/);
+  assert.match(lanesIntake, /references\/budgets\.md` › `Empirical model choices`/);
   assert.match(lanesReview, /combined maximum applicable floor|never let ordinary or lower/i);
   assert.match(devBrief, /references\/budgets\.md/);
+  assert.match(devBrief, /references\/budgets\.md` › `Empirical model choices`/);
   assert.match(devBrief, /combined maximum applicable floor|never let ordinary or lower/i);
 });
 

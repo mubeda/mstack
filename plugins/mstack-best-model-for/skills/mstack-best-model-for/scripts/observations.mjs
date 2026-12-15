@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Record, inspect, export, delete, qualify, and advise on authorized local model outcomes (schema v1).
+// Record, inspect, export, delete, qualify, advise, and select on authorized local model outcomes (schema v1).
 // Usage:
 //   node observations.mjs record <dir> <project> <expected> confirm < observation.json
 //   node observations.mjs inspect <dir> <project>
@@ -7,6 +7,7 @@
 //   node observations.mjs delete <dir> <project> <expected> <id> confirm
 //   node observations.mjs qualify <dir> <project> <expected> confirm < query.json
 //   node observations.mjs advise <dir> <project> <expected> confirm < advise.json
+//   node observations.mjs select <dir> <project> <expected> confirm < select.json
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -101,6 +102,11 @@ const ADVISE_SIDE_KEYS = [
 ];
 const ADVISE_CHOICES = new Set(['curated', 'named', 'tier']);
 const ADVISE_GATE_FIELDS = ['rules', 'limits', 'permitted', 'available', 'quality'];
+const SELECT_ENVELOPE_KEYS = ['version', 'query', 'policy', 'optIn', 'preference', 'budget'];
+const SELECT_PREFERENCES = new Set(['Balanced', 'Quality', 'Speed', 'Economy']);
+const SELECT_BUDGET_KEYS = ['baseline', 'candidate'];
+const SELECT_BUDGET_STATES = new Set(['off', 'FIT', 'WAIT', 'PAUSE', 'unknown']);
+const SELECT_BUDGET_PASS = new Set(['off', 'FIT']);
 const MAX_FRESH_AGE_DAYS = 90;
 
 const HOLD_EXPLANATIONS = {
@@ -1416,6 +1422,10 @@ function ratToJson(r) {
   return { numerator: r.num.toString(), denominator: r.den.toString() };
 }
 
+function jsonToRat(r) {
+  return { num: BigInt(r.numerator), den: BigInt(r.denominator) };
+}
+
 function ratCmp(a, b) {
   const lhs = a.num * b.den;
   const rhs = b.num * a.den;
@@ -1876,7 +1886,7 @@ function computeQualifyMetrics(eligibleAssignments, holds, count) {
   };
 }
 
-function qualifyStore(dir, project, expected, query, expectedUid) {
+function qualifyStoreDetailed(dir, project, expected, query, expectedUid) {
   const asOfStart = currentUtcDay();
   assertPrivateDirectory(dir, expectedUid);
   const storePath = path.posix.join(dir, `observations-${project}.json`);
@@ -1985,6 +1995,12 @@ function qualifyStore(dir, project, expected, query, expectedUid) {
   }
 
   const holdCodes = new Set();
+  const sideCompliance = {
+    baselineMandatoryFailed: false,
+    baselineCriticalFailed: false,
+    candidateMandatoryFailed: false,
+    candidateCriticalFailed: false,
+  };
   const eligibleAssignments = [];
 
   const sortedAssignmentIds = [...assignments.keys()].sort();
@@ -2008,7 +2024,11 @@ function qualifyStore(dir, project, expected, query, expectedUid) {
           continue;
         }
         recordFreshComplianceHolds(baseline, holdCodes);
+        if (baseline.mandatory === false) sideCompliance.baselineMandatoryFailed = true;
+        if (baseline.critical === false) sideCompliance.baselineCriticalFailed = true;
         recordFreshComplianceHolds(candidate, holdCodes);
+        if (candidate.mandatory === false) sideCompliance.candidateMandatoryFailed = true;
+        if (candidate.critical === false) sideCompliance.candidateCriticalFailed = true;
         if (baseline.outcome === 'blocked' || candidate.outcome === 'blocked') {
           assignmentIncomplete = true;
           freshBlockedTrials.push({ trial: trialId, baseline, candidate });
@@ -2023,6 +2043,13 @@ function qualifyStore(dir, project, expected, query, expectedUid) {
           continue;
         }
         recordFreshComplianceHolds(solo, holdCodes);
+        if (baseline) {
+          if (solo.mandatory === false) sideCompliance.baselineMandatoryFailed = true;
+          if (solo.critical === false) sideCompliance.baselineCriticalFailed = true;
+        } else {
+          if (solo.mandatory === false) sideCompliance.candidateMandatoryFailed = true;
+          if (solo.critical === false) sideCompliance.candidateCriticalFailed = true;
+        }
         assignmentIncomplete = true;
         freshUnmatchedObs.push(solo);
       }
@@ -2075,18 +2102,25 @@ function qualifyStore(dir, project, expected, query, expectedUid) {
   }
 
   return {
-    version: 1,
-    project,
-    digest,
-    asOf: asOfStart,
-    query,
-    count,
-    band,
-    exclusions,
-    pairs,
-    holds,
-    metrics,
+    evidence: {
+      version: 1,
+      project,
+      digest,
+      asOf: asOfStart,
+      query,
+      count,
+      band,
+      exclusions,
+      pairs,
+      holds,
+      metrics,
+    },
+    sideCompliance,
   };
+}
+
+function qualifyStore(dir, project, expected, query, expectedUid) {
+  return qualifyStoreDetailed(dir, project, expected, query, expectedUid).evidence;
 }
 
 function handleQualify(dir, project, expected, confirmToken, expectedUid) {
@@ -2255,6 +2289,228 @@ function handleAdvise(dir, project, expected, confirmToken, expectedUid) {
   };
 }
 
+function validateSelectBudget(budget) {
+  if (!isPlainObject(budget)) throw new CliError(2, 'invalid');
+  assertExactKeys(budget, SELECT_BUDGET_KEYS);
+  if (
+    typeof budget.baseline !== 'string' ||
+    !SELECT_BUDGET_STATES.has(budget.baseline) ||
+    typeof budget.candidate !== 'string' ||
+    !SELECT_BUDGET_STATES.has(budget.candidate)
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  return { baseline: budget.baseline, candidate: budget.candidate };
+}
+
+function validateSelectEnvelope(envelope, numberMeta) {
+  if (!isPlainObject(envelope)) throw new CliError(2, 'invalid');
+  assertExactKeys(envelope, SELECT_ENVELOPE_KEYS);
+  const version = assertCanonicalInteger(envelope, 'version', numberMeta);
+  if (version !== 1) throw new CliError(2, 'invalid');
+  if (envelope.optIn !== true) throw new CliError(2, 'invalid');
+  let effectivePreference;
+  if (envelope.preference === null) {
+    effectivePreference = 'Balanced';
+  } else if (typeof envelope.preference === 'string' && SELECT_PREFERENCES.has(envelope.preference)) {
+    effectivePreference = envelope.preference;
+  } else {
+    throw new CliError(2, 'invalid');
+  }
+  const query = validateQualifyQuery(envelope.query, numberMeta);
+  const policy = validateAdvisePolicy(envelope.policy);
+  const budget = validateSelectBudget(envelope.budget);
+  return { version: 1, query, policy, optIn: true, preference: effectivePreference, budget };
+}
+
+function collectSelectSideFailures(sideName, sidePolicy, sideBudget) {
+  const failures = [];
+  for (const field of ADVISE_GATE_FIELDS) {
+    if (!sidePolicy[field]) {
+      failures.push(`${sideName}_${field}`);
+    }
+  }
+  if (sidePolicy.expensive && !sidePolicy.approved) {
+    failures.push(`${sideName}_approval`);
+  }
+  if (!SELECT_BUDGET_PASS.has(sideBudget)) {
+    failures.push(`${sideName}_budget_${sideBudget.toLowerCase()}`);
+  }
+  return failures;
+}
+
+function handleSelect(dir, project, expected, confirmToken, expectedUid) {
+  validateCanonicalDirPath(dir);
+  if (
+    !HEX_32_RE.test(project) ||
+    !HEX_64_RE.test(expected) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const rawStdin = readStdinBounded(MAX_INPUT_BYTES);
+  const parsed = parseStrictJson(rawStdin, MAX_INPUT_BYTES);
+  const { query, policy, preference, budget } = validateSelectEnvelope(parsed.value, parsed.numberMeta);
+
+  const choiceCode = `choice_${policy.choice}`;
+  const locked = policy.choice === 'named' || policy.choice === 'tier';
+  const baselineFailures = collectSelectSideFailures('baseline', policy.baseline, budget.baseline);
+  const candidateFailures = collectSelectSideFailures('candidate', policy.candidate, budget.candidate);
+  const lockCodes = locked ? ['exact_choice'] : [];
+
+  const baselineCoreFailed = ADVISE_GATE_FIELDS.some((field) => !policy.baseline[field]);
+  const baselinePause = budget.baseline === 'PAUSE' || budget.baseline === 'unknown';
+  const baselineWait = budget.baseline === 'WAIT';
+  const baselineApprovalPending = policy.baseline.expensive && !policy.baseline.approved;
+
+  if (baselineCoreFailed) {
+    return {
+      version: 1,
+      preference,
+      status: 'no model fits',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    };
+  }
+  if (baselinePause) {
+    return {
+      version: 1,
+      preference,
+      status: 'pause',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    };
+  }
+  if (baselineWait) {
+    return {
+      version: 1,
+      preference,
+      status: 'wait',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    };
+  }
+  if (baselineApprovalPending) {
+    return {
+      version: 1,
+      preference,
+      status: 'approval pending',
+      selected: null,
+      reasons: [choiceCode, ...baselineFailures, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    };
+  }
+  if (candidateFailures.length > 0 || locked) {
+    return {
+      version: 1,
+      preference,
+      status: 'fallback',
+      selected: 'baseline',
+      reasons: [choiceCode, ...candidateFailures, ...lockCodes],
+      evidence: null,
+    };
+  }
+
+  const { evidence, sideCompliance } = qualifyStoreDetailed(dir, project, expected, query, expectedUid);
+  const evidenceReasons = evaluateSelectEvidenceReasons(preference, evidence, sideCompliance);
+
+  if (evidenceReasons.length === 0) {
+    return {
+      version: 1,
+      preference,
+      status: 'selected',
+      selected: 'candidate',
+      reasons: [choiceCode, 'supported'],
+      evidence,
+    };
+  }
+
+  return {
+    version: 1,
+    preference,
+    status: 'fallback',
+    selected: 'baseline',
+    reasons: [choiceCode, ...evidenceReasons],
+    evidence,
+  };
+}
+
+function evaluateSelectEvidenceReasons(preference, evidence, sideCompliance) {
+  const reasons = [];
+  const { quality, speed, economy } = evidence.metrics;
+
+  if (evidence.count < 30 || (evidence.band.name !== 'qualified' && evidence.band.name !== 'fine')) {
+    reasons.push('insufficient_count');
+  }
+  if (evidence.holds.length > 0) {
+    reasons.push('hold_active');
+  }
+  if (sideCompliance.baselineMandatoryFailed) {
+    reasons.push('baseline_mandatory_failed');
+  }
+  if (sideCompliance.baselineCriticalFailed) {
+    reasons.push('baseline_critical_failed');
+  }
+  if (sideCompliance.candidateMandatoryFailed) {
+    reasons.push('candidate_mandatory_failed');
+  }
+  if (sideCompliance.candidateCriticalFailed) {
+    reasons.push('candidate_critical_failed');
+  }
+  if (
+    evidence.count > 0 &&
+    (quality.candidate.unacceptableAssignments > quality.baseline.unacceptableAssignments ||
+      quality.candidate.failedOrRejectedAssignments > quality.baseline.failedOrRejectedAssignments)
+  ) {
+    reasons.push('quality_loss');
+  }
+
+  const hasTrialConflict =
+    quality.variation.reversalAssignments > 0 ||
+    ((preference === 'Speed' || preference === 'Balanced') && speed.variation.reversalAssignments > 0) ||
+    ((preference === 'Economy' || preference === 'Balanced') && economy.variation.reversalAssignments > 0);
+  if (hasTrialConflict) {
+    reasons.push('trial_conflict');
+  }
+
+  let preferenceSupported = false;
+  if (evidence.count > 0) {
+    if (preference === 'Quality') {
+      preferenceSupported = quality.signal === 'candidate';
+    } else if (preference === 'Speed') {
+      preferenceSupported = speed.signal === 'candidate';
+    } else if (preference === 'Economy') {
+      preferenceSupported = economy.signal === 'candidate';
+    } else {
+      const hasImprovement =
+        quality.signal === 'candidate' || speed.signal === 'candidate' || economy.signal === 'candidate';
+      const hasOpposition =
+        quality.signal === 'baseline' || speed.signal === 'baseline' || economy.signal === 'baseline';
+      const speedComplete = speed.baseline.medianMs !== null && speed.candidate.medianMs !== null;
+      const economyComplete =
+        economy.basis === 'actual_cost_micros' &&
+        economy.unit !== null &&
+        economy.baseline.medianCostMicros !== null &&
+        economy.candidate.medianCostMicros !== null;
+      const speedNotHigher =
+        speedComplete && ratCmp(jsonToRat(speed.candidate.medianMs), jsonToRat(speed.baseline.medianMs)) <= 0;
+      const economyNotHigher =
+        economyComplete &&
+        ratCmp(jsonToRat(economy.candidate.medianCostMicros), jsonToRat(economy.baseline.medianCostMicros)) <= 0;
+      preferenceSupported = hasImprovement && !hasOpposition && speedNotHigher && economyNotHigher;
+    }
+  }
+  if (!preferenceSupported) {
+    reasons.push('preference_unsupported');
+  }
+
+  return reasons;
+}
+
 let stdoutFailed = false;
 
 function writeStderrSafe(text) {
@@ -2334,6 +2590,15 @@ function main() {
       throw new CliError(2, 'invalid');
     }
     const result = handleAdvise(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'select') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleSelect(argv[1], argv[2], argv[3], argv[4], expectedUid);
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }

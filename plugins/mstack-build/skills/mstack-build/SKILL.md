@@ -5,7 +5,7 @@ description: Use when the user hands over work to deliver in a repository on Cla
 
 # mstack-build
 
-Read this host's file (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`, named in the Host table) first. Except for §0's **Designer-only mode** and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
+Read this host's file from the Host table first. Except for §0's **Designer-only mode** and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
 
 You are the coordinator. Ask who writes (`claude`, `codex` or `antigravity`, unless settled):
 - **When this session writes:** worktree lanes (Workflow) or one branch (Single), reviewed read-only via `mstack-vendors` or same-vendor fallback with warning.
@@ -126,7 +126,7 @@ For framework correction work (including on resume), follow `references/correcti
 
    - `--part common` exits 0 but any of the five is absent from this session's skill list: tell the user a new session is needed and stop. No built-in fallback exists.
 
-2. **Models (one call).** Call `mstack-best-model-for` once (`Vendor: all`; `Tiers: standard, most capable`; `Task: code review`) plus this host's `cheap` helper tier. Take full Claude headless ids from `How to set` (never an alias) and keep accepted efforts and next non-flagged models down.
+2. **Models (one call).** Call `mstack-best-model-for` once (`Vendor: all`; `Tiers: standard, most capable`; `Task: code review`) plus this host's `cheap` helper tier. Take full Claude headless ids from `How to set` (never an alias) and keep accepted efforts and next non-flagged models down. For empirical choices see `references/budgets.md` › `Empirical model choices`.
 
 3. **Leader model (Antigravity only).** Before the first `mstack-vendors` call, run read-only `agy models` once, ask once with your question tool which listed id this session runs on plus `"I do not know"`, and wait. Exact listed id -> `Leader model: <id>` on every `mstack-vendors` call; any other answer -> say once it is not offered and treat as `"I do not know"`; `"I do not know"`, failed/empty listing, or nobody can answer -> omit `Leader model`, never guess/classify/re-ask, keep reason for §9.
 
