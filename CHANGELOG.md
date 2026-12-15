@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.21.15 — 2026-12-15
+
+### More selective project lessons
+
+With opt-in retrieval, `mstack-learn` 0.1.8 now requires a match in the saved problem description. Matches confined to the cause or prevention advice return no lessons.
+
+Requests with three or more terms need two distinct subject words in the problem. Shorter requests need one. This reduces unrelated suggestions but can miss useful advice when the original description is sparse.
+
+In two small synthetic comparisons, the share of relevant suggestions rose from 9/13 to 9/9 on ten reconstructed tasks and from 15/21 to 14/14 on 24 fresh queries. All nine unrelated queries received no advice. The new matcher missed one useful lesson that shared only one substantive term, lowering recall from 15/15 to 14/15.
+
+The 120-call trial comparing retrieval on and off fell below the delivery target. Diagnosis took 0.82% longer with retrieval. Neither group repeated a tracked failure, so the trial could not measure a reduction in recurrence.
+
+Retrieval stays off by default. Existing stores and permissions need no migration.
+
+[Full comparison](https://github.com/mubeda/mstack/compare/v0.21.14...v0.21.15)
+
 ## v0.21.14 — 2026-12-15
 
 This first tagged release of mstack includes 30 individually installable plugins for Claude Code, Codex and Antigravity. Earlier marketplace versions shipped without GitHub releases. Their history is summarized below.

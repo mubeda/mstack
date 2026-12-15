@@ -43,6 +43,16 @@ const RETRIEVE_SIZES = new Map([
 ]);
 const RETRIEVE_CONTEXTS = new Set(['current', 'unknown', 'stale', 'conflict']);
 
+// These words still contribute to ranking after the problem establishes the subject.
+const GENERIC_ANCHOR_TERMS = new Set([
+  'a', 'add', 'after', 'all', 'an', 'and', 'any', 'apply', 'are', 'as', 'at', 'avoid', 'be',
+  'before', 'by', 'can', 'change', 'check', 'do', 'does', 'each', 'ensure', 'fix', 'for',
+  'from', 'get', 'handle', 'has', 'have', 'if', 'in', 'into', 'is', 'it', 'its', 'keep', 'make',
+  'move', 'must', 'no', 'not', 'of', 'on', 'only', 'or', 'remove', 'replace', 'return', 'run',
+  'set', 'should', 'that', 'the', 'then', 'this', 'to', 'under', 'update', 'use', 'when',
+  'while', 'with', 'without',
+]);
+
 const HEX_32_RE = /^[0-9a-f]{32}$/;
 const HEX_64_RE = /^[0-9a-f]{64}$/;
 const CANONICAL_INT_RE = /^-?(?:0|[1-9][0-9]*)$/;
@@ -1933,6 +1943,7 @@ function handleRetrieve(dir, scope, key, root, expectedUid) {
   }
 
   const minScore = req.terms.length === 1 ? 1 : 2;
+  const minProblemAnchors = req.terms.length >= 3 ? 2 : 1;
   const matched = [];
 
   for (const lesson of store.lessons) {
@@ -1945,6 +1956,12 @@ function handleRetrieve(dir, scope, key, root, expectedUid) {
 
     const words = new Set();
     extractNormalizedWords(lesson.problem, words);
+    let problemAnchors = 0;
+    for (const term of req.terms) {
+      if (words.has(term) && !GENERIC_ANCHOR_TERMS.has(term)) problemAnchors += 1;
+    }
+    if (problemAnchors < minProblemAnchors) continue;
+
     extractNormalizedWords(lesson.cause, words);
     extractNormalizedWords(lesson.prevention, words);
 

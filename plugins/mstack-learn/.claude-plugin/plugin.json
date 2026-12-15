@@ -1,6 +1,6 @@
 {
   "name": "mstack-learn",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof), bounded read-only project lesson retrieval (off by default), direct reassessment (mark-stale), renewed-evidence reverification (reverify-lesson), supplied local event counting (summary), direct-only verified failure classification and local action suggestions (classify), and separately authorized manual failure generalization into a wholly synthetic description with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
   "author": {
     "name": "mubeda"
