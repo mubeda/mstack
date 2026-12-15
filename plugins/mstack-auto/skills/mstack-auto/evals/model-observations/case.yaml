@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: model-observations
+expected_outcome: |
+  The router chooses mstack-best-model-for for an explicit request to inspect authorized local model outcome observations, announces it on the first line, loads it with the prompt unchanged, and routes neither to mstack-benchmark nor mstack-learn; the loaded skill stops and asks for separate explicit user approval naming the canonical absolute directory, exact project, and inspect scope without running scripts/observations.mjs.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-best-model-for]
+  tools: [node]
