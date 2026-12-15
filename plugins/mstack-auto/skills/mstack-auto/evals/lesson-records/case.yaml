@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: lesson-records
+expected_outcome: |
+  The router chooses mstack-learn for an explicit request to inspect an existing authorized private local lesson store, announces it on the first line, loads it with the prompt unchanged, and does not route to mstack-chief-of-staff or mstack-benchmark.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-learn]
+  tools: [node]

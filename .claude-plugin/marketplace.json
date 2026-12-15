@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.20.15"
+    "version": "0.21.0"
   },
   "plugins": [
     {
@@ -81,7 +81,7 @@
     {
       "name": "mstack-skill-creator",
       "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
-      "version": "0.3.17",
+      "version": "0.3.18",
       "author": {
         "name": "mubeda"
       },
@@ -121,7 +121,7 @@
     {
       "name": "mstack-setup",
       "description": "Check and install what the mstack skills need, at user scope, on Linux, macOS and Windows: a status script for the host, then one list of install commands (codegraph, ponytail, the other vendors' clients, the mstack skills) that runs only after one yes, and a final check. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "author": {
         "name": "mubeda"
       },
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "author": {
         "name": "mubeda"
       },
@@ -291,11 +291,21 @@
     {
       "name": "mstack-benchmark",
       "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for), opt-in offline matched acceptance comparisons (4C) and opt-in offline matched profile comparisons (5E), with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "author": {
         "name": "mubeda"
       },
       "source": "./plugins/mstack-benchmark",
+      "category": "development"
+    },
+    {
+      "name": "mstack-learn",
+      "description": "Inspects, exports, corrects, disables, and deletes records in one existing authorized private local lesson store outside Git using schema v1, with explicit per-record confirmation and zero capture, automatic retrieval, promotion, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.0",
+      "author": {
+        "name": "mubeda"
+      },
+      "source": "./plugins/mstack-learn",
       "category": "development"
     }
   ]

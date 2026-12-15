@@ -1,0 +1,1377 @@
+#!/usr/bin/env node
+// Inspect and manage one authorized private local lesson store (schema v1).
+// Usage:
+//   node lessons.mjs <check|inspect|export> <dir> <scope> <key>
+//   node lessons.mjs <disable|correct|delete> <dir> <scope> <key> <expected-digest> <id> confirm
+// Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
+// on failure emits no stdout and one fixed diagnostic line on stderr.
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const MAX_STORE_BYTES = 1024 * 1024;
+const MAX_JSON_DEPTH = 12;
+const MAX_TEXT_CHARS = 512;
+
+const HEX_32_RE = /^[0-9a-f]{32}$/;
+const HEX_64_RE = /^[0-9a-f]{64}$/;
+const CANONICAL_INT_RE = /^-?(?:0|[1-9][0-9]*)$/;
+const DATE_YYYY_MM_DD_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const SCOPES = new Set(['project', 'personal', 'framework']);
+const CATEGORIES = new Set([
+  'finding',
+  'diagnosis',
+  'scenario',
+  'ci',
+  'correction',
+  'solution',
+  'decision',
+  'benchmark',
+]);
+const APPLICABILITY_TAGS = new Set([
+  'spec',
+  'plan',
+  'build',
+  'review',
+  'diagnose',
+  'verify',
+]);
+const STATUSES = new Set([
+  'Candidate',
+  'Verified',
+  'Active',
+  'Stale',
+  'Superseded',
+]);
+
+const STORE_KEYS = ['version', 'scope', 'key', 'lessons'];
+const EDIT_KEYS = ['category', 'problem', 'cause', 'prevention', 'applicability'];
+const LESSON_KEYS = [
+  'id',
+  'category',
+  'problem',
+  'cause',
+  'prevention',
+  'applicability',
+  'sources',
+  'occurrences',
+  'status',
+  'verifiedOn',
+  'disabled',
+  'supersedes',
+];
+
+const CONTROL_CHAR_RE = /[\x00-\x1F\x7F-\x9F\u2028\u2029]/;
+const SENSITIVE_PATTERNS = [
+  // URLs and URIs
+  /\b(?:https?|ftp|ftps|ssh|git|file|ws|wss|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp|ldap|ldaps|s3|gs):\/\//i,
+  /\b(?:mailto|data):[^\s]+/i,
+  /\bwww\.[a-z0-9-]+\.[a-z]{2,}/i,
+  // POSIX and Windows absolute paths and home-relative paths
+  /(?:^|[\s"'(\[{=,:])\/(?:home|Users|root|etc|var|tmp|usr|opt|proc|sys|dev|mnt|media|srv|bin|sbin|lib|private|Volumes|Applications|Library|System)\b/,
+  /(?:^|[\s"'(\[{=,:])\/[A-Za-z0-9._-]+\/[A-Za-z0-9._/-]+/,
+  /(?:^|[\s"'(\[{=,:])~\/[A-Za-z0-9._-]/,
+  /(?:^|[\s"'(\[{=,:])[A-Za-z]:[\\/][^\s"'`]+/,
+  /(?:^|[\s"'(\[{=,:])\\\\[A-Za-z0-9._-]+\\[^\s"'`]+/,
+  // Key blocks and common credential tokens
+  /-----BEGIN [A-Z0-9 ]+-----/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
+  /\bsk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}\b|\bAKIA[0-9A-Z]{16}\b|\bASIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}\b|\bAIza[0-9A-Za-z_-]{35}\b|\bnpm_[A-Za-z0-9]{20,}\b|\bpypi-[A-Za-z0-9_-]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/,
+  /\b(?:Authorization\s*:\s*)?(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}\b/i,
+  /\b(?:password|passwd|pwd|secret|client_secret|access_token|refresh_token|auth_token|token|api[_-]?key|private[_-]?key|session[_-]?key|cookie|credential|aws_secret_access_key)["']?\s*[:=]\s*["']?[^\s"'`]{4,}/i,
+  // Private hosts and email addresses
+  /\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b/,
+  /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|corp|lan|local)\b/i,
+  /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\b/,
+  // Raw transcript markers
+  /^(?:User|Assistant|System|Human|AI|Developer|Tool|Agent)\s*:/i,
+  /\b(?:User|Human)\s*:.*\b(?:Assistant|AI|Agent)\s*:/i,
+  /\[(?:USER|ASSISTANT|SYSTEM|HUMAN|TOOL_USE|TOOL_RESULT)\]/i,
+  /<(?:user_request|system|assistant|human|tool_call|tool_response|transcript)\b/i,
+  /\b(?:BEGIN|START)\s+(?:RAW\s+)?TRANSCRIPT\b/i,
+];
+
+class CliError extends Error {
+  constructor(exitCode, diagnostic) {
+    super(diagnostic);
+    this.exitCode = exitCode;
+    this.diagnostic = diagnostic;
+  }
+}
+
+function sha256Hex(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function assertSupportedPlatform() {
+  if (
+    process.platform === 'win32' ||
+    typeof process.getuid !== 'function' ||
+    typeof fs.constants.O_NOFOLLOW !== 'number'
+  ) {
+    throw new CliError(4, 'private store unsupported');
+  }
+  const uid = process.getuid();
+  if (typeof uid !== 'number' || !Number.isInteger(uid) || uid < 0) {
+    throw new CliError(4, 'private store unsupported');
+  }
+  return BigInt(uid);
+}
+
+function hasLoneSurrogate(str) {
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= str.length) return true;
+      const next = str.charCodeAt(i + 1);
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function parseStrictJson(rawBytes) {
+  if (rawBytes.length === 0 || rawBytes.length > MAX_STORE_BYTES) {
+    throw new CliError(2, 'invalid');
+  }
+  // Reject UTF-8 BOM
+  if (
+    rawBytes.length >= 3 &&
+    rawBytes[0] === 0xef &&
+    rawBytes[1] === 0xbb &&
+    rawBytes[2] === 0xbf
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(rawBytes);
+  } catch {
+    throw new CliError(2, 'invalid');
+  }
+  if (hasLoneSurrogate(text)) {
+    throw new CliError(2, 'invalid');
+  }
+
+  let pos = 0;
+  const len = text.length;
+  const numberMeta = new WeakMap();
+
+  function skipWs() {
+    while (pos < len) {
+      const ch = text.charCodeAt(pos);
+      if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) {
+        pos += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  function parseHex4() {
+    if (pos + 4 > len) throw new CliError(2, 'invalid');
+    let val = 0;
+    for (let i = 0; i < 4; i += 1) {
+      const c = text.charCodeAt(pos + i);
+      let d;
+      if (c >= 0x30 && c <= 0x39) d = c - 0x30;
+      else if (c >= 0x41 && c <= 0x46) d = c - 0x41 + 10;
+      else if (c >= 0x61 && c <= 0x66) d = c - 0x61 + 10;
+      else throw new CliError(2, 'invalid');
+      val = (val << 4) | d;
+    }
+    pos += 4;
+    return val;
+  }
+
+  function parseString() {
+    if (text.charCodeAt(pos) !== 0x22) throw new CliError(2, 'invalid');
+    pos += 1;
+    let out = '';
+    while (pos < len) {
+      const ch = text.charCodeAt(pos);
+      if (ch === 0x22) {
+        pos += 1;
+        return out;
+      }
+      if (ch < 0x20) {
+        throw new CliError(2, 'invalid');
+      }
+      if (ch === 0x5c) {
+        pos += 1;
+        if (pos >= len) throw new CliError(2, 'invalid');
+        const esc = text.charCodeAt(pos);
+        pos += 1;
+        switch (esc) {
+          case 0x22: out += '"'; break;
+          case 0x5c: out += '\\'; break;
+          case 0x2f: out += '/'; break;
+          case 0x62: out += '\b'; break;
+          case 0x66: out += '\f'; break;
+          case 0x6e: out += '\n'; break;
+          case 0x72: out += '\r'; break;
+          case 0x74: out += '\t'; break;
+          case 0x75: {
+            const u1 = parseHex4();
+            if (u1 >= 0xd800 && u1 <= 0xdbff) {
+              if (pos + 2 > len || text.charCodeAt(pos) !== 0x5c || text.charCodeAt(pos + 1) !== 0x75) {
+                throw new CliError(2, 'invalid');
+              }
+              pos += 2;
+              const u2 = parseHex4();
+              if (u2 < 0xdc00 || u2 > 0xdfff) {
+                throw new CliError(2, 'invalid');
+              }
+              const cp = 0x10000 + ((u1 - 0xd800) << 10) + (u2 - 0xdc00);
+              out += String.fromCodePoint(cp);
+            } else if (u1 >= 0xdc00 && u1 <= 0xdfff) {
+              throw new CliError(2, 'invalid');
+            } else {
+              out += String.fromCharCode(u1);
+            }
+            break;
+          }
+          default:
+            throw new CliError(2, 'invalid');
+        }
+      } else {
+        out += text[pos];
+        pos += 1;
+      }
+    }
+    throw new CliError(2, 'invalid');
+  }
+
+  function parseNumber() {
+    const start = pos;
+    if (text.charCodeAt(pos) === 0x2d) pos += 1;
+    if (pos >= len) throw new CliError(2, 'invalid');
+    if (text.charCodeAt(pos) === 0x30) {
+      pos += 1;
+    } else if (text.charCodeAt(pos) >= 0x31 && text.charCodeAt(pos) <= 0x39) {
+      pos += 1;
+      while (pos < len && text.charCodeAt(pos) >= 0x30 && text.charCodeAt(pos) <= 0x39) pos += 1;
+    } else {
+      throw new CliError(2, 'invalid');
+    }
+    if (pos < len && text.charCodeAt(pos) === 0x2e) {
+      pos += 1;
+      if (pos >= len || text.charCodeAt(pos) < 0x30 || text.charCodeAt(pos) > 0x39) {
+        throw new CliError(2, 'invalid');
+      }
+      while (pos < len && text.charCodeAt(pos) >= 0x30 && text.charCodeAt(pos) <= 0x39) pos += 1;
+    }
+    if (pos < len && (text.charCodeAt(pos) === 0x65 || text.charCodeAt(pos) === 0x45)) {
+      pos += 1;
+      if (pos < len && (text.charCodeAt(pos) === 0x2b || text.charCodeAt(pos) === 0x2d)) pos += 1;
+      if (pos >= len || text.charCodeAt(pos) < 0x30 || text.charCodeAt(pos) > 0x39) {
+        throw new CliError(2, 'invalid');
+      }
+      while (pos < len && text.charCodeAt(pos) >= 0x30 && text.charCodeAt(pos) <= 0x39) pos += 1;
+    }
+    const raw = text.slice(start, pos);
+    const num = Number(raw);
+    if (!Number.isFinite(num)) throw new CliError(2, 'invalid');
+    return { value: num, raw };
+  }
+
+  function parseObject(depth) {
+    if (depth > MAX_JSON_DEPTH) throw new CliError(2, 'invalid');
+    pos += 1; // '{'
+    skipWs();
+    const obj = {};
+    const seen = new Set();
+    const numMap = new Map();
+    numberMeta.set(obj, numMap);
+    if (pos < len && text.charCodeAt(pos) === 0x7d) {
+      pos += 1;
+      return obj;
+    }
+    while (true) {
+      skipWs();
+      if (pos >= len || text.charCodeAt(pos) !== 0x22) throw new CliError(2, 'invalid');
+      const key = parseString();
+      if (seen.has(key)) throw new CliError(2, 'invalid');
+      seen.add(key);
+      skipWs();
+      if (pos >= len || text.charCodeAt(pos) !== 0x3a) throw new CliError(2, 'invalid');
+      pos += 1;
+      skipWs();
+      const parsed = parseValue(depth);
+      if (parsed.rawNumber !== null) {
+        numMap.set(key, parsed.rawNumber);
+      }
+      Object.defineProperty(obj, key, {
+        value: parsed.value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      skipWs();
+      if (pos >= len) throw new CliError(2, 'invalid');
+      const next = text.charCodeAt(pos);
+      if (next === 0x7d) {
+        pos += 1;
+        return obj;
+      }
+      if (next !== 0x2c) throw new CliError(2, 'invalid');
+      pos += 1;
+    }
+  }
+
+  function parseArray(depth) {
+    if (depth > MAX_JSON_DEPTH) throw new CliError(2, 'invalid');
+    pos += 1; // '['
+    skipWs();
+    const arr = [];
+    const numMap = new Map();
+    numberMeta.set(arr, numMap);
+    if (pos < len && text.charCodeAt(pos) === 0x5d) {
+      pos += 1;
+      return arr;
+    }
+    let idx = 0;
+    while (true) {
+      skipWs();
+      const parsed = parseValue(depth);
+      if (parsed.rawNumber !== null) {
+        numMap.set(idx, parsed.rawNumber);
+      }
+      arr.push(parsed.value);
+      idx += 1;
+      skipWs();
+      if (pos >= len) throw new CliError(2, 'invalid');
+      const next = text.charCodeAt(pos);
+      if (next === 0x5d) {
+        pos += 1;
+        return arr;
+      }
+      if (next !== 0x2c) throw new CliError(2, 'invalid');
+      pos += 1;
+    }
+  }
+
+  function parseValue(depth) {
+    skipWs();
+    if (pos >= len) throw new CliError(2, 'invalid');
+    const ch = text.charCodeAt(pos);
+    if (ch === 0x7b) return { value: parseObject(depth + 1), rawNumber: null };
+    if (ch === 0x5b) return { value: parseArray(depth + 1), rawNumber: null };
+    if (ch === 0x22) return { value: parseString(), rawNumber: null };
+    if (ch === 0x74 && text.startsWith('true', pos)) {
+      pos += 4;
+      return { value: true, rawNumber: null };
+    }
+    if (ch === 0x66 && text.startsWith('false', pos)) {
+      pos += 5;
+      return { value: false, rawNumber: null };
+    }
+    if (ch === 0x6e && text.startsWith('null', pos)) {
+      pos += 4;
+      return { value: null, rawNumber: null };
+    }
+    if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
+      const n = parseNumber();
+      return { value: n.value, rawNumber: n.raw };
+    }
+    throw new CliError(2, 'invalid');
+  }
+
+  const root = parseValue(0);
+  skipWs();
+  if (pos !== len) throw new CliError(2, 'invalid');
+  return { value: root.value, numberMeta };
+}
+
+function isPlainObject(v) {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function assertExactKeys(obj, expectedKeys) {
+  const keys = Object.keys(obj);
+  if (keys.length !== expectedKeys.length) {
+    throw new CliError(2, 'invalid');
+  }
+  for (const k of expectedKeys) {
+    if (!Object.hasOwn(obj, k)) {
+      throw new CliError(2, 'invalid');
+    }
+  }
+}
+
+function assertCanonicalInteger(obj, prop, numberMeta) {
+  if (!Object.hasOwn(obj, prop)) throw new CliError(2, 'invalid');
+  const val = obj[prop];
+  const raw = numberMeta.get(obj)?.get(prop);
+  if (
+    typeof val !== 'number' ||
+    !Number.isSafeInteger(val) ||
+    typeof raw !== 'string' ||
+    raw === '-0' ||
+    !CANONICAL_INT_RE.test(raw) ||
+    String(val) !== raw
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  return val;
+}
+
+function isSensitiveText(str) {
+  if (CONTROL_CHAR_RE.test(str)) return true;
+  for (const re of SENSITIVE_PATTERNS) {
+    if (re.test(str)) return true;
+  }
+  return false;
+}
+
+function validateLessonText(val) {
+  if (typeof val !== 'string') throw new CliError(2, 'invalid');
+  if (val.length === 0 || val.trim() !== val) throw new CliError(2, 'invalid');
+  if (hasLoneSurrogate(val)) throw new CliError(2, 'invalid');
+  if ([...val].length > MAX_TEXT_CHARS) throw new CliError(2, 'invalid');
+  if (isSensitiveText(val)) throw new CliError(2, 'invalid');
+}
+
+function validateUtcDateNotFuture(val) {
+  if (typeof val !== 'string') throw new CliError(2, 'invalid');
+  const m = DATE_YYYY_MM_DD_RE.exec(val);
+  if (!m) throw new CliError(2, 'invalid');
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== mo - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  if (val > todayUtc) {
+    throw new CliError(2, 'invalid');
+  }
+}
+
+function validateApplicability(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) throw new CliError(2, 'invalid');
+  for (let i = 0; i < arr.length; i += 1) {
+    const tag = arr[i];
+    if (typeof tag !== 'string' || !APPLICABILITY_TAGS.has(tag)) {
+      throw new CliError(2, 'invalid');
+    }
+    if (i > 0 && !(arr[i - 1] < tag)) {
+      throw new CliError(2, 'invalid');
+    }
+  }
+}
+
+function validateStoreDocument(doc, numberMeta, expectedScope, expectedKey) {
+  if (!isPlainObject(doc)) throw new CliError(2, 'invalid');
+
+  // Version check runs first after strict JSON parsing, before v1 key checks,
+  // even when future fields are present.
+  const version = assertCanonicalInteger(doc, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+
+  assertExactKeys(doc, STORE_KEYS);
+
+  if (typeof doc.scope !== 'string' || !SCOPES.has(doc.scope) || doc.scope !== expectedScope) {
+    throw new CliError(2, 'invalid');
+  }
+  if (typeof doc.key !== 'string' || !HEX_32_RE.test(doc.key) || doc.key !== expectedKey) {
+    throw new CliError(2, 'invalid');
+  }
+  if (!Array.isArray(doc.lessons)) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const ids = new Set();
+  const supersedesMap = new Map();
+
+  for (const lesson of doc.lessons) {
+    if (!isPlainObject(lesson)) throw new CliError(2, 'invalid');
+    assertExactKeys(lesson, LESSON_KEYS);
+
+    if (typeof lesson.id !== 'string' || !HEX_32_RE.test(lesson.id)) {
+      throw new CliError(2, 'invalid');
+    }
+    if (ids.has(lesson.id)) {
+      throw new CliError(2, 'invalid');
+    }
+    ids.add(lesson.id);
+
+    if (typeof lesson.category !== 'string' || !CATEGORIES.has(lesson.category)) {
+      throw new CliError(2, 'invalid');
+    }
+    validateLessonText(lesson.problem);
+    validateLessonText(lesson.cause);
+    validateLessonText(lesson.prevention);
+    validateApplicability(lesson.applicability);
+
+    if (!Array.isArray(lesson.sources)) throw new CliError(2, 'invalid');
+    const seenSources = new Set();
+    for (const src of lesson.sources) {
+      if (typeof src !== 'string' || !HEX_32_RE.test(src) || seenSources.has(src)) {
+        throw new CliError(2, 'invalid');
+      }
+      seenSources.add(src);
+    }
+
+    const occurrences = assertCanonicalInteger(lesson, 'occurrences', numberMeta);
+    if (occurrences < 0 || occurrences !== lesson.sources.length) {
+      throw new CliError(2, 'invalid');
+    }
+
+    if (typeof lesson.status !== 'string' || !STATUSES.has(lesson.status)) {
+      throw new CliError(2, 'invalid');
+    }
+
+    if (lesson.verifiedOn !== null) {
+      validateUtcDateNotFuture(lesson.verifiedOn);
+      if (lesson.sources.length === 0) {
+        throw new CliError(2, 'invalid');
+      }
+    }
+
+    if (lesson.status === 'Verified' || lesson.status === 'Active') {
+      if (lesson.sources.length === 0 || lesson.verifiedOn === null) {
+        throw new CliError(2, 'invalid');
+      }
+    }
+
+    if (typeof lesson.disabled !== 'boolean') {
+      throw new CliError(2, 'invalid');
+    }
+
+    if (lesson.supersedes !== null) {
+      if (typeof lesson.supersedes !== 'string' || !HEX_32_RE.test(lesson.supersedes)) {
+        throw new CliError(2, 'invalid');
+      }
+      if (lesson.supersedes === lesson.id) {
+        throw new CliError(2, 'invalid');
+      }
+      supersedesMap.set(lesson.id, lesson.supersedes);
+    }
+  }
+
+  // Reject any cycle in supersedes links; missing superseded prior IDs after deletion are allowed.
+  const state = new Map(); // 1 = visiting, 2 = visited
+  for (const id of ids) {
+    if (state.get(id) === 2) continue;
+    let cur = id;
+    const trail = [];
+    while (cur !== undefined && ids.has(cur)) {
+      const s = state.get(cur);
+      if (s === 1) throw new CliError(2, 'invalid');
+      if (s === 2) break;
+      state.set(cur, 1);
+      trail.push(cur);
+      cur = supersedesMap.get(cur);
+    }
+    for (const node of trail) {
+      state.set(node, 2);
+    }
+  }
+
+  return doc;
+}
+
+function recheckOutputSensitivity(store) {
+  for (const lesson of store.lessons) {
+    validateLessonText(lesson.problem);
+    validateLessonText(lesson.cause);
+    validateLessonText(lesson.prevention);
+  }
+}
+
+function assertOutsideGit(checkDir) {
+  let cur = checkDir;
+  while (true) {
+    try {
+      fs.lstatSync(path.join(cur, '.git'));
+      throw new CliError(2, 'invalid');
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      if (err && typeof err === 'object' && err.code !== 'ENOENT') {
+        throw new CliError(4, 'io error');
+      }
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+
+  const sanitizedEnv = {
+    PATH: process.env.PATH ?? '',
+    LC_ALL: 'C',
+    LANG: 'C',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_DISCOVERY_ACROSS_FILESYSTEM: '1',
+  };
+
+  const res = spawnSync(
+    'git',
+    ['-C', checkDir, 'rev-parse', '--is-inside-work-tree', '--is-inside-git-dir', '--is-bare-repository'],
+    {
+      env: sanitizedEnv,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+
+  if (res.error || res.signal) {
+    throw new CliError(4, 'io error');
+  }
+  if (res.status === 0) {
+    throw new CliError(2, 'invalid');
+  }
+  if (res.status === 128 && /not a git repository/i.test(res.stderr ?? '')) {
+    return;
+  }
+  // Uncertain Git state fails closed.
+  throw new CliError(2, 'invalid');
+}
+
+function validateCanonicalDirPath(dir) {
+  if (
+    typeof dir !== 'string' ||
+    dir.length < 2 ||
+    !dir.startsWith('/') ||
+    dir.includes('\0') ||
+    CONTROL_CHAR_RE.test(dir) ||
+    dir.endsWith('/') ||
+    path.posix.normalize(dir) !== dir
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+}
+
+function assertPrivateDirectory(dir, expectedUid) {
+  validateCanonicalDirPath(dir);
+  const parts = dir.split('/').filter(Boolean);
+  let cur = '/';
+  let deepestExisting = '/';
+  let leafLst = null;
+
+  for (let i = 0; i < parts.length; i += 1) {
+    cur = cur === '/' ? `/${parts[i]}` : `${cur}/${parts[i]}`;
+    let lst;
+    try {
+      lst = fs.lstatSync(cur, { bigint: true });
+    } catch (err) {
+      if (err && typeof err === 'object' && err.code === 'ENOENT') {
+        assertOutsideGit(deepestExisting);
+        throw new CliError(1, 'no store');
+      }
+      if (err && typeof err === 'object' && err.code === 'ENOTDIR') {
+        throw new CliError(2, 'invalid');
+      }
+      if (err && typeof err === 'object' && (err.code === 'EOPNOTSUPP' || err.code === 'ENOSYS')) {
+        throw new CliError(4, 'private store unsupported');
+      }
+      throw new CliError(4, 'io error');
+    }
+    if (lst.isSymbolicLink() || !lst.isDirectory()) {
+      throw new CliError(2, 'invalid');
+    }
+    deepestExisting = cur;
+    if (i === parts.length - 1) {
+      leafLst = lst;
+    }
+  }
+
+  let realDir;
+  try {
+    realDir = fs.realpathSync(dir);
+  } catch {
+    throw new CliError(4, 'io error');
+  }
+  if (realDir !== dir) {
+    throw new CliError(2, 'invalid');
+  }
+
+  if (typeof leafLst.uid !== 'bigint' || typeof leafLst.mode !== 'bigint') {
+    throw new CliError(4, 'private store unsupported');
+  }
+
+  const dirFlags =
+    fs.constants.O_RDONLY |
+    (fs.constants.O_DIRECTORY ?? 0) |
+    fs.constants.O_NOFOLLOW;
+  let dirFd;
+  try {
+    dirFd = fs.openSync(dir, dirFlags);
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    if (err && typeof err === 'object' && (err.code === 'ELOOP' || err.code === 'ENOTDIR')) {
+      throw new CliError(2, 'invalid');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  try {
+    const dirSt = fs.fstatSync(dirFd, { bigint: true });
+    if (typeof dirSt.uid !== 'bigint' || typeof dirSt.mode !== 'bigint') {
+      throw new CliError(4, 'private store unsupported');
+    }
+    if (dirSt.dev !== leafLst.dev || dirSt.ino !== leafLst.ino) {
+      throw new CliError(3, 'conflict');
+    }
+    if (
+      !dirSt.isDirectory() ||
+      dirSt.uid !== expectedUid ||
+      (Number(dirSt.mode) & 0o7777) !== 0o700
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+  } finally {
+    fs.closeSync(dirFd);
+  }
+
+  assertOutsideGit(dir);
+}
+
+function assertNoWriterArtifacts(storePath) {
+  for (const suffix of ['.lock', '.stage']) {
+    const p = `${storePath}${suffix}`;
+    try {
+      fs.lstatSync(p, { bigint: true });
+      throw new CliError(3, 'conflict');
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      if (err && typeof err === 'object' && err.code === 'ENOENT') {
+        continue;
+      }
+      throw new CliError(4, 'io error');
+    }
+  }
+}
+
+function readCommittedStoreBytes(storePath, expectedUid) {
+  let lst;
+  try {
+    lst = fs.lstatSync(storePath, { bigint: true });
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    throw new CliError(4, 'io error');
+  }
+  if (typeof lst.uid !== 'bigint' || typeof lst.mode !== 'bigint') {
+    throw new CliError(4, 'private store unsupported');
+  }
+  if (
+    lst.isSymbolicLink() ||
+    !lst.isFile() ||
+    lst.nlink !== 1n ||
+    lst.uid !== expectedUid ||
+    (Number(lst.mode) & 0o7777) !== 0o600 ||
+    lst.size > BigInt(MAX_STORE_BYTES)
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  let fd;
+  try {
+    fd = fs.openSync(storePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    if (err && typeof err === 'object' && err.code === 'ELOOP') {
+      throw new CliError(2, 'invalid');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  try {
+    const st = fs.fstatSync(fd, { bigint: true });
+    if (typeof st.uid !== 'bigint' || typeof st.mode !== 'bigint') {
+      throw new CliError(4, 'private store unsupported');
+    }
+    if (st.dev !== lst.dev || st.ino !== lst.ino) {
+      throw new CliError(3, 'conflict');
+    }
+    if (
+      !st.isFile() ||
+      st.nlink !== 1n ||
+      st.uid !== expectedUid ||
+      (Number(st.mode) & 0o7777) !== 0o600 ||
+      st.size > BigInt(MAX_STORE_BYTES)
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+
+    const chunks = [];
+    let total = 0;
+    const buf = Buffer.allocUnsafe(65536);
+    while (true) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) break;
+      total += n;
+      if (total > MAX_STORE_BYTES) {
+        throw new CliError(2, 'invalid');
+      }
+      chunks.push(Buffer.from(buf.subarray(0, n)));
+    }
+    const bytes = Buffer.concat(chunks, total);
+    return { bytes, stat: st, digest: sha256Hex(bytes) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function verifyUnchangedAfterRead(storePath, beforeStat, byteLen) {
+  assertNoWriterArtifacts(storePath);
+  let after;
+  try {
+    after = fs.lstatSync(storePath, { bigint: true });
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(3, 'conflict');
+    }
+    throw new CliError(4, 'io error');
+  }
+  if (
+    after.dev !== beforeStat.dev ||
+    after.ino !== beforeStat.ino ||
+    after.size !== BigInt(byteLen) ||
+    after.mtimeNs !== beforeStat.mtimeNs
+  ) {
+    throw new CliError(3, 'conflict');
+  }
+}
+
+function handleReadOperation(operation, dir, scope, key, expectedUid) {
+  if (!SCOPES.has(scope) || !HEX_32_RE.test(key)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  const storePath = path.posix.join(dir, `${scope}-${key}.json`);
+
+  assertNoWriterArtifacts(storePath);
+  const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+  const { value, numberMeta } = parseStrictJson(bytes);
+  const store = validateStoreDocument(value, numberMeta, scope, key);
+  recheckOutputSensitivity(store);
+  verifyUnchangedAfterRead(storePath, stat, bytes.length);
+
+  if (operation === 'check') {
+    return { status: 'ok', digest, count: store.lessons.length };
+  }
+  return { status: 'ok', digest, store };
+}
+
+function readStdinBounded() {
+  const chunks = [];
+  let total = 0;
+  const buf = Buffer.allocUnsafe(65536);
+  while (true) {
+    let n;
+    try {
+      n = fs.readSync(0, buf, 0, buf.length, null);
+    } catch (err) {
+      if (err && typeof err === 'object' && err.code === 'EAGAIN') {
+        continue;
+      }
+      throw new CliError(4, 'io error');
+    }
+    if (n === 0) break;
+    total += n;
+    if (total > MAX_STORE_BYTES) {
+      throw new CliError(2, 'invalid');
+    }
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+function parseCorrectPayload(rawBytes) {
+  const { value } = parseStrictJson(rawBytes);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  assertExactKeys(value, EDIT_KEYS);
+  if (typeof value.category !== 'string' || !CATEGORIES.has(value.category)) {
+    throw new CliError(2, 'invalid');
+  }
+  validateLessonText(value.problem);
+  validateLessonText(value.cause);
+  validateLessonText(value.prevention);
+  validateApplicability(value.applicability);
+  return {
+    category: value.category,
+    problem: value.problem,
+    cause: value.cause,
+    prevention: value.prevention,
+    applicability: [...value.applicability],
+  };
+}
+
+function sameIdentity(stat, identity) {
+  return Boolean(
+    identity &&
+    !stat.isSymbolicLink() &&
+    stat.dev === identity.dev &&
+    stat.ino === identity.ino,
+  );
+}
+
+function unlinkIfOwned(filePath, identity) {
+  if (!identity) return;
+  try {
+    const lst = fs.lstatSync(filePath, { bigint: true });
+    if (sameIdentity(lst, identity)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // Best-effort cleanup of proven owned artifact only.
+  }
+}
+
+function acquireExclusiveLock(lockPath, expectedUid) {
+  const flags =
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    fs.constants.O_WRONLY |
+    fs.constants.O_NOFOLLOW;
+  let fd;
+  try {
+    fd = fs.openSync(lockPath, flags, 0o600);
+  } catch (err) {
+    if (err && typeof err === 'object' && (err.code === 'EEXIST' || err.code === 'ELOOP')) {
+      throw new CliError(3, 'conflict');
+    }
+    throw new CliError(4, 'io error');
+  }
+  let identity = null;
+  try {
+    let st = fs.fstatSync(fd, { bigint: true });
+    if (st.isFile() && typeof st.dev === 'bigint' && typeof st.ino === 'bigint') {
+      identity = { dev: st.dev, ino: st.ino };
+    }
+    if (typeof st.uid !== 'bigint' || typeof st.mode !== 'bigint') {
+      throw new CliError(4, 'private store unsupported');
+    }
+    if ((Number(st.mode) & 0o7777) !== 0o600) {
+      fs.fchmodSync(fd, 0o600);
+      st = fs.fstatSync(fd, { bigint: true });
+    }
+    if (
+      !identity ||
+      st.dev !== identity.dev ||
+      st.ino !== identity.ino ||
+      !st.isFile() ||
+      st.nlink !== 1n ||
+      st.uid !== expectedUid ||
+      (Number(st.mode) & 0o7777) !== 0o600
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+    const meta = JSON.stringify({
+      pid: process.pid,
+      nonce: crypto.randomBytes(16).toString('hex'),
+    }) + '\n';
+    fs.writeFileSync(fd, meta, 'utf8');
+    fs.fsyncSync(fd);
+    const toClose = fd;
+    fd = null;
+    fs.closeSync(toClose);
+    return identity;
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close error during failure cleanup.
+      }
+      fd = null;
+    }
+    unlinkIfOwned(lockPath, identity);
+    if (err instanceof CliError) throw err;
+    throw new CliError(4, 'io error');
+  }
+}
+
+function writeExclusiveStage(stagePath, payloadBytes, expectedUid) {
+  const flags =
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    fs.constants.O_WRONLY |
+    fs.constants.O_NOFOLLOW;
+  let fd;
+  try {
+    fd = fs.openSync(stagePath, flags, 0o600);
+  } catch (err) {
+    if (err && typeof err === 'object' && (err.code === 'EEXIST' || err.code === 'ELOOP')) {
+      throw new CliError(3, 'conflict');
+    }
+    throw new CliError(4, 'io error');
+  }
+  let identity = null;
+  try {
+    let st = fs.fstatSync(fd, { bigint: true });
+    if (st.isFile() && typeof st.dev === 'bigint' && typeof st.ino === 'bigint') {
+      identity = { dev: st.dev, ino: st.ino };
+    }
+    if (typeof st.uid !== 'bigint' || typeof st.mode !== 'bigint') {
+      throw new CliError(4, 'private store unsupported');
+    }
+    if ((Number(st.mode) & 0o7777) !== 0o600) {
+      fs.fchmodSync(fd, 0o600);
+      st = fs.fstatSync(fd, { bigint: true });
+    }
+    if (
+      !identity ||
+      st.dev !== identity.dev ||
+      st.ino !== identity.ino ||
+      !st.isFile() ||
+      st.nlink !== 1n ||
+      st.uid !== expectedUid ||
+      (Number(st.mode) & 0o7777) !== 0o600
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+    let offset = 0;
+    while (offset < payloadBytes.length) {
+      const written = fs.writeSync(fd, payloadBytes, offset, payloadBytes.length - offset);
+      if (written <= 0) throw new CliError(4, 'io error');
+      offset += written;
+    }
+    fs.fsyncSync(fd);
+    const toClose = fd;
+    fd = null;
+    fs.closeSync(toClose);
+    return identity;
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close error during failure cleanup.
+      }
+      fd = null;
+    }
+    unlinkIfOwned(stagePath, identity);
+    if (err instanceof CliError) throw err;
+    throw new CliError(4, 'io error');
+  }
+}
+
+function fsyncDirectory(dir) {
+  const flags =
+    fs.constants.O_RDONLY |
+    (fs.constants.O_DIRECTORY ?? 0) |
+    fs.constants.O_NOFOLLOW;
+  let fd;
+  try {
+    fd = fs.openSync(dir, flags);
+  } catch {
+    throw new CliError(4, 'io error');
+  }
+  try {
+    fs.fsyncSync(fd);
+  } catch {
+    throw new CliError(4, 'io error');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function generateFreshId(store) {
+  const used = new Set();
+  for (const lesson of store.lessons) {
+    used.add(lesson.id);
+    if (lesson.supersedes !== null) used.add(lesson.supersedes);
+    for (const src of lesson.sources) used.add(src);
+  }
+  for (let attempt = 0; attempt < 64; attempt += 1) {
+    const candidate = crypto.randomBytes(16).toString('hex');
+    if (!used.has(candidate)) return candidate;
+  }
+  throw new CliError(4, 'io error');
+}
+
+function handleWriteOperation(operation, dir, scope, key, expectedDigest, targetId, confirmToken, expectedUid) {
+  if (
+    !SCOPES.has(scope) ||
+    !HEX_32_RE.test(key) ||
+    !HEX_64_RE.test(expectedDigest) ||
+    !HEX_32_RE.test(targetId) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  let editPayload = null;
+  if (operation === 'correct') {
+    const rawStdin = readStdinBounded();
+    editPayload = parseCorrectPayload(rawStdin);
+  }
+
+  assertPrivateDirectory(dir, expectedUid);
+  const storePath = path.posix.join(dir, `${scope}-${key}.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+
+  assertNoWriterArtifacts(storePath);
+
+  // Confirm target exists before creating a lock so missing stores never leave lock artifacts.
+  try {
+    const preLst = fs.lstatSync(storePath, { bigint: true });
+    if (
+      preLst.isSymbolicLink() ||
+      !preLst.isFile() ||
+      preLst.nlink !== 1n ||
+      preLst.uid !== expectedUid ||
+      (Number(preLst.mode) & 0o7777) !== 0o600 ||
+      preLst.size > BigInt(MAX_STORE_BYTES)
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  let lockIdentity = acquireExclusiveLock(lockPath, expectedUid);
+  let stageIdentity = null;
+  let renamed = false;
+
+  try {
+    // Re-verify stage is absent under our lock.
+    try {
+      fs.lstatSync(stagePath, { bigint: true });
+      throw new CliError(3, 'conflict');
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      if (!(err && typeof err === 'object' && err.code === 'ENOENT')) {
+        throw new CliError(4, 'io error');
+      }
+    }
+
+    const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+    const { value, numberMeta } = parseStrictJson(bytes);
+    const store = validateStoreDocument(value, numberMeta, scope, key);
+
+    if (digest !== expectedDigest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    const targetIndex = store.lessons.findIndex((l) => l.id === targetId);
+    if (targetIndex === -1) {
+      throw new CliError(2, 'invalid');
+    }
+    const target = store.lessons[targetIndex];
+
+    const nextLessons = store.lessons.map((l) => ({
+      ...l,
+      applicability: [...l.applicability],
+      sources: [...l.sources],
+    }));
+
+    if (operation === 'disable') {
+      nextLessons[targetIndex].disabled = true;
+    } else if (operation === 'delete') {
+      nextLessons.splice(targetIndex, 1);
+    } else if (operation === 'correct') {
+      if (target.status === 'Superseded') {
+        throw new CliError(2, 'invalid');
+      }
+      const newId = generateFreshId(store);
+      nextLessons[targetIndex].status = 'Superseded';
+      nextLessons.push({
+        id: newId,
+        category: editPayload.category,
+        problem: editPayload.problem,
+        cause: editPayload.cause,
+        prevention: editPayload.prevention,
+        applicability: [...editPayload.applicability],
+        sources: [],
+        occurrences: 0,
+        status: 'Candidate',
+        verifiedOn: null,
+        disabled: target.disabled,
+        supersedes: target.id,
+      });
+    } else {
+      throw new CliError(2, 'invalid');
+    }
+
+    const nextStore = {
+      version: 1,
+      scope: store.scope,
+      key: store.key,
+      lessons: nextLessons,
+    };
+
+    const payloadBytes = Buffer.from(`${JSON.stringify(nextStore)}\n`, 'utf8');
+    if (payloadBytes.length > MAX_STORE_BYTES) {
+      throw new CliError(2, 'invalid');
+    }
+
+    // Validate complete serialized payload before staging.
+    const reParsed = parseStrictJson(payloadBytes);
+    const reValidated = validateStoreDocument(reParsed.value, reParsed.numberMeta, scope, key);
+    recheckOutputSensitivity(reValidated);
+
+    stageIdentity = writeExclusiveStage(stagePath, payloadBytes, expectedUid);
+
+    // Re-verify committed target, our lock, and our stage immediately before rename.
+    let targetNow;
+    let lockNow;
+    let stageNow;
+    try {
+      targetNow = fs.lstatSync(storePath, { bigint: true });
+      lockNow = fs.lstatSync(lockPath, { bigint: true });
+      stageNow = fs.lstatSync(stagePath, { bigint: true });
+    } catch {
+      throw new CliError(3, 'conflict');
+    }
+    if (
+      targetNow.isSymbolicLink() ||
+      targetNow.dev !== stat.dev ||
+      targetNow.ino !== stat.ino ||
+      targetNow.size !== BigInt(bytes.length) ||
+      targetNow.mtimeNs !== stat.mtimeNs
+    ) {
+      throw new CliError(3, 'conflict');
+    }
+    if (!sameIdentity(lockNow, lockIdentity)) {
+      lockIdentity = null;
+      throw new CliError(3, 'conflict');
+    }
+    if (!sameIdentity(stageNow, stageIdentity)) {
+      stageIdentity = null;
+      throw new CliError(3, 'conflict');
+    }
+
+    try {
+      fs.renameSync(stagePath, storePath);
+    } catch {
+      throw new CliError(4, 'io error');
+    }
+    stageIdentity = null;
+    renamed = true;
+
+    // Post-rename directory fsync and owned lock release; stop cleanly on ambiguity.
+    fsyncDirectory(dir);
+    try {
+      const lockAfter = fs.lstatSync(lockPath, { bigint: true });
+      if (!sameIdentity(lockAfter, lockIdentity)) {
+        lockIdentity = null;
+        throw new CliError(4, 'io error');
+      }
+      fs.unlinkSync(lockPath);
+      lockIdentity = null;
+    } catch (err) {
+      if (err instanceof CliError) throw err;
+      throw new CliError(4, 'io error');
+    }
+
+    return {
+      status: 'ok',
+      digest: sha256Hex(payloadBytes),
+      count: reValidated.lessons.length,
+    };
+  } catch (err) {
+    if (!renamed) {
+      unlinkIfOwned(stagePath, stageIdentity);
+      unlinkIfOwned(lockPath, lockIdentity);
+    }
+    throw err;
+  }
+}
+
+let stdoutFailed = false;
+
+function writeStderrSafe(text) {
+  try {
+    process.stderr.write(text, 'utf8', () => {});
+  } catch {
+    // A failed stderr write must not alter the exit code.
+  }
+}
+
+function handleStdoutError() {
+  process.exitCode = 4;
+  if (stdoutFailed) return;
+  stdoutFailed = true;
+  writeStderrSafe('io error\n');
+}
+
+function writeStdoutSafe(payload) {
+  if (!stdoutFailed) {
+    process.exitCode = 0;
+  }
+  try {
+    process.stdout.write(payload, 'utf8', (err) => {
+      if (err) handleStdoutError();
+    });
+  } catch {
+    handleStdoutError();
+  }
+}
+
+process.stderr.on('error', () => {});
+process.stdout.on('error', handleStdoutError);
+
+function main() {
+  const expectedUid = assertSupportedPlatform();
+  const argv = process.argv.slice(2);
+  const operation = argv[0];
+
+  if (operation === 'check' || operation === 'inspect' || operation === 'export') {
+    if (argv.length !== 4) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleReadOperation(operation, argv[1], argv[2], argv[3], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'disable' || operation === 'correct' || operation === 'delete') {
+    if (argv.length !== 7) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleWriteOperation(
+      operation,
+      argv[1],
+      argv[2],
+      argv[3],
+      argv[4],
+      argv[5],
+      argv[6],
+      expectedUid,
+    );
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  throw new CliError(2, 'invalid');
+}
+
+try {
+  main();
+} catch (err) {
+  if (err instanceof CliError) {
+    process.exitCode = err.exitCode;
+    writeStderrSafe(`${err.diagnostic}\n`);
+  } else {
+    process.exitCode = 4;
+    writeStderrSafe('io error\n');
+  }
+}

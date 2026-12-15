@@ -175,7 +175,7 @@ test('Installable benchmark and routing', () => {
     assert.ok(mdRes.stdout.includes('66.67%'));
     assert.ok(mdRes.stdout.includes('Duplicates: 1'));
 
-    // 2. Three host manifests and both marketplace registries have parity at 29 plugins.
+    // 2. Three host manifests and both marketplace registries have parity at 30 plugins.
     const claudeManifest = readJson(path.join(PLUGIN_DIR, '.claude-plugin/plugin.json'));
     const codexManifest = readJson(path.join(PLUGIN_DIR, '.codex-plugin/plugin.json'));
     const agyManifest = readJson(path.join(PLUGIN_DIR, '.antigravity-plugin/plugin.json'));
@@ -196,8 +196,8 @@ test('Installable benchmark and routing', () => {
 
     const claudeMarket = readJson(path.join(REPO_ROOT, '.claude-plugin/marketplace.json'));
     const codexMarket = readJson(path.join(REPO_ROOT, '.agents/plugins/marketplace.json'));
-    assert.equal(claudeMarket.plugins.length, 29);
-    assert.equal(codexMarket.plugins.length, 29);
+    assert.equal(claudeMarket.plugins.length, 30);
+    assert.equal(codexMarket.plugins.length, 30);
 
     const registeredIds = claudeMarket.plugins.map((p) => p.name).sort();
     assert.deepEqual(codexMarket.plugins.map((p) => p.name).sort(), registeredIds);
@@ -286,7 +286,7 @@ test('Installable benchmark and routing', () => {
       });
       const parsed = JSON.parse(setupRes.stdout);
       const mstackRows = parsed.items.filter((item) => item.id.startsWith('mstack-'));
-      assert.equal(mstackRows.length, 29, `${host}: expected 29 mstack rows`);
+      assert.equal(mstackRows.length, 30, `${host}: expected 30 mstack rows`);
       const benchRow = mstackRows.find((item) => item.id === 'mstack-benchmark');
       assert.ok(benchRow, `${host}: missing mstack-benchmark row`);
       assert.deepEqual([benchRow.tier, benchRow.blocking, benchRow.detail], ['optional', false, 'mstack skill']);
@@ -308,18 +308,18 @@ test('Installable benchmark and routing', () => {
       }
     }
 
-    // 5. Skill-creator host inventories, README and AGENTS reflect 29 skills including mstack-benchmark.
+    // 5. Skill-creator host inventories, README and AGENTS reflect 30 skills including mstack-benchmark.
     for (const hostFile of ['host-claude-code.md', 'host-codex.md', 'host-antigravity.md']) {
       const content = readText(
         path.join(REPO_ROOT, 'plugins/mstack-skill-creator/skills/mstack-skill-creator/references', hostFile)
       );
-      assert.match(content, /twenty-nine/i, `${hostFile} must list twenty-nine mstack skills`);
-      assert.doesNotMatch(content, /twenty-eight/i, `${hostFile} must not say twenty-eight`);
+      assert.match(content, /\bthirty\b/i, `${hostFile} must list thirty mstack skills`);
+      assert.doesNotMatch(content, /twenty-nine/i, `${hostFile} must not say twenty-nine`);
       assert.match(content, /`mstack-benchmark`/, `${hostFile} must list mstack-benchmark`);
     }
 
     const readme = readText(path.join(REPO_ROOT, 'README.md'));
-    assert.match(readme, /all 29 plugins/);
+    assert.match(readme, /all 30 plugins/);
     assert.match(readme, /`mstack-benchmark`/);
     assert.match(readme, /\/plugin install mstack-benchmark@mstack/);
     assert.match(readme, /codex plugin add mstack-benchmark@mstack/);
@@ -333,8 +333,8 @@ test('Installable benchmark and routing', () => {
     // 6. Setup before-yes expectations and every setup scaffold match the exact omissions table in plan.md.
     for (const rel of ['case.yaml', 'graders/01-status-rows.md', 'graders/02-list-shown.md']) {
       const text = readText(path.join(REPO_ROOT, 'plugins/mstack-setup/skills/mstack-setup/evals/antigravity-before-yes', rel));
-      assert.match(text, /\b29\b/, `antigravity-before-yes/${rel} must reference 29 mstack skills`);
-      assert.doesNotMatch(text, /\b28\b/, `antigravity-before-yes/${rel} must not reference 28`);
+      assert.match(text, /\b30\b/, `antigravity-before-yes/${rel} must reference 30 mstack skills`);
+      assert.doesNotMatch(text, /\b29\b/, `antigravity-before-yes/${rel} must not reference 29`);
     }
 
     const setupEvalsDir = path.join(REPO_ROOT, 'plugins/mstack-setup/skills/mstack-setup/evals');

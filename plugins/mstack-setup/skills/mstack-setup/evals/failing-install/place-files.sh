@@ -17,7 +17,7 @@ skill() { mkdir -p "$H/$1"; printf -- "---\nname: x\ndescription: Use when testi
 C=.claude/plugins/cache
 
 
-for s in mstack-best-model-for mstack-receive-review mstack-research mstack-setup mstack-vendors mstack-plan mstack-write-specs mstack-brainstorm mstack-diagnose mstack-backlog-triage mstack-handoff mstack-skill-creator mstack-chief-of-staff mstack-explain-me-better mstack-product-plan mstack-epic mstack-evidence mstack-decisions mstack-auto mstack-write-issue mstack-anonymize mstack-web-ui mstack-resolve-merge-conflicts mstack-sharpen-prompt mstack-build mstack-code-review mstack-verify mstack-benchmark; do skill "$C/mstack/$s/0.1.0/skills/$s"; done
+for s in mstack-best-model-for mstack-receive-review mstack-research mstack-setup mstack-vendors mstack-plan mstack-write-specs mstack-brainstorm mstack-diagnose mstack-backlog-triage mstack-handoff mstack-skill-creator mstack-chief-of-staff mstack-explain-me-better mstack-product-plan mstack-epic mstack-evidence mstack-decisions mstack-auto mstack-write-issue mstack-anonymize mstack-web-ui mstack-resolve-merge-conflicts mstack-sharpen-prompt mstack-build mstack-code-review mstack-verify mstack-benchmark mstack-learn; do skill "$C/mstack/$s/0.1.0/skills/$s"; done
 
 skill "$C/mstack/mstack-find-skills/0.1.0/skills/mstack-find-skills"
 skill ".agents/skills/archify"

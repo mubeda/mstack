@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.20.15"
+    "version": "0.21.0"
   },
   "plugins": [
     {
@@ -100,7 +100,7 @@
     },
     {
       "name": "mstack-skill-creator",
-      "version": "0.3.17",
+      "version": "0.3.18",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-skill-creator"
@@ -152,7 +152,7 @@
     },
     {
       "name": "mstack-setup",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-setup"
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -373,10 +373,23 @@
     },
     {
       "name": "mstack-benchmark",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-benchmark"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    },
+    {
+      "name": "mstack-learn",
+      "version": "0.1.0",
+      "source": {
+        "source": "local",
+        "path": "./plugins/mstack-learn"
       },
       "policy": {
         "installation": "AVAILABLE",
