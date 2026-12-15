@@ -200,17 +200,23 @@ for (const [file, title] of [
   );
 }
 
-// mstack-benchmark ships a byte-identical local copy of mstack-code-review's specialize.mjs as focus-map.mjs.
+// mstack-benchmark (focus-map.mjs) and mstack-build (specialize.mjs) ship byte-identical local copies of mstack-code-review's specialize.mjs.
 {
   const src = resolve(root, 'plugins/mstack-code-review/skills/mstack-code-review/scripts/specialize.mjs');
-  const dst = resolve(root, 'plugins/mstack-benchmark/skills/mstack-benchmark/scripts/focus-map.mjs');
   assert(existsSync(src), 'mstack-code-review: scripts/specialize.mjs is missing');
-  assert(existsSync(dst), 'mstack-benchmark: scripts/focus-map.mjs is missing; copy mstack-code-review\'s scripts/specialize.mjs');
-  assert.equal(
-    Buffer.compare(readFileSync(dst), readFileSync(src)),
-    0,
-    'mstack-benchmark: scripts/focus-map.mjs differs from mstack-code-review/scripts/specialize.mjs; keep byte-identical'
-  );
+  const srcBuf = readFileSync(src);
+  for (const [pkg, rel] of [
+    ['mstack-benchmark', 'scripts/focus-map.mjs'],
+    ['mstack-build', 'scripts/specialize.mjs'],
+  ]) {
+    const dst = resolve(root, `plugins/${pkg}/skills/${pkg}/${rel}`);
+    assert(existsSync(dst), `${pkg}: ${rel} is missing; copy mstack-code-review's scripts/specialize.mjs`);
+    assert.equal(
+      Buffer.compare(readFileSync(dst), srcBuf),
+      0,
+      `${pkg}: ${rel} differs from mstack-code-review/scripts/specialize.mjs; keep byte-identical`
+    );
+  }
 }
 
 // The skills that read code ship the same codegraph steps; each install copies only its own folder.
