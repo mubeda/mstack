@@ -16,6 +16,8 @@
 //   node lessons.mjs retrieval-on <dir> project <key> <root> <expected-retrieval-or-none> <expected-store> confirm
 //   node lessons.mjs retrieval-off <dir> project <key> <expected-retrieval> confirm
 //   node lessons.mjs retrieve <dir> project <key> <root>
+//   node lessons.mjs <mark-stale|reverify-lesson> <dir> project <key> <root> <expected-store-digest> <id> confirm
+//   node lessons.mjs summary
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -99,6 +101,10 @@ const CAPTURE_PROOF_KEYS = [
   'origin',
 ];
 const EDIT_KEYS = ['category', 'problem', 'cause', 'prevention', 'applicability'];
+const REVERIFY_KEYS = ['version', 'verifiedOn', 'proofDigest', 'current', 'verifiedCause'];
+const SUMMARY_KEYS = ['version', 'scope', 'key', 'events'];
+const SUMMARY_EVENT_KEYS = ['id', 'kind'];
+const SUMMARY_KINDS = new Set(['applied', 'new', 'merged', 'stale', 'proposed']);
 const LESSON_KEYS = [
   'id',
   'category',
@@ -189,6 +195,27 @@ function computeAdvisoryDigest(key, lesson) {
       'utf8',
     ),
   );
+}
+
+function computeReverifyReceipt(key, id, expectedStoreDigest, verifiedOn, proofDigest) {
+  return sha256Hex(
+    Buffer.from(
+      JSON.stringify(['mstack-learn-reverify-v1', key, id, expectedStoreDigest, verifiedOn, proofDigest]),
+      'utf8',
+    ),
+  );
+}
+
+function hasSameCauseAmbiguityOrConflict(store, target) {
+  if (target.status === 'Superseded') return false;
+  const targetFp = computeCauseFingerprint(target.category, target.cause);
+  for (const other of store.lessons) {
+    if (other.id === target.id || other.status === 'Superseded') continue;
+    if (computeCauseFingerprint(other.category, other.cause) === targetFp) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function computeLessonConflict(store, target) {
@@ -569,6 +596,18 @@ function isValidUtcDateNotFuture(val) {
 
 function validateUtcDateNotFuture(val) {
   if (!isValidUtcDateNotFuture(val)) {
+    throw new CliError(2, 'invalid');
+  }
+}
+
+function isValidUtcDateToday(val) {
+  if (!isValidUtcDateNotFuture(val)) return false;
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  return val === todayUtc;
+}
+
+function validateUtcDateToday(val) {
+  if (!isValidUtcDateToday(val)) {
     throw new CliError(2, 'invalid');
   }
 }
@@ -2461,6 +2500,269 @@ function handleLessonTransition(
   }
 }
 
+function parseReverifyPayload(rawBytes) {
+  const { value, numberMeta } = parseStrictJson(rawBytes);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  const version = assertCanonicalInteger(value, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+  assertExactKeys(value, REVERIFY_KEYS);
+  validateUtcDateToday(value.verifiedOn);
+  if (typeof value.proofDigest !== 'string' || !HEX_64_RE.test(value.proofDigest)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (value.current !== true || value.verifiedCause !== true) {
+    throw new CliError(2, 'invalid');
+  }
+  return {
+    verifiedOn: value.verifiedOn,
+    proofDigest: value.proofDigest,
+  };
+}
+
+function assertProjectBindings(capturePath, retrievalPath, key, expectedRootDigest, expectedUid) {
+  const captureState = readOptionalConsent(capturePath, key, expectedUid);
+  const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+  if (captureState === null && retrievalState === null) {
+    throw new CliError(3, 'capture unavailable');
+  }
+  if (captureState !== null && captureState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  if (retrievalState !== null && retrievalState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  return { captureState, retrievalState };
+}
+
+function handleLessonMaintenance(
+  operation,
+  dir,
+  scope,
+  key,
+  root,
+  expectedStoreDigest,
+  targetId,
+  confirmToken,
+  expectedUid,
+) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !HEX_64_RE.test(expectedStoreDigest) ||
+    !HEX_32_RE.test(targetId) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const capturePath = path.posix.join(dir, `project-${key}.capture.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  assertProjectBindings(capturePath, retrievalPath, key, expectedRootDigest, expectedUid);
+
+  let reverifyPayload = null;
+  if (operation === 'reverify-lesson') {
+    const rawStdin = readStdinBounded();
+    reverifyPayload = parseReverifyPayload(rawStdin);
+  }
+
+  try {
+    const preLst = fs.lstatSync(storePath, { bigint: true });
+    if (
+      preLst.isSymbolicLink() ||
+      !preLst.isFile() ||
+      preLst.nlink !== 1n ||
+      preLst.uid !== expectedUid ||
+      (Number(preLst.mode) & 0o7777) !== 0o600 ||
+      preLst.size > BigInt(MAX_STORE_BYTES)
+    ) {
+      throw new CliError(2, 'invalid');
+    }
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+    if (err && typeof err === 'object' && err.code === 'ENOENT') {
+      throw new CliError(1, 'no store');
+    }
+    throw new CliError(4, 'io error');
+  }
+
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+    assertProjectBindings(capturePath, retrievalPath, key, expectedRootDigest, expectedUid);
+
+    const { bytes, stat, digest } = readCommittedStoreBytes(storePath, expectedUid);
+    const { value, numberMeta } = parseStrictJson(bytes);
+    const store = validateStoreDocument(value, numberMeta, 'project', key);
+    recheckOutputSensitivity(store);
+
+    if (digest !== expectedStoreDigest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    const targetIndex = store.lessons.findIndex((l) => l.id === targetId);
+    if (targetIndex === -1) {
+      throw new CliError(2, 'invalid');
+    }
+    const target = store.lessons[targetIndex];
+
+    const nextLessons = store.lessons.map((l) => ({
+      ...l,
+      applicability: [...l.applicability],
+      sources: [...l.sources],
+    }));
+
+    let nextState;
+    let receipt = null;
+    if (operation === 'mark-stale') {
+      if (target.disabled === true || (target.status !== 'Active' && target.status !== 'Verified')) {
+        throw new CliError(3, 'lesson conflict');
+      }
+      nextLessons[targetIndex].status = 'Stale';
+      nextState = 'Stale';
+    } else if (operation === 'reverify-lesson') {
+      if (
+        target.disabled === true ||
+        target.status !== 'Stale' ||
+        target.sources.length === 0 ||
+        target.verifiedOn === null ||
+        !isValidUtcDateNotFuture(target.verifiedOn) ||
+        hasSameCauseAmbiguityOrConflict(store, target)
+      ) {
+        throw new CliError(3, 'lesson conflict');
+      }
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      if (reverifyPayload.verifiedOn !== todayUtc || reverifyPayload.verifiedOn < target.verifiedOn) {
+        throw new CliError(2, 'invalid');
+      }
+      nextLessons[targetIndex].status = 'Verified';
+      nextLessons[targetIndex].verifiedOn = reverifyPayload.verifiedOn;
+      nextState = 'Verified';
+      receipt = computeReverifyReceipt(
+        key,
+        targetId,
+        expectedStoreDigest,
+        reverifyPayload.verifiedOn,
+        reverifyPayload.proofDigest,
+      );
+    } else {
+      throw new CliError(2, 'invalid');
+    }
+
+    const nextStore = {
+      version: 1,
+      scope: store.scope,
+      key: store.key,
+      lessons: nextLessons,
+    };
+
+    const payloadBytes = Buffer.from(`${JSON.stringify(nextStore)}\n`, 'utf8');
+    if (payloadBytes.length > MAX_STORE_BYTES) {
+      throw new CliError(2, 'invalid');
+    }
+
+    const reParsed = parseStrictJson(payloadBytes);
+    const reValidated = validateStoreDocument(reParsed.value, reParsed.numberMeta, 'project', key);
+    recheckOutputSensitivity(reValidated);
+
+    const finalDigest = publishUnderLock(
+      dir,
+      storePath,
+      stagePath,
+      lockPath,
+      state,
+      payloadBytes,
+      { stat, bytes },
+      expectedUid,
+    );
+    releaseOwnedLock(lockPath, state);
+
+    return {
+      status: 'ok',
+      digest: finalDigest,
+      state: nextState,
+      receipt,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
+}
+
+function handleSummary() {
+  const rawStdin = readStdinBounded();
+  const { value, numberMeta } = parseStrictJson(rawStdin);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  const version = assertCanonicalInteger(value, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+  assertExactKeys(value, SUMMARY_KEYS);
+  if (
+    value.scope !== 'project' ||
+    typeof value.key !== 'string' ||
+    !HEX_32_RE.test(value.key) ||
+    !Array.isArray(value.events)
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+
+  const seen = new Map();
+  const counts = {
+    applied: 0,
+    new: 0,
+    merged: 0,
+    stale: 0,
+    proposed: 0,
+  };
+
+  for (const ev of value.events) {
+    if (!isPlainObject(ev)) throw new CliError(2, 'invalid');
+    assertExactKeys(ev, SUMMARY_EVENT_KEYS);
+    if (typeof ev.id !== 'string' || !HEX_32_RE.test(ev.id)) {
+      throw new CliError(2, 'invalid');
+    }
+    if (typeof ev.kind !== 'string' || !SUMMARY_KINDS.has(ev.kind)) {
+      throw new CliError(2, 'invalid');
+    }
+    if (seen.has(ev.id)) {
+      if (seen.get(ev.id) !== ev.kind) {
+        throw new CliError(2, 'invalid');
+      }
+      continue;
+    }
+    seen.set(ev.id, ev.kind);
+    counts[ev.kind] += 1;
+  }
+
+  return {
+    version: 1,
+    applied: counts.applied,
+    new: counts.new,
+    merged: counts.merged,
+    stale: counts.stale,
+    proposed: counts.proposed,
+    transferred: 0,
+  };
+}
+
 function readStdinBounded() {
   const chunks = [];
   let total = 0;
@@ -3063,6 +3365,34 @@ function main() {
       throw new CliError(2, 'invalid');
     }
     const result = handleRetrieve(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'mark-stale' || operation === 'reverify-lesson') {
+    if (argv.length !== 8) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleLessonMaintenance(
+      operation,
+      argv[1],
+      argv[2],
+      argv[3],
+      argv[4],
+      argv[5],
+      argv[6],
+      argv[7],
+      expectedUid,
+    );
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'summary') {
+    if (argv.length !== 1) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleSummary();
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }

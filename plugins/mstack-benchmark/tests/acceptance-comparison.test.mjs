@@ -1556,7 +1556,7 @@ test('packages: routing, SKILL.md byte budget, docs, rollback text, manifests an
   assert.match(benchSkill, /\ndescription:[^\n]*acceptance/i);
   assert.match(benchSkill, /references\/acceptance-comparison\.md/);
   assert.match(benchSkill, /scripts\/acceptance-comparison\.mjs/);
-  assert.match(benchSkill, /five explicit modes/i);
+  assert.match(benchSkill, /six explicit modes/i);
   assert.match(benchSkill, /supplied-review scoring/i);
   assert.match(benchSkill, /explicit matched review benchmark comparisons/i);
   assert.match(benchSkill, /explicit matched acceptance comparisons/i);
@@ -1589,8 +1589,8 @@ test('packages: routing, SKILL.md byte budget, docs, rollback text, manifests an
   assert.match(refDoc, /ambiguous/i);
 
   const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
-  assert.match(readme, /five opt-in modes/i);
-  assert.doesNotMatch(readme, /`mstack-benchmark` supports (?:three|four) opt-in modes/i);
+  assert.match(readme, /six opt-in modes/i);
+  assert.doesNotMatch(readme, /`mstack-benchmark` supports (?:three|four|five) opt-in modes/i);
   assert.match(readme, /### Matched acceptance comparison \(4C\) and rollback/);
   assert.match(readme, /scripts\/acceptance-comparison\.mjs/);
   const acReadmeSec = readme.split('### Matched acceptance comparison (4C) and rollback')[1]?.split(/\r?\n## /)[0] ?? '';
