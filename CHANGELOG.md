@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Check benchmark pilots offline before freezing an evaluation. The report flags unreachable targets, missing measurements and grading gaps without starting a run.
+
 ## v0.21.15 — 2026-12-15
 
 ### More selective project lessons

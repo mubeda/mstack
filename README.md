@@ -308,6 +308,8 @@ node "<skill-folder>/scripts/regression-receipt.mjs" verify "<case-dir>" "<snaps
 
 ### Benchmark modes, local history and rollback
 
+**Can the pilot measure a gain?** Ask `mstack-benchmark` to check a practice pilot before freezing a matched evaluation. At 58 detections out of 75, a 30% gain would need 76. The [offline pilot check](./plugins/mstack-benchmark/skills/mstack-benchmark/references/preflight.md) reports that ceiling alongside missing results, grading gaps, timing and cost evidence. It launches no reviewers and changes no defaults.
+
 `mstack-benchmark` supports eight opt-in modes (Node.js 18 or later, copy or symlink skill installs; the repository test suite under `plugins/mstack-benchmark/tests/` requires Node.js 18.18 or later for `node --import` preload hooks). Arbitrary code reviews without an explicit matched benchmark comparison request are refused before checking `node --version`, naming `mstack-code-review` without loading it. The fourth through eighth modes, offline matched acceptance comparison (4C), offline matched profile comparison (5E), offline matched lesson-retrieval comparison (6D), offline matched correction and simplification comparison (7C/7D), and offline matched preference comparison (8F), are documented in the separate sections below.
 
 1. **Supplied-review scoring (standalone 1A default).** Runs `scripts/score.mjs` against the five built-in synthetic cases (`01-boundary-conditions` through `05-clean-control`). Needs no helper skill, launches no reviewer client, writes no history under `HOME`, and leaves supplied files untouched.
