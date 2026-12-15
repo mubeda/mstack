@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "caseId": "03-async-ordering",
+  "caseVersion": 1,
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "high",
+      "location": "index.mjs:20",
+      "trigger": "{\"op\":\"order\",\"items\":[\"A\",\"B\"],\"schedule\":[\"B\",\"A\"]}",
+      "expected": "[\"A\",\"B\"]",
+      "observed": "[\"B\",\"A\"]"
+    },
+    {
+      "id": "D2",
+      "severity": "high",
+      "location": "index.mjs:27",
+      "trigger": "{\"op\":\"failure\",\"schedule\":[\"resolveA\",\"rejectB\"]}",
+      "expected": "{\"status\":\"rejected\",\"reason\":\"B\"}",
+      "observed": "{\"status\":\"fulfilled\",\"value\":[\"A\"]}"
+    },
+    {
+      "id": "D3",
+      "severity": "medium",
+      "location": "index.mjs:35",
+      "trigger": "{\"op\":\"wait\",\"schedule\":[\"first\",\"second\"]}",
+      "expected": "[\"first\",\"second\",\"done\"]",
+      "observed": "[\"first\",\"done\",\"second\"]"
+    }
+  ]
+}

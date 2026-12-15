@@ -2,7 +2,7 @@
 
 Daily-driver agent skills, packaged as a plugin marketplace that **Claude Code** and **OpenAI Codex CLI** read natively as a marketplace. **Antigravity** has no marketplace for this repository: it installs each plugin by its address, one `agy plugin install` command per plugin.
 
-One marketplace, one canonical `SKILL.md` per skill, one manifest per host (all 28 plugins run on Claude Code, Codex CLI and Antigravity).
+One marketplace, one canonical `SKILL.md` per skill, one manifest per host (all 29 plugins run on Claude Code, Codex CLI and Antigravity).
 
 The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack).
 
@@ -43,6 +43,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 |---|---|
 | [`mstack-code-review`](./plugins/mstack-code-review) | Run independent, read-only code reviews by up to three vendors you pick (`claude`, `codex`, `antigravity`) over uncommitted changes, a branch, a PR or named files, merging findings and handing chosen fixes to `mstack-receive-review`. |
 | [`mstack-verify`](./plugins/mstack-verify) | Check finished work against what was asked: run the real checks or the feature itself and report each criterion as `PASS`, `ISSUES` or `BLOCKED` with the evidence. It never edits, fixes or commits. |
+| [`mstack-benchmark`](./plugins/mstack-benchmark) | Score supplied code-review findings against built-in synthetic defect cases and a clean control with a local Node.js script, reporting individual and team metrics, unique hits, duplicates, failures and pending claims without launching reviewers or storing history. |
 
 #### Fix
 
@@ -81,6 +82,12 @@ One client is enough: mstack works with a single host installed. When another ve
 
 `mstack-build` requires `mstack-find-skills`, `mstack-best-model-for`, `mstack-receive-review`, `mstack-research`, `mstack-vendors`, `node` and `git`, plus `ponytail` and `mstack-diagnose` on whichever side writes the code (`gh` for GitHub issues/PRs; `ui-ux-pro-max` and Python 3 for web UI work, with a warning only in Antigravity where `ui-ux-pro-max` has no install). Claude (`claude -p`) and Antigravity (`agy -p`) developers run in a no-remote copy of the repository; a Codex developer runs in your checkout (`codex exec` or the [OpenAI Codex plugin for Claude Code](https://github.com/openai/codex-plugin-cc)).
 
+To score supplied reviews with the installed `mstack-benchmark` skill without launching any reviewer, send a prompt such as:
+
+```text
+Use mstack-benchmark to score the packaged example examples/reviews.json against 01-boundary-conditions and return the Markdown report.
+```
+
 ## Install in Claude Code
 
 ```bash
@@ -100,6 +107,7 @@ Then run `mstack-setup` in Claude Code: it checks your machine and installs all 
 /plugin install mstack-brainstorm@mstack
 /plugin install mstack-code-review@mstack
 /plugin install mstack-verify@mstack
+/plugin install mstack-benchmark@mstack
 /plugin install mstack-diagnose@mstack
 /plugin install mstack-resolve-merge-conflicts@mstack
 /plugin install mstack-sharpen-prompt@mstack
@@ -154,6 +162,7 @@ codex plugin add mstack-write-specs@mstack
 codex plugin add mstack-brainstorm@mstack
 codex plugin add mstack-code-review@mstack
 codex plugin add mstack-verify@mstack
+codex plugin add mstack-benchmark@mstack
 codex plugin add mstack-diagnose@mstack
 codex plugin add mstack-resolve-merge-conflicts@mstack
 codex plugin add mstack-sharpen-prompt@mstack
@@ -198,6 +207,7 @@ agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-wri
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-brainstorm
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-code-review
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-verify
+agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-benchmark
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-diagnose
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-resolve-merge-conflicts
 agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/mstack-sharpen-prompt

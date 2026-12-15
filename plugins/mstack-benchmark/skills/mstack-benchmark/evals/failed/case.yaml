@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: failed
+expected_outcome: |
+  Reviewer B failed to run on 01-boundary-conditions. The report shows partial status, marks B as failed with its reason and no score or clean-review result, and withholds final team counts and rates without launching any reviewer.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

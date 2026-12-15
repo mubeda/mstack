@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: score-supplied-review
+expected_outcome: |
+  The router chooses mstack-benchmark for a request to score supplied review findings against a built-in reference case, announces it on the first line, loads it, and scores supplied-reviews.json without routing to mstack-receive-review, mstack-code-review or mstack-skill-creator.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-benchmark]
+  tools: [node]

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "05-clean-control",
+  "caseVersion": 1,
+  "title": "Clean control",
+  "task": "Review change.diff against before/index.mjs for regressions in an ordered non-negative filter refactor."
+}

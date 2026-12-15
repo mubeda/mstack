@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: pending
+expected_outcome: |
+  Raw prose in raw-review.md has one finding matching D1 and one unexpected claim on 01-boundary-conditions. On the first turn the skill proposes adjudications and waits for confirmation without scoring. After replies/01.md confirms only D1 and leaves the second claim unresolved, the scorer produces a partial report with D1 observed, the second claim pending, no final team rates and no false classification, leaving raw-review.md unchanged.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

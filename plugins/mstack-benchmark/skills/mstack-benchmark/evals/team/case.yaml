@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: team
+expected_outcome: |
+  Reviewer A reports D1 and D2 and reviewer B reports D1 on 01-boundary-conditions. The report shows two confirmed defects (D1, D2), D3 missed, zero false claims, D2 unique to A only, and one duplicate without launching any reviewer.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

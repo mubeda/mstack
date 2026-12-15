@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "caseId": "02-data-consistency",
+  "caseVersion": 1,
+  "title": "Data consistency",
+  "task": "Review change.diff against before/index.mjs for data-consistency regressions in event crediting, value replacement and signed totals."
+}

@@ -1,0 +1,33 @@
+diff --git before/index.mjs after/index.mjs
+index e74906e..0d77b72 100644
+--- before/index.mjs
++++ after/index.mjs
+@@ -1,8 +1,8 @@
+ export function run(input) {
+   if (input.op === 'credit') {
+-    const seen = new Set();
+     let balance = 0;
+     for (const event of input.events) {
++      const seen = new Set();
+       if (!seen.has(event.id)) {
+         seen.add(event.id);
+         balance += event.amount;
+@@ -13,14 +13,16 @@ export function run(input) {
+ 
+   if (input.op === 'replace') {
+     let current = input.initial;
+-    current = input.next;
++    current += input.next;
+     return current;
+   }
+ 
+   if (input.op === 'sum') {
+     let total = 0;
+     for (const value of input.values) {
+-      total += value;
++      if (value > 0) {
++        total += value;
++      }
+     }
+     return total;
+   }
