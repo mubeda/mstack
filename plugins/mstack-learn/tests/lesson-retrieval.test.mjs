@@ -1991,3 +1991,62 @@ test('pack: retrieval reference, routing, versions above exclusive lower bounds,
     assert.doesNotMatch(content, /[ \t]+$/m, `${rel}: must not contain trailing whitespace`);
   }
 });
+
+test('select: require subject evidence before ranking by whole-lesson overlap', () => {
+  const root = makeTempRoot();
+  try {
+    const storeDir = makePrivateDir(root);
+    const project = makeProjectRoot(root);
+    const lessons = [
+      ['Cache cache update', 'Timeout during retry after restart.'],
+      ['Cache invalidation', 'Old keys retained.'],
+      ['Cache invalidation', 'Timeout during retry.'],
+      ['Re\u0301sume\u0301 parser', 'Accent normalization.'],
+      ['Archive pagination', 'Check after the final batch.'],
+    ].map(([problem, cause], i) => makeLesson({
+      id: makeHexId(i + 1), problem, cause, prevention: 'Inspect the result.',
+      sources: [makeHexId(50 + i)], verifiedOn: PAST_DATE,
+    }));
+    const store = writeStoreJson(storeDir, 'project', KEY_A, makeStore('project', KEY_A, lessons));
+    enableRetrievalOnly(storeDir, KEY_A, project, store.digest);
+
+    const cases = [
+      [['after', 'final', 'playback'], []], // Overlap only in the cause.
+      [['archive', 'final', 'with'], []], // One subject term in a long request.
+      [['after', 'retry'], []],
+      [['after', 'cache'], [1]], // A common word still contributes to the overall score.
+      [['after'], []],
+      [['update'], []],
+      [['cache', 'unknown'], []],
+      [['cache', 'retry', 'timeout'], []], // Repetition cannot supply a second subject term.
+      [['cache', 'fix', 'update'], []],
+      [['cache', 'timeout'], [1, 3]], // Split across problem and cause.
+      [['cache'], [1, 2, 3]],
+      [['archive', 'pagination'], [5]],
+      [['parser', 'résumé', 'unrelated'], [4]],
+      [['cache', 'invalidation', 'timeout'], [3, 2]], // Cause still contributes to rank.
+    ];
+    for (const [terms, ids] of cases) {
+      const result = runCli(['retrieve', storeDir, 'project', KEY_A, project], {
+        input: JSON.stringify(makeRetrieveRequest({ terms, size: 'complex' })),
+      });
+      assert.equal(result.status, 0, result.stderr);
+      if (!ids.length) {
+        assert.equal(result.stdout, '{"version":1,"status":"ok","reason":"no-match","lessons":[],"overBudgetId":null}\n', terms.join(' '));
+      } else {
+        assert.deepEqual(JSON.parse(result.stdout).lessons.map(l => l.id), ids.map(makeHexId), terms.join(' '));
+      }
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('select: the published subject policy v1 exclusions match the matcher', () => {
+  const doc = fs.readFileSync(path.join(SKILL_DIR, 'references/retrieval.md'), 'utf8');
+  const words = doc.split('## Subject policy v1')[1]?.match(/\n```text\n([a-z \n]+)\n```/)?.[1].trim().split(/\s+/);
+  const source = fs.readFileSync(CLI_PATH, 'utf8');
+  const block = source.match(/GENERIC_ANCHOR_TERMS\s*=\s*new Set\(\[([^\]]+)\]/)?.[1];
+  assert.ok(block && words);
+  assert.deepEqual([...block.matchAll(/'([a-z]+)'/g)].map(m => m[1]), words);
+});

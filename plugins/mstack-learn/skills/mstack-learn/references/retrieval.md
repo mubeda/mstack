@@ -56,12 +56,29 @@ node "<skill-dir>/scripts/lessons.mjs" retrieve "<dir>" project <key> "<root>" <
   9. At least one lesson fits: exit `0` with `reason: "selected"`.
 - **Eligibility, matching, ranking, and greedy budget packing:**
   - Eligible records are `Active`, `disabled: false`, include `caller` in `applicability`, have non-empty `sources` and non-null `verifiedOn`, have no 6B variant conflict, and satisfy `verifiedOn > currentSince` whenever `currentSince` is non-empty (dates on or before a non-empty cutoff are rejected; explicit persisted withdrawal and reverification use `mark-stale` and `reverify-lesson` in `references/outcomes.md`).
-  - Normalized words are extracted as Unicode letter/number runs after `NFC -> lowercase -> NFC` across `problem`, `cause`, and `prevention`. Distinct overlapping terms are scored, requiring at least 2 matches (or 1 when `terms` has length 1).
+  - Normalized words are extracted as Unicode letter/number runs after `NFC -> lowercase -> NFC` across `problem`, `cause`, and `prevention`. Distinct overlapping terms are scored, requiring at least 2 matches (or 1 when `terms` has length 1) and the subject matches described below.
   - Sort by decreasing score, newest `verifiedOn`, then ASCII `id` ascending.
   - Include whole records greedily in order up to the count cap (1, 3, or 5) and at most 1,500 UTF-8 bytes including the exact compact JSON envelope, escaping, complete source IDs, and trailing LF (a conservative estimate of 1,500 tokens; paired recurrence and 10% context comparisons run separately in `mstack-benchmark`, and no live gains are claimed). Never truncate a lesson. Stop at the count cap without marking later items oversized. Set `overBudgetId` to the first candidate skipped for byte size only when it fits alongside selected lessons without displacing any selected entry; otherwise `null`.
 - **Compact success envelope (exact keys, single JSON line with LF):**
   `{"version":1,"status":"ok","reason":"<disabled|unavailable|context|no-match|over-budget|selected>","lessons":[{"id":"...","problem":"...","cause":"...","prevention":"...","verifiedOn":"...","sources":["..."]}],"overBudgetId":<id|null>}`
   No raw user task, filesystem path, or other stored fields appear in the response. After receiving results, callers must still reject any individual lesson whose current applicability or proof cannot be confirmed.
+
+## Subject policy v1
+
+Since 0.1.8, a lesson must match the subject in its `problem` field before it can compete for a place in the response. Count distinct normalized query words in that field. A one- or two-word query needs one substantive match. A longer query needs two, even if it contains only one substantive word.
+
+These common English words still count toward the overall score but cannot establish the subject.
+
+```text
+a add after all an and any apply are as at avoid be before by can change check do does
+each ensure fix for from get handle has have if in into is it its keep make move must no
+not of on only or remove replace return run set should that the then this to under
+update use when while with without
+```
+
+For example, `cache` in the problem and `timeout` in the cause qualify for a two-word query containing both. Adding `fix` to that query requires a second substantive word in the problem. When nothing qualifies, return `no-match` with an empty list. This may omit useful advice if the problem omits the relevant terms. The list uses exact words without stemming or translation.
+
+Only selection changes. Existing v1 stores and consent sidecars need no migration. To return to whole-lesson matching alone, reinstall `mstack-learn` 0.1.7.
 
 ## Sidecar inspection, removal, and rollback
 
