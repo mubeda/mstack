@@ -1937,9 +1937,9 @@ test('routing: mstack-benchmark SKILL.md extends matched correction comparison m
   const rule1 = groundRules.slice(rule1Start, rule2Start);
   assert.ok(
     rule1.includes(
-      'Handle only seven explicit modes: supplied-review scoring, explicit matched review benchmark comparisons (replay rehearsal or authorized live run), explicit matched acceptance comparisons (offline 4C), explicit matched profile comparisons (offline 5E), explicit matched lesson-retrieval comparisons (offline 6D), explicit matched correction comparisons (offline 7C) and local benchmark history management.',
+      'Handle only eight explicit modes: supplied-review scoring, explicit matched review benchmark comparisons (replay rehearsal or authorized live run), explicit matched acceptance comparisons (offline 4C), explicit matched profile comparisons (offline 5E), explicit matched lesson-retrieval comparisons (offline 6D), explicit matched correction comparisons (offline 7C), explicit matched preference comparisons (offline 8F) and local benchmark history management.',
     ),
-    'Ground rule 1 must keep the exact 7C seven-mode sentence unchanged',
+    'Ground rule 1 must keep the exact mode list through 8F unchanged',
   );
   assert.match(
     rule1,
@@ -1957,8 +1957,8 @@ test('routing: mstack-benchmark SKILL.md extends matched correction comparison m
   const neverSec = body.slice(body.indexOf('## Never'));
   assert.match(neverSec, /7C or 7D \(7C and 7D write no files\)/i, 'Never section must cover 7C and 7D zero writes');
 
-  // Seven explicit modes preserved, plus all prior labels including 7C label
-  assert.match(body, /seven explicit modes/i);
+  // Eight explicit modes preserved, plus all prior labels including 7C label
+  assert.match(body, /eight explicit modes/i);
   assert.match(body, /Supplied-review scoring \(1A default\)/);
   assert.match(body, /Explicit matched review benchmark \(`replay` or `live`\)/);
   assert.match(body, /Matched acceptance comparison \(4C offline\)/);
@@ -2019,7 +2019,7 @@ test('routing: README.md inserts 7D subsection immediately before 7C heading and
   const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
   const agents = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8');
 
-  assert.match(readme, /seven opt-in modes/i, 'README must preserve seven opt-in modes count');
+  assert.match(readme, /eight opt-in modes/i, 'README must reflect eight opt-in modes count');
   const idxHist = readme.indexOf('### Benchmark modes, local history and rollback');
   const idx7D = readme.indexOf('### Instruction simplification comparison (7D), proposal audits, and rollback');
   const idx7C = readme.indexOf('### Matched correction comparison (7C) and rollback');

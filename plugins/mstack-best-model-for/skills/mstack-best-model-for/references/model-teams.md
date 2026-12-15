@@ -72,6 +72,7 @@ This result applies to the whole team only.
 ## Limitations and rollback
 
 - **Limitations.** Local single-client operation using Node.js 18+ built-ins and Git only, zero writes, zero network calls, zero client execution. Specialist focus mapping relies on caller attestation, not machine verification. Live host trials remain `BLOCKED` until separately authorized, no default change is made, no live eligibility is claimed, and no percentage claim is made without a valid denominator.
+- **Manual benchmark evidence handoff.** To compare one optimization preference for intact teams against curated choices on matched unseen holdouts, pass normalized whole-team decision projections through a manual user-approved handoff to `mstack-benchmark` by skill name only (keep holdout case IDs disjoint from observations used for selection or tuning, preserve whole-team attribution without member credit, and never read observation storage automatically across packages).
 - **Rollback.** Disable only team recommendations (`select-team`) and their routing while retaining read-only `qualify-team` inspection, existing 8A observation stores, individual 8B/8C/8D requests, reviewer attribution diagnostics, independent approvals, and curated defaults without migration.
 
 ## Runnable synthetic example

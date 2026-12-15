@@ -1242,7 +1242,7 @@ test('mode: mstack-benchmark SKILL.md registers seventh explicit correction-comp
   assert.ok(descLine.slice('description:'.length).trim().length <= 1024, 'description must be <= 1024 chars');
   assert.match(descLine, /correction/i, 'mstack-benchmark description must mention correction comparison');
 
-  assert.match(body, /seven explicit modes/i, 'Ground rules must name seven explicit modes');
+  assert.match(body, /eight explicit modes/i, 'Ground rules must name eight explicit modes');
   assert.match(body, /references\/correction-comparison\.md/, 'Files table must list references/correction-comparison.md');
   assert.match(body, /scripts\/correction-comparison\.mjs/, 'Files table must list scripts/correction-comparison.mjs');
   assert.match(body, /Matched correction comparison \(7C offline\)/, 'Steps must include seventh 7C mode');
@@ -1261,7 +1261,7 @@ test('mode: README.md and AGENTS.md document seventh mode usage, failure handlin
   const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
   const agents = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8');
 
-  assert.match(readme, /seven opt-in modes/i);
+  assert.match(readme, /eight opt-in modes/i);
   const idxHist = readme.indexOf('### Benchmark modes, local history and rollback');
   const idx7C = readme.indexOf('### Matched correction comparison (7C) and rollback');
   const idx6D = readme.indexOf('### Matched lesson-retrieval comparison (6D) and rollback');

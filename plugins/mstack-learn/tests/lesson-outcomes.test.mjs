@@ -1096,7 +1096,7 @@ test('package: routing, references, SKILL.md byte caps, read-only workflow exclu
   const benchSkill = fs.readFileSync(path.join(benchSkillDir, 'SKILL.md'), 'utf8');
   const benchBodyBytes = skillBodyBytes(benchSkill);
   assert.ok(benchBodyBytes <= 23956, `mstack-benchmark SKILL.md body ${benchBodyBytes} exceeds 23,956 bytes`);
-  assert.match(benchSkill, /seven explicit modes/i);
+  assert.match(benchSkill, /eight explicit modes/i);
   assert.match(benchSkill, /references\/lesson-comparison\.md/);
   assert.match(benchSkill, /scripts\/lesson-comparison\.mjs/);
 
@@ -1117,7 +1117,7 @@ test('package: routing, references, SKILL.md byte caps, read-only workflow exclu
 
   // 4. README.md and AGENTS.md
   const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
-  assert.match(readme, /seven opt-in modes/i);
+  assert.match(readme, /eight opt-in modes/i);
   assert.match(readme, /mark-stale/);
   assert.match(readme, /reverify-lesson/);
   assert.match(readme, /lessons\.mjs"\s+summary/);

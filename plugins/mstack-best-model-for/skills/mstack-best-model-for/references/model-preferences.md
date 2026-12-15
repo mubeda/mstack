@@ -75,6 +75,7 @@ node "<skill-dir>/scripts/observations.mjs" select "<dir>" "<project>" "<expecte
 ## Limitations and rollback
 
 - **Limitations.** Single-client local operation using Node.js 18+ built-ins and Git only, with zero writes, zero network calls, and zero client execution. A baseline with an active hold blocks switching for up to 90 days, `Balanced` cannot select for subscription-only records without comparable actual costs, and `off` requires explicit user confirmation that no resource limits are active. Live host trials remain `BLOCKED` until separately authorized, and no default or rollout promotion is claimed.
+- **Manual benchmark evidence handoff.** To compare one optimization preference against curated choices on matched unseen holdouts, pass normalized decision projections through a manual user-approved handoff to `mstack-benchmark` by skill name only (keep holdout case IDs disjoint from observations used for selection or tuning, and never read observation storage automatically across packages).
 - **Rollback.** Stop requesting empirical model selection, disregard proposed empirical choices on resume, and continue using permitted curated choices from `references/model-table.md`. Stored 8A observations and `mstack-build` profile or budget records stay intact without migration.
 
 ## Runnable synthetic example

@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.21.12"
+    "version": "0.21.13"
   },
   "plugins": [
     {
@@ -113,7 +113,7 @@
     },
     {
       "name": "mstack-best-model-for",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-best-model-for"
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.28",
+      "version": "0.1.29",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -373,7 +373,7 @@
     },
     {
       "name": "mstack-benchmark",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-benchmark"
@@ -382,11 +382,12 @@
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
-      "category": "Development"
+      "category": "Development",
+      "description": "Scores supplied review findings deterministically against built-in synthetic defect cases and a clean control with zero reviewer launches or stored history, supports opt-in matched review benchmark comparisons (offline replay or authorized live runs via mstack-vendors and mstack-best-model-for), opt-in offline matched acceptance comparisons (4C), opt-in offline matched profile comparisons (5E), opt-in offline matched lesson-retrieval comparisons (6D), opt-in offline matched correction comparisons (7C), opt-in offline instruction simplification comparisons and proposal evidence audits (7D), and opt-in offline matched preference comparisons (8F), with private scoped local history outside Git checkouts. One skill for Claude Code, Codex and Antigravity."
     },
     {
       "name": "mstack-learn",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-learn"
