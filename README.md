@@ -192,6 +192,8 @@ To roll back scenario-coverage support, land a reverting commit with forward ver
    Use mstack-build with the Express profile to deliver this isolated typo fix and focused test. Ask before any reviewer or commit.
    ```
 
+   To avoid optional recaps, ask “Use Express with a compact handoff for this one typo fix.” After the usual risk, approval and budget checks, the coordinator can omit a repeated copy of the same ticket text **within one prompt**. Required sections stay intact, including repeated commands when the template calls for them. Each independent reviewer still gets the full criteria, approval state, cleared diff and current evidence. Omit the request to use the ordinary format.
+
    Standard delivery example with explicit optional checks (each check still requires its real prerequisites and separate approvals before running):
 
    ```text
