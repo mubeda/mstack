@@ -568,6 +568,18 @@ test('scenario-summary.mjs missing in mstack-build', () => {
   fails(run(root), 'scenario-summary.mjs', 'missing');
 });
 
+test('acceptance-design.mjs drifts in mstack-verify', () => {
+  const root = tree();
+  edit(root, 'plugins/mstack-verify/skills/mstack-verify/scripts/acceptance-design.mjs', (text) => `${text}\n// drift\n`);
+  fails(run(root), 'acceptance-design.mjs', 'mstack-verify');
+});
+
+test('acceptance-design.mjs missing in mstack-verify', () => {
+  const root = tree();
+  rmSync(join(root, 'plugins/mstack-verify/skills/mstack-verify/scripts/acceptance-design.mjs'));
+  fails(run(root), 'acceptance-design.mjs', 'missing');
+});
+
 test('mstack-build host file missing', () => {
   const root = tree();
   rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-codex.md'));

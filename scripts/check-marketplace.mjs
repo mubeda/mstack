@@ -166,6 +166,17 @@ for (const [file, title] of [
     'mstack-build: scripts/scenario-summary.mjs differs from mstack-verify/scripts/scenario-summary.mjs; keep byte-identical'
   );
 }
+{
+  const src = resolve(root, 'plugins/mstack-build/skills/mstack-build/scripts/acceptance-design.mjs');
+  const dst = resolve(root, 'plugins/mstack-verify/skills/mstack-verify/scripts/acceptance-design.mjs');
+  assert(existsSync(src), 'mstack-build: scripts/acceptance-design.mjs is missing');
+  assert(existsSync(dst), 'mstack-verify: scripts/acceptance-design.mjs is missing; copy mstack-build\'s scripts/acceptance-design.mjs');
+  assert.equal(
+    Buffer.compare(readFileSync(dst), readFileSync(src)),
+    0,
+    'mstack-verify: scripts/acceptance-design.mjs differs from mstack-build/scripts/acceptance-design.mjs; keep byte-identical'
+  );
+}
 
 // mstack-benchmark ships a byte-identical local copy of mstack-code-review's specialize.mjs as focus-map.mjs.
 {

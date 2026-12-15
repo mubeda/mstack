@@ -25,9 +25,9 @@ The deliverable is one validated integration branch (and one PR with serialized 
 | `references/lanes-review-and-delivery.md` | You | Session writes: §6 bug rubric, §§7–9 |
 | `references/developer-brief-and-delivery.md` | You | Another vendor writes: §0 setup, items, §§1–9 |
 | `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching lanes/phases | Open choices; external facts; web UI |
-| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md` | You (and fresh designer) | §0 designer-only mode; §1/§5/§9 opt-in acceptance design; §9 follow-ups; `mstack-plan` folders; §7/§9 verdicts |
+| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md`, `references/acceptance-evaluation.md` | You (and fresh designer) | §0 designer-only mode; §1/§5/§§6–7/§9 opt-in acceptance design & evaluation; §9 follow-ups; `mstack-plan` folders; §7/§9 verdicts |
 | `references/codegraph.md` | You only (never briefs) | §1, once, before reading code |
-| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs` | You | §0 preflight & coverage check; §1/§§6–7 coverage; §1/§5/§9 acceptance packets; §3 lane check; §7/§9 verdicts |
+| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs` | You | §0 preflight & coverage check; §1/§§6–7 coverage; §1/§§5–7/§9 acceptance packets & evaluation; §3 lane check; §7/§9 verdicts |
 
 ## Host table
 
@@ -182,13 +182,13 @@ State chosen writer, mode or developer model/effort, and reviewer(s) after selec
 
 Process every review that counts with `mstack-receive-review`, ONE REVIEW AT A TIME and UNMERGED, with exact `Steps` caller lines (`Review:`, `Writers:`, `Reviewer vendor:`).
 
-- **When this session writes (per lane):** Follow `references/lanes-review-and-delivery.md` › `Section 6: Review loop details` and `Accepting a root-cause claim`.
-- **When another vendor writes (per phase):** Follow `references/developer-brief-and-delivery.md` › `Section 6: Phase review loop details` and `Accepting a root-cause claim`. **Never commit unreviewed code.** Decline any request to skip reviews: your own read and validation and every review that counts go through `mstack-receive-review` before `git commit`. **No fallback review (vendor writes ONLY):** if the second reviewer fails, your leader review stands and you start **no fallback review**.
+- **When this session writes (per lane):** Follow `references/lanes-review-and-delivery.md` › `Section 6: Review loop details` and `Accepting a root-cause claim` (plus `references/acceptance-evaluation.md` › `First submission` when evaluation is enabled).
+- **When another vendor writes (per phase):** Follow `references/developer-brief-and-delivery.md` › `Section 6: Phase review loop details` and `Accepting a root-cause claim` (plus `references/acceptance-evaluation.md` › `First submission` when evaluation is enabled). **Never commit unreviewed code.** Decline any request to skip reviews: your own read and validation and every review that counts go through `mstack-receive-review` before `git commit`. **No fallback review (vendor writes ONLY):** if the second reviewer fails, your leader review stands and you start **no fallback review**.
 
 ## 7. Integrate and validate locally
 
-- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 7: Integration and local validation` (and `references/scenario-evidence.md` › `Separating delivery from fresh verdicts`).
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 7` (and `references/scenario-evidence.md` › `Separating delivery from fresh verdicts`).
+- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 7: Integration and local validation` (`references/scenario-evidence.md` › `Separating delivery from fresh verdicts`; `references/acceptance-evaluation.md` › `Invalidation` when evaluation is enabled).
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 7` (`references/scenario-evidence.md` › `Separating delivery from fresh verdicts`; `references/acceptance-evaluation.md` › `Invalidation` when evaluation is enabled).
 
 ## 8. Deliver: one PR, serialized CI
 
@@ -197,5 +197,5 @@ Process every review that counts with `mstack-receive-review`, ONE REVIEW AT A T
 
 ## 9. Final report
 
-- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 9: Final report checklist`.
-- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 9`.
+- **When this session writes:** Follow `references/lanes-review-and-delivery.md` › `Section 9: Final report checklist` (plus `references/acceptance-evaluation.md` › `Reporting` when enabled or marked).
+- **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Section 9` (plus `references/acceptance-evaluation.md` › `Reporting` when enabled or marked).

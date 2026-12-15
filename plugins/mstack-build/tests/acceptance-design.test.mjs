@@ -744,7 +744,8 @@ test('isolation: reference pins withholding limits (Single/self-writer), scratch
   // Private scratch outside checkout/copies, no new durable record, no raw cases in Git/briefs/log
   assert.match(ref, /outside.*checkout/i);
   assert.match(ref, /no new durable.*record/i);
-  assert.match(ref, /no raw cases in Git|never write raw cases/i);
+  assert.match(ref, /no raw cases in Git|never write raw cases|Never place raw acceptance cases/i);
+  assert.match(ref, /sole exception/i);
   assert.match(ref, /4B/i);
 
   // Progress log format, pending handoff without authorization, resume check & reauthorization, no evaluation/verdicts
@@ -757,6 +758,8 @@ test('isolation: reference pins withholding limits (Single/self-writer), scratch
   assert.match(ref, /never silent reuse|never silently reuse/i);
   assert.match(ref, /no marker means old behavior|without an `Acceptance design` marker/i);
   assert.match(ref, /no.*evaluation|inferred verdicts|never infer.*verdict/i);
+  assert.match(ref, /design-only.*no-op|separate explicit opt-in/i);
+  assert.match(ref, /no default change|default.*unchanged/i);
 });
 
 // --- Task 1.3: Install layouts, eval fixtures, docs, and synchronized versions ---
