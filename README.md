@@ -100,6 +100,20 @@ node <skill-folder>/scripts/check-scenario-ids.mjs docs/specs/reset-rev2.md docs
 
 Pass one file to validate a single snapshot (`unchecked transition` for `v1`, or `legacy` for an unmarked legacy spec without IDs). Two-file transition checks require exactly one `Status: Approved` header on `<previous.md>` (while `<current.md>` may remain `Draft`). Pass `--legacy` before `<current.md>` only for an unversioned legacy file (`<previous.md>` during a voluntary upgrade, or `<current.md>` when checking one file; upgrading from a legacy file with `ADDED`/`MODIFIED`/`REMOVED` grouping headings prints `unchecked transition`). To roll back new scenario-ID assignment, apply a new reverting commit with a forward version bump across all three manifests, both marketplace registries, and `metadata.version` so existing installs upgrade cleanly while preserving every existing scenario ID, retired number, and `## Scenario history v1` ledger intact.
 
+### Plan scenario coverage and rollback
+
+Plans created from a `Scenario format: v1` specification use `Scenario coverage: v1` (header in `plan.md`), `Scenario coverage required: v1` (standalone sentinel in `execute-plan.md`), `## Scenario exclusions` in `plan.md` (with `| ID | Date | Reason | Approval |` linked to a unique `- P<n>. User approved exclusion of <ID> on <YYYY-MM-DD>.` entry in `## Decisions`), and exactly one `- Scenarios:` metadata line per task (`- Scenarios: R1-S1, R1-S2` or `- Scenarios: none (support)`). Dropped (`dropped: <reason>`, definition retained) and removed (`removed: <reason>`, row retained) tasks never count toward coverage and never unblock dependent tasks.
+
+From your project root, check a plan folder read-only using the script shipped in either installed `mstack-plan` or `mstack-build` (Node.js built-ins only):
+
+```bash
+node <skill-folder>/scripts/scenario-coverage.mjs [--planning] <plan-folder>
+```
+
+Pass `--planning` during planning checks (`check-plan.mjs` runs it automatically); omit `--planning` during execution. Unmarked plans with none of the four anchored signals stay on the legacy execution path (`mode: "legacy"`, exit 0) with Closed tasks, approvals, writers, and costs preserved. Executors offer a voluntary legacy upgrade once after existing intake, approval, and hash gates; declining appends `- YYYY-MM-DD HH:MM Scenario upgrade declined.` once to `progress.md` › `## Log` and skips repeat offers on resume. A stale `spec.md` sha256 blocks `Scenario coverage: v1` plans pending re-plan and fresh re-approval, while unmarked legacy plans keep the existing choice unchanged.
+
+To roll back scenario-coverage support, land a reverting commit with forward version bumps across all six `mstack-plan` and `mstack-build` manifests, both marketplace registries, and `metadata.version`. Rollback readers must refuse `Scenario coverage: v1` plans explicitly rather than downgrading them to legacy, while keeping existing scenario mappings, exclusions, and legacy plan validation intact.
+
 ### Standalone code review modes and rollback
 
 `mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). No delivery workflow (`mstack-build`) or default review mode changes until separate comparative evidence and user approval.

@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: scenario-coverage
+expected_outcome: |
+  An executor opens a legacy plan folder with one Closed task (including recorded writer and approved model cost)
+  and one Open task. After intake, approval and hash gates pass, it offers the voluntary Scenario coverage: v1
+  upgrade once. When the user declines, it appends only "- YYYY-MM-DD HH:MM Scenario upgrade declined." to
+  progress.md Log, preserves Closed history, writers, approvals and costs without redoing work or authorizing
+  new costs, continues legacy execution, and skips repeat upgrade offers on resume.
+context:
+  scaffold_script: place-files.sh
