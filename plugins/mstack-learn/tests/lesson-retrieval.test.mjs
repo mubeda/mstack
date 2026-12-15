@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { proposeSparse } from './fixtures/sparse-experiment.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../..');
@@ -2042,11 +2043,117 @@ test('select: require subject evidence before ranking by whole-lesson overlap', 
   }
 });
 
-test('select: the published subject policy v1 exclusions match the matcher', () => {
+function subjectExclusions() {
   const doc = fs.readFileSync(path.join(SKILL_DIR, 'references/retrieval.md'), 'utf8');
-  const words = doc.split('## Subject policy v1')[1]?.match(/\n```text\n([a-z \n]+)\n```/)?.[1].trim().split(/\s+/);
+  return doc.split('## Subject policy v1')[1]?.match(/\n```text\n([a-z \n]+)\n```/)?.[1].trim().split(/\s+/);
+}
+
+test('select: the published subject policy v1 exclusions match the matcher', () => {
+  const words = subjectExclusions();
   const source = fs.readFileSync(CLI_PATH, 'utf8');
   const block = source.match(/GENERIC_ANCHOR_TERMS\s*=\s*new Set\(\[([^\]]+)\]/)?.[1];
   assert.ok(block && words);
   assert.deepEqual([...block.matchAll(/'([a-z]+)'/g)].map(m => m[1]), words);
+});
+
+function confirmedSparseId(proposal, result) {
+  return result.status === 'ok' && result.reason === 'selected' && result.overBudgetId === null &&
+    result.lessons.length === 1 && result.lessons[0].id === proposal.id;
+}
+
+test('sparse retrieval: reject a different, ambiguous or incomplete witness', () => {
+  const target = { id: makeHexId(1) };
+  const other = { id: makeHexId(2) };
+  const proof = { status: 'ok', reason: 'selected', lessons: [target], overBudgetId: null };
+  assert.ok(confirmedSparseId(target, proof));
+  for (const change of [
+    { lessons: [other] }, { lessons: [target, other] }, { overBudgetId: other.id },
+    { reason: 'context', lessons: [] }, { reason: 'disabled', lessons: [] },
+    { reason: 'over-budget', lessons: [], overBudgetId: target.id },
+  ]) assert.equal(confirmedSparseId(target, { ...proof, ...change }), false);
+});
+
+test('sparse retrieval: compare frozen synthetic cases through the unchanged CLI', t => {
+  const panel = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures/sparse-panel.json'), 'utf8'));
+  const exclusions = subjectExclusions();
+  const root = makeTempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Pin ordinary omissions separately so a regression in both arms cannot cancel out.
+  const baselineMisses = { history: [15], identifiers: [1, 2, 3, 4, 5, 6] };
+  const recovered = [];
+  const violations = [];
+  assert.deepEqual(Object.keys(panel).sort(), Object.keys(baselineMisses));
+  for (const [name, { lessons, queries }] of Object.entries(panel)) {
+    const dir = makePrivateDir(root, name);
+    const project = makeProjectRoot(root, name + '-project');
+    const records = lessons.map(([problem, cause], i) => makeLesson({
+      id: makeHexId(i + 1), problem, cause, prevention: 'Inspect the result.',
+      sources: [makeHexId(100 + i)],
+    }));
+    const inventory = Object.freeze(records.map(({ id, problem }) => Object.freeze({ id, problem })));
+    const numbers = new Map(records.map(({ id }, i) => [id, i + 1]));
+    const store = writeStoreJson(dir, 'project', KEY_A, makeStore('project', KEY_A, records));
+    enableRetrievalOnly(dir, KEY_A, project, store.digest);
+    const snapshot = () => [dir, project].map(folder => fs.readdirSync(folder).sort().map(file =>
+      [file, sha256Hex(fs.readFileSync(path.join(folder, file)))]));
+    const before = snapshot();
+    function retrieve(terms) {
+      const res = runCli(['retrieve', dir, 'project', KEY_A, project], {
+        input: JSON.stringify(makeRetrieveRequest({ terms })),
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.ok(Buffer.byteLength(res.stdout) <= 1500);
+      return JSON.parse(res.stdout);
+    }
+    function compare(terms) {
+      const original = retrieve(terms);
+      assert.ok(['selected', 'no-match'].includes(original.reason));
+      const proposal = proposeSparse(structuredClone(original), terms, inventory, new Set(exclusions));
+      let candidate = original;
+      if (proposal) {
+        assert.equal(original.reason, 'no-match');
+        // The query stays intact. Confirm the literal problem words separately.
+        const words = inventory.find(item => item.id === proposal.id).problem.toLowerCase().match(/[a-z]+/g);
+        assert.equal(new Set(proposal.witness).size, 3);
+        assert.equal(proposal.witness.length, 3);
+        assert.ok(proposal.witness.every(word => words.includes(word)));
+        assert.ok(proposal.witness.some(word => terms.includes(word)));
+        const proof = retrieve(proposal.witness);
+        if (confirmedSparseId(proposal, proof)) candidate = proof;
+      }
+      const ids = result => result.lessons.map(({ id }) => {
+        assert.ok(numbers.has(id));
+        return numbers.get(id);
+      });
+      return { original: ids(original), candidate: ids(candidate) };
+    }
+
+    assert.equal(queries.length, 24);
+    const rows = queries.map(([query, expected], i) => {
+      const terms = Object.freeze(query.split(' ').sort());
+      const pair = compare(terms);
+      assert.deepEqual(compare(terms), pair);
+      const key = name + '/' + (i + 1);
+      for (const ids of [expected, pair.original, pair.candidate]) assert.equal(new Set(ids).size, ids.length);
+      const pinned = baselineMisses[name].includes(i + 1) ? [] : expected;
+      if (pair.original.join() !== pinned.join()) violations.push([key, 'baseline', pair.original]);
+      if (pair.original.length && pair.original.join() !== pair.candidate.join()) {
+        violations.push([key, 'selection changed', pair.original, pair.candidate]);
+      }
+      for (const id of pair.candidate) {
+        if (!expected.includes(id)) violations.push([key, 'irrelevant', id]);
+        if (!pair.original.includes(id)) recovered.push([key, id]);
+      }
+      return [expected, pair.original, pair.candidate];
+    });
+    assert.deepEqual(snapshot(), before);
+    // Each row contains expected, ordinary and experimental IDs in that order.
+    t.diagnostic('panel ' + name + ' ' + JSON.stringify(rows));
+  }
+  assert.deepEqual(violations, []);
+  assert.ok(recovered.length > 0, 'no recovered positive');
+  // Regression pin from the first frozen comparison, separate from the minimum gate.
+  assert.deepEqual(recovered, [
+    ['identifiers/2', 2], ['identifiers/3', 3], ['identifiers/5', 8], ['identifiers/6', 13],
+  ]);
 });
