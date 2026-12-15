@@ -28,6 +28,8 @@ Withholding the skill's path does not isolate the baseline on its own: a run sta
 
 When the new version does worse than the snapshot on a task, report the regression and do not call the change an improvement.
 
+For the opt-in proposal-only baseline reproduction path against an existing skill snapshot (before any target edit or Phase 1 work), follow `references/regression-proposals.md`.
+
 ## Eval cases
 
 A plugin skill ships its test tasks inside its folder, so later changes can be tested against them. A local skill keeps them only when the user accepted the benchmark step.

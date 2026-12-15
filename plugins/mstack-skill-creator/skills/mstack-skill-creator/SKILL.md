@@ -1,6 +1,6 @@
 ---
 name: mstack-skill-creator
-description: Use when the user wants to create a new agent skill, write or fix a SKILL.md, improve, test or benchmark an existing skill, turn a workflow they keep repeating into a skill, or add a skill as a plugin to an mstack-style marketplace repository, in Claude Code, Codex, Antigravity, OpenCode or Cursor, even if they only say "make this a skill". Produces one skill folder that all five hosts load, with evidence from a run with and without it.
+description: Use when the user wants to create a new agent skill, write or fix a SKILL.md, improve, test or benchmark an existing skill, propose a sanitized regression case with baseline failure evidence for an existing skill without starting edits, turn a workflow they keep repeating into a skill, or add a skill as a plugin to an mstack-style marketplace repository, in Claude Code, Codex, Antigravity, OpenCode or Cursor, even if they only say "make this a skill". Produces one skill folder that all five hosts load with before-and-after evidence, or a proposal-only baseline failure report that stops before development.
 ---
 
 # mstack skill creator
@@ -34,9 +34,11 @@ In Claude Code, Codex and Antigravity, before the first subagent, fresh-session 
 | `references/workflow-steps.md` | Phases 0, 1 and 2: optional steps, the existing-skill check, the mstack skills per step and their fallbacks |
 | `references/writing-rules.md` | Phase 3, and before Phase 9 |
 | `references/testing.md` | Phases 5 and 6 |
+| `references/regression-proposals.md` | Opt-in proposal-only regression path (after Phase 0, before Phase 1) |
 | `references/plugin-packaging.md` | Phase 0 for a plugin target, Phases 7 and 8 (package, then review) |
 | `scripts/check-skill.mjs` | Phase 4: `node <skill-folder>/scripts/check-skill.mjs <created-skill-folder>` |
 | `scripts/scan-private.mjs` | Phase 4, for a public repository: `node <skill-folder>/scripts/scan-private.mjs <folder>` |
+| `scripts/regression-receipt.mjs` | Opt-in proposal-only path: `node <skill-folder>/scripts/regression-receipt.mjs <freeze|verify> ...` |
 | `scripts/vendor/anthropic-skill-creator/` | Phase 6, the benchmark and review page, copied unchanged from Anthropic's skill creator |
 
 ## Ground rules
@@ -86,6 +88,7 @@ In Claude Code, Codex and Antigravity, before the first subagent, fresh-session 
    - For a local target, the optional steps of `references/workflow-steps.md` › Optional steps, and the public search, in the same question.
 4. When the host file names a native skill creator and it is installed, name it and offer its host-only tools for the steps they cover (for example its description optimizer in Claude Code). When none is installed, make no offer.
 5. Wait for the answers. Write nothing before the target is confirmed.
+6. **Opt-in proposal-only regression path.** When the user explicitly asks to propose a sanitized regression case and verify baseline failure evidence for an existing skill without editing it, Phase 0 remains mandatory (host file, required shared skills check, and target confirmation). Follow `references/regression-proposals.md` and return before Phase 1. This path runs only the current skill snapshot, never writes the target skill, never starts implementation, and accepts no automatic invocation from `mstack-learn`.
 
 ### 1. Existing-skill check
 

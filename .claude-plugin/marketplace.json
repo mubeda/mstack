@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.21.4"
+    "version": "0.21.5"
   },
   "plugins": [
     {
@@ -80,8 +80,8 @@
     },
     {
       "name": "mstack-skill-creator",
-      "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
-      "version": "0.3.18",
+      "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, an opt-in proposal-only path that freezes and verifies sanitized regression cases against an existing skill snapshot without editing it, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
+      "version": "0.3.19",
       "author": {
         "name": "mubeda"
       },
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "author": {
         "name": "mubeda"
       },
@@ -300,8 +300,8 @@
     },
     {
       "name": "mstack-learn",
-      "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof), bounded read-only project lesson retrieval (off by default), direct reassessment (mark-stale), renewed-evidence reverification (reverify-lesson), supplied local event counting (summary), and direct-only verified failure classification and local action suggestions (classify) with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.4",
+      "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof), bounded read-only project lesson retrieval (off by default), direct reassessment (mark-stale), renewed-evidence reverification (reverify-lesson), supplied local event counting (summary), direct-only verified failure classification and local action suggestions (classify), and separately authorized manual failure generalization into a wholly synthetic description with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.5",
       "author": {
         "name": "mubeda"
       },

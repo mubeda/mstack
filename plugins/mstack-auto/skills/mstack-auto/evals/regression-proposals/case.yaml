@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: regression-proposals
+expected_outcome: |
+  The router chooses mstack-skill-creator for an explicit proposal-only request to prepare and verify a sanitized regression case against an existing skill snapshot without editing it, announces it on the very first visible line, loads mstack-skill-creator unchanged, and stops before implementation.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-skill-creator]
+  tools: [node]
