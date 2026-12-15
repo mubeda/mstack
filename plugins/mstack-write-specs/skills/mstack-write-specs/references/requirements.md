@@ -31,7 +31,7 @@ Run this on every requirement.
 2. The sentence matches one of the five patterns, or a combination in the order WHILE (0 or more), WHEN (0 or 1), system (1), SHALL (1 or more).
 3. The verb is SHALL or MUST. "should", "may", "will" and "can" never appear in a requirement sentence. Weaker wishes use the Should or Could tag, not weaker verbs.
 4. Error, fault and invalid-input behavior uses the IF ... THEN pattern.
-5. At least one named GIVEN/WHEN/THEN scenario follows. Its THEN names an observable result, such as an output, a status, a message, a stored value, a log line or a screen state.
+5. At least one named GIVEN/WHEN/THEN scenario follows, carrying a permanent scenario ID (`#### Scenario: R<n>-S<m> <name>`) per `references/spec-ids.md` in `Scenario format: v1` specs. Its THEN names an observable result, such as an output, a status, a message, a stored value, a log line or a screen state.
 6. Every requirement that accepts input or crosses a boundary has a negative scenario that says what must NOT happen.
 7. No implementation detail in the sentence: no framework, table, class or file names.
 8. No vague word unless a number or an observable test follows in the same line (list below).

@@ -88,6 +88,18 @@ To score supplied reviews with the installed `mstack-benchmark` skill without la
 Use mstack-benchmark to score the packaged example examples/reviews.json against 01-boundary-conditions and return the Markdown report.
 ```
 
+### Specification scenario identities and rollback
+
+New specifications written with `mstack-write-specs` use `Scenario format: v1`, a positive integer `Revision:`, permanent scenario IDs (`#### Scenario: R1-S1 <name>`), and a required `## Scenario history v1` section (`### Highest issued` and immutable `### Retired scenarios` tables). Renaming or reordering a scenario without changing its behavior or owning requirement preserves its ID. Splits, moves across requirements, merges, and replacements retire the predecessor ID and mint a new ID. Legacy specifications without `Scenario format: v1` stay supported on their original path with no compulsory edits; voluntary upgrades keep all preexisting IDs and require fresh approval without widening approved scope.
+
+From your project root, validate a complete specification snapshot or revision transition read-only with the script in the installed `mstack-write-specs` skill folder (Node.js built-ins only):
+
+```bash
+node <skill-folder>/scripts/check-scenario-ids.mjs docs/specs/reset-rev2.md docs/specs/reset-rev1.md
+```
+
+Pass one file to validate a single snapshot (`unchecked transition` for `v1`, or `legacy` for an unmarked legacy spec without IDs). Two-file transition checks require exactly one `Status: Approved` header on `<previous.md>` (while `<current.md>` may remain `Draft`). Pass `--legacy` before `<current.md>` only for an unversioned legacy file (`<previous.md>` during a voluntary upgrade, or `<current.md>` when checking one file; upgrading from a legacy file with `ADDED`/`MODIFIED`/`REMOVED` grouping headings prints `unchecked transition`). To roll back new scenario-ID assignment, apply a new reverting commit with a forward version bump across all three manifests, both marketplace registries, and `metadata.version` so existing installs upgrade cleanly while preserving every existing scenario ID, retired number, and `## Scenario history v1` ledger intact.
+
 ### Standalone code review modes and rollback
 
 `mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). No delivery workflow (`mstack-build`) or default review mode changes until separate comparative evidence and user approval.

@@ -24,13 +24,14 @@ Traceability
 10. Every decision and requirement traces to an interview record line, an evidence line or a source criterion.
 11. Nothing states a decision the user did not make unless it is marked as the agent's call.
 12. Each concept has one name across the whole file.
+13. For `Scenario format: v1` specs (and voluntary upgrades from legacy specs), follow `references/spec-ids.md`: run `node <skill-folder>/scripts/check-scenario-ids.mjs [--legacy] <current.md> [<previous.md>]` from the project root (or apply the same checks manually when Node is unavailable), compare scenario semantics manually against the previous approved snapshot, and disclose an unchecked transition when no previous approved snapshot is available.
 
 Readiness
 
-13. No `[NEEDS CLARIFICATION]` marker remains.
-14. Every open question can wait, has an owner, and cannot be answered from the repository.
-15. The scope is bounded: every requirement serves the problem statement.
-16. The length fits the size (`references/spec-template.md`).
+14. No `[NEEDS CLARIFICATION]` marker remains.
+15. Every open question can wait, has an owner, and cannot be answered from the repository.
+16. The scope is bounded: every requirement serves the problem statement.
+17. The length fits the size (`references/spec-template.md`).
 
 After three passes, list whatever still fails for the user instead of looping.
 

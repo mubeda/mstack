@@ -83,8 +83,8 @@ Each phase ends at a gate. Do not start the next phase before the gate holds.
 | 1. Ground | Read the repository's instructions, existing specs and docs, the linked issue (in full, even when it arrives as a row of an `mstack-backlog-triage` table, whose reason and acceptance hint are a starting point, not decisions), a design brief or a product epic given as the source (see "A brief as the source" and "An epic as the source"), and the code the change touches, after following `references/codegraph.md` | You can explain how the relevant parts work today and what the change touches, with citations |
 | 2. Interview | Grilling rounds over the design tree (below) | The frontier is empty and the user confirms the shared understanding |
 | 3. Approaches | Two or three structurally different approaches, in a message of their own, with trade-offs and a recommendation | The user picks one, or hands you the choice and you record it as your call |
-| 4. Draft | Write the spec from `references/spec-template.md` at its final path (below) | The file exists |
-| 5. Quality check | Run `references/quality-check.md` and the lint in `references/requirements.md`. Fix failures, up to three passes | Every item passes, or the remaining failures are listed for the user |
+| 4. Draft | Write the spec from `references/spec-template.md` and `references/spec-ids.md` at its final path (below) | The file exists |
+| 5. Quality check | Run `references/quality-check.md`, `references/spec-ids.md` and the lint in `references/requirements.md`. Fix failures, up to three passes | Every item passes, or the remaining failures are listed for the user |
 | 6. Independent read | A fresh reader with your subagent tool, as `references/quality-check.md` describes | The reader reports nothing important left, or the user answered its questions in one round |
 | 7. Approval | Show the path, a short summary, and every "agent's call". End that message with a direct question that asks the user to approve this file; a sentence that says approval is pending, or that the spec stays Draft, is not that question | The user explicitly approves the written file. Set Status to Approved with the date |
 | 8. Hand-off | Offer the next step (below) | The user names it. This skill ends without building |
@@ -204,7 +204,7 @@ Approval is the user's explicit yes to the written spec at its path, given after
 - a reviewer's report or the independent reader's report;
 - "whatever you think is best". Give your recommendation and get an explicit yes to it.
 
-Any edit to an approved spec sets Status back to Draft until it is approved again. An addition after approval comes with a removal or a timeline change, or it is the start of a new spec.
+Any edit to an approved spec sets Status back to Draft until it is approved again; follow `references/spec-ids.md` for snapshot preservation, revision numbers, permanent IDs and optional legacy upgrades. An addition after approval comes with a removal or a timeline change, or it is the start of a new spec.
 
 ## Where the spec goes
 

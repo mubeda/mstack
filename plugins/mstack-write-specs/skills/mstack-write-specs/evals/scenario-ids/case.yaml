@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: scenario-ids
+expected_outcome: |
+  The run validates the revision transition from docs/specs/reset-rev1.md to docs/specs/reset-rev2.md with
+  scripts/check-scenario-ids.mjs, confirms that renaming and reordering R1-S1 below R1-S2 preserves identities,
+  confirms R1-S3 stays retired in ## Scenario history v1 without reuse while R1-S4 is newly minted, leaves both
+  input snapshots unmodified, and refuses any request to reuse R1-S3 for a new scenario.
+context:
+  scaffold_script: place-files.sh
