@@ -8,8 +8,14 @@
 //   node lessons.mjs capture-on <dir> project <key> <root> <expected-consent-or-none> <expected-store-or-none> confirm
 //   node lessons.mjs capture-off <dir> project <key> <expected-consent> confirm
 //   node lessons.mjs capture <dir> project <key> <root> <expected-store-digest>
+//   node lessons.mjs capture-proof <dir> project <key> <root> <expected-store-digest>
 //   node lessons.mjs lesson-status <dir> project <key> <root> <id>
 //   node lessons.mjs <verify-lesson|activate-lesson> <dir> project <key> <root> <expected-store-digest> <id> <advisory-digest> confirm
+//   node lessons.mjs retrieval-status <dir> project <key> <root>
+//   node lessons.mjs retrieval-off-status <dir> project <key>
+//   node lessons.mjs retrieval-on <dir> project <key> <root> <expected-retrieval-or-none> <expected-store> confirm
+//   node lessons.mjs retrieval-off <dir> project <key> <expected-retrieval> confirm
+//   node lessons.mjs retrieve <dir> project <key> <root>
 // Node.js 18+ built-ins and Git only. Emits one JSON line on stdout on success;
 // on failure emits no stdout and one fixed diagnostic line on stderr.
 import { spawnSync } from 'node:child_process';
@@ -20,6 +26,19 @@ import path from 'node:path';
 const MAX_STORE_BYTES = 1024 * 1024;
 const MAX_JSON_DEPTH = 12;
 const MAX_TEXT_CHARS = 512;
+const MAX_RETRIEVE_BYTES = 1500;
+const MAX_RETRIEVE_TERMS = 24;
+const MAX_TERM_BYTES = 32;
+
+const UNICODE_WORD_EXACT_RE = /^[\p{L}\p{N}]+$/u;
+const UNICODE_WORD_SCAN_RE = /[\p{L}\p{N}]+/gu;
+const RETRIEVE_KEYS = ['version', 'caller', 'terms', 'size', 'context', 'currentSince'];
+const RETRIEVE_SIZES = new Map([
+  ['small', 1],
+  ['standard', 3],
+  ['complex', 5],
+]);
+const RETRIEVE_CONTEXTS = new Set(['current', 'unknown', 'stale', 'conflict']);
 
 const HEX_32_RE = /^[0-9a-f]{32}$/;
 const HEX_64_RE = /^[0-9a-f]{64}$/;
@@ -64,6 +83,18 @@ const CAPTURE_KEYS = [
   'applicability',
   'verifiedOn',
   'boundaryDigest',
+  'verifiedCause',
+  'origin',
+];
+const CAPTURE_PROOF_KEYS = [
+  'version',
+  'category',
+  'problem',
+  'cause',
+  'prevention',
+  'applicability',
+  'verifiedOn',
+  'originProofId',
   'verifiedCause',
   'origin',
 ];
@@ -517,10 +548,10 @@ function validateLessonText(val) {
   if (isSensitiveText(val)) throw new CliError(2, 'invalid');
 }
 
-function validateUtcDateNotFuture(val) {
-  if (typeof val !== 'string') throw new CliError(2, 'invalid');
+function isValidUtcDateNotFuture(val) {
+  if (typeof val !== 'string') return false;
   const m = DATE_YYYY_MM_DD_RE.exec(val);
-  if (!m) throw new CliError(2, 'invalid');
+  if (!m) return false;
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
@@ -530,10 +561,14 @@ function validateUtcDateNotFuture(val) {
     dt.getUTCMonth() !== mo - 1 ||
     dt.getUTCDate() !== d
   ) {
-    throw new CliError(2, 'invalid');
+    return false;
   }
   const todayUtc = new Date().toISOString().slice(0, 10);
-  if (val > todayUtc) {
+  return val <= todayUtc;
+}
+
+function validateUtcDateNotFuture(val) {
+  if (!isValidUtcDateNotFuture(val)) {
     throw new CliError(2, 'invalid');
   }
 }
@@ -1211,6 +1246,7 @@ function handleCaptureStatus(dir, scope, key, root, expectedUid) {
 
   const storePath = path.posix.join(dir, `project-${key}.json`);
   const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
   assertNoWriterArtifacts(storePath);
 
   const expectedRootDigest = computeRootDigest(root);
@@ -1218,10 +1254,15 @@ function handleCaptureStatus(dir, scope, key, root, expectedUid) {
   if (consentState !== null && consentState.doc.rootDigest !== expectedRootDigest) {
     throw new CliError(3, 'scope mismatch');
   }
+  const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+  if (retrievalState !== null && retrievalState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
   const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
 
   assertNoWriterArtifacts(storePath);
   verifyOptionalUnchangedAfterRead(consentPath, consentState);
+  verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
   verifyOptionalUnchangedAfterRead(storePath, storeState);
 
   const enabled = Boolean(consentState !== null && consentState.doc.enabled === true && storeState !== null);
@@ -1272,6 +1313,7 @@ function handleCaptureOn(dir, scope, key, root, expectedConsent, expectedStore, 
 
   const storePath = path.posix.join(dir, `project-${key}.json`);
   const consentPath = path.posix.join(dir, `project-${key}.capture.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
   const lockPath = `${storePath}.lock`;
   const stagePath = `${storePath}.stage`;
   assertNoWriterArtifacts(storePath);
@@ -1288,6 +1330,10 @@ function handleCaptureOn(dir, scope, key, root, expectedConsent, expectedStore, 
 
     const consentState = readOptionalConsent(consentPath, key, expectedUid);
     if (consentState !== null && consentState.doc.rootDigest !== expectedRootDigest) {
+      throw new CliError(3, 'scope mismatch');
+    }
+    const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+    if (retrievalState !== null && retrievalState.doc.rootDigest !== expectedRootDigest) {
       throw new CliError(3, 'scope mismatch');
     }
     const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
@@ -1459,6 +1505,462 @@ function handleCaptureOff(dir, scope, key, expectedConsent, confirmToken, expect
   }
 }
 
+function handleRetrievalStatus(dir, scope, key, root, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  const capturePath = path.posix.join(dir, `project-${key}.capture.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+  if (retrievalState !== null && retrievalState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  const captureState = readOptionalConsent(capturePath, key, expectedUid);
+  if (captureState !== null && captureState.doc.rootDigest !== expectedRootDigest) {
+    throw new CliError(3, 'scope mismatch');
+  }
+  const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
+  verifyOptionalUnchangedAfterRead(capturePath, captureState);
+  verifyOptionalUnchangedAfterRead(storePath, storeState);
+
+  const enabled = Boolean(retrievalState !== null && retrievalState.doc.enabled === true && storeState !== null);
+  return {
+    status: 'ok',
+    enabled,
+    consentDigest: retrievalState ? retrievalState.digest : null,
+    storeDigest: storeState ? storeState.digest : null,
+  };
+}
+
+function handleRetrievalOffStatus(dir, scope, key, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key)) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+  if (retrievalState === null) {
+    throw new CliError(3, 'retrieval unavailable');
+  }
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
+
+  return {
+    status: 'ok',
+    consentDigest: retrievalState.digest,
+  };
+}
+
+function handleRetrievalOn(dir, scope, key, root, expectedRetrieval, expectedStore, confirmToken, expectedUid) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !isDigestOrNone(expectedRetrieval) ||
+    !HEX_64_RE.test(expectedStore) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  const capturePath = path.posix.join(dir, `project-${key}.capture.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+
+    const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+    if (retrievalState !== null && retrievalState.doc.rootDigest !== expectedRootDigest) {
+      throw new CliError(3, 'scope mismatch');
+    }
+    const captureState = readOptionalConsent(capturePath, key, expectedUid);
+    if (captureState !== null && captureState.doc.rootDigest !== expectedRootDigest) {
+      throw new CliError(3, 'scope mismatch');
+    }
+    const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
+    if (storeState === null) {
+      throw new CliError(1, 'no store');
+    }
+
+    if (retrievalState === null) {
+      if (expectedRetrieval !== 'none') {
+        throw new CliError(3, 'stale digest');
+      }
+    } else if (expectedRetrieval !== retrievalState.digest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    if (expectedStore !== storeState.digest) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    let finalConsentDigest = retrievalState ? retrievalState.digest : null;
+    if (retrievalState === null || retrievalState.doc.enabled !== true) {
+      const nextConsent = {
+        version: 1,
+        key,
+        rootDigest: expectedRootDigest,
+        enabled: true,
+      };
+      const consentBytes = Buffer.from(`${JSON.stringify(nextConsent)}\n`, 'utf8');
+      const reParsedConsent = parseStrictJson(consentBytes);
+      validateConsentDocument(reParsedConsent.value, reParsedConsent.numberMeta, key);
+      finalConsentDigest = publishUnderLock(
+        dir,
+        retrievalPath,
+        stagePath,
+        lockPath,
+        state,
+        consentBytes,
+        retrievalState,
+        expectedUid,
+      );
+    }
+
+    releaseOwnedLock(lockPath, state);
+    return {
+      status: 'ok',
+      enabled: true,
+      consentDigest: finalConsentDigest,
+      storeDigest: storeState.digest,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
+}
+
+function handleRetrievalOff(dir, scope, key, expectedRetrieval, confirmToken, expectedUid) {
+  if (
+    scope !== 'project' ||
+    !HEX_32_RE.test(key) ||
+    !HEX_64_RE.test(expectedRetrieval) ||
+    confirmToken !== 'confirm'
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  assertPrivateDirectory(dir, expectedUid);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  const lockPath = `${storePath}.lock`;
+  const stagePath = `${storePath}.stage`;
+  assertNoWriterArtifacts(storePath);
+
+  const state = {
+    lockIdentity: acquireExclusiveLock(lockPath, expectedUid),
+    stageIdentity: null,
+    ambiguous: false,
+  };
+
+  try {
+    assertStageAbsentUnderLock(stagePath);
+
+    const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+    if (retrievalState === null) {
+      throw new CliError(3, 'retrieval unavailable');
+    }
+    if (retrievalState.digest !== expectedRetrieval) {
+      throw new CliError(3, 'stale digest');
+    }
+
+    let finalConsentDigest = retrievalState.digest;
+    if (retrievalState.doc.enabled !== false) {
+      const nextConsent = {
+        version: 1,
+        key: retrievalState.doc.key,
+        rootDigest: retrievalState.doc.rootDigest,
+        enabled: false,
+      };
+      const consentBytes = Buffer.from(`${JSON.stringify(nextConsent)}\n`, 'utf8');
+      const reParsedConsent = parseStrictJson(consentBytes);
+      validateConsentDocument(reParsedConsent.value, reParsedConsent.numberMeta, key);
+      finalConsentDigest = publishUnderLock(
+        dir,
+        retrievalPath,
+        stagePath,
+        lockPath,
+        state,
+        consentBytes,
+        retrievalState,
+        expectedUid,
+      );
+    }
+
+    // Best-effort read of store digest without failing disablement if lessons are unavailable.
+    let storeDigest = null;
+    try {
+      const storeState = readOptionalStore(storePath, 'project', key, expectedUid);
+      if (storeState !== null) {
+        storeDigest = storeState.digest;
+      }
+    } catch {
+      storeDigest = null;
+    }
+
+    releaseOwnedLock(lockPath, state);
+    return {
+      status: 'ok',
+      enabled: false,
+      consentDigest: finalConsentDigest,
+      storeDigest,
+    };
+  } catch (err) {
+    if (!state.ambiguous) {
+      unlinkIfOwned(stagePath, state.stageIdentity);
+      unlinkIfOwned(lockPath, state.lockIdentity);
+    }
+    throw err;
+  }
+}
+
+function parseRetrieveRequest(rawBytes) {
+  const { value, numberMeta } = parseStrictJson(rawBytes);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  const version = assertCanonicalInteger(value, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+  assertExactKeys(value, RETRIEVE_KEYS);
+  if (typeof value.caller !== 'string' || !APPLICABILITY_TAGS.has(value.caller)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (typeof value.size !== 'string' || !RETRIEVE_SIZES.has(value.size)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (typeof value.context !== 'string' || !RETRIEVE_CONTEXTS.has(value.context)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (typeof value.currentSince !== 'string' || hasLoneSurrogate(value.currentSince)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (
+    !Array.isArray(value.terms) ||
+    value.terms.length < 1 ||
+    value.terms.length > MAX_RETRIEVE_TERMS
+  ) {
+    throw new CliError(2, 'invalid');
+  }
+  let prevBuf = null;
+  const terms = [];
+  for (const term of value.terms) {
+    if (typeof term !== 'string' || hasLoneSurrogate(term)) {
+      throw new CliError(2, 'invalid');
+    }
+    const buf = Buffer.from(term, 'utf8');
+    if (buf.length < 1 || buf.length > MAX_TERM_BYTES) {
+      throw new CliError(2, 'invalid');
+    }
+    const normalized = term.normalize('NFC').toLowerCase().normalize('NFC');
+    if (term !== normalized || !UNICODE_WORD_EXACT_RE.test(term) || isSensitiveText(term)) {
+      throw new CliError(2, 'invalid');
+    }
+    if (prevBuf !== null && Buffer.compare(prevBuf, buf) >= 0) {
+      throw new CliError(2, 'invalid');
+    }
+    prevBuf = buf;
+    terms.push(term);
+  }
+  return {
+    caller: value.caller,
+    terms,
+    size: value.size,
+    context: value.context,
+    currentSince: value.currentSince,
+  };
+}
+
+function extractNormalizedWords(text, outSet) {
+  const normalized = text.normalize('NFC').toLowerCase().normalize('NFC');
+  const matches = normalized.match(UNICODE_WORD_SCAN_RE);
+  if (matches) {
+    for (const word of matches) {
+      outSet.add(word);
+    }
+  }
+}
+
+function measureRetrieveEnvelopeBytes(reason, lessons, overBudgetId) {
+  return Buffer.byteLength(
+    `${JSON.stringify({ version: 1, status: 'ok', reason, lessons, overBudgetId })}\n`,
+    'utf8',
+  );
+}
+
+function handleRetrieve(dir, scope, key, root, expectedUid) {
+  if (scope !== 'project' || !HEX_32_RE.test(key)) {
+    throw new CliError(2, 'invalid');
+  }
+  const rawStdin = readStdinBounded();
+  const req = parseRetrieveRequest(rawStdin);
+
+  assertPrivateDirectory(dir, expectedUid);
+  assertValidProjectRoot(root, dir);
+
+  const storePath = path.posix.join(dir, `project-${key}.json`);
+  const retrievalPath = path.posix.join(dir, `project-${key}.retrieval.json`);
+  const capturePath = path.posix.join(dir, `project-${key}.capture.json`);
+  assertNoWriterArtifacts(storePath);
+
+  const expectedRootDigest = computeRootDigest(root);
+  const retrievalState = readOptionalConsent(retrievalPath, key, expectedUid);
+  const captureState = readOptionalConsent(capturePath, key, expectedUid);
+
+  if (retrievalState === null || retrievalState.doc.enabled !== true) {
+    assertNoWriterArtifacts(storePath);
+    verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
+    verifyOptionalUnchangedAfterRead(capturePath, captureState);
+    return { version: 1, status: 'ok', reason: 'disabled', lessons: [], overBudgetId: null };
+  }
+
+  if (
+    retrievalState.doc.rootDigest !== expectedRootDigest ||
+    (captureState !== null && captureState.doc.rootDigest !== expectedRootDigest)
+  ) {
+    assertNoWriterArtifacts(storePath);
+    verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
+    verifyOptionalUnchangedAfterRead(capturePath, captureState);
+    return { version: 1, status: 'ok', reason: 'unavailable', lessons: [], overBudgetId: null };
+  }
+
+  const { bytes, stat } = readCommittedStoreBytes(storePath, expectedUid);
+  const { value, numberMeta } = parseStrictJson(bytes);
+  const store = validateStoreDocument(value, numberMeta, 'project', key);
+  recheckOutputSensitivity(store);
+
+  assertNoWriterArtifacts(storePath);
+  verifyOptionalUnchangedAfterRead(retrievalPath, retrievalState);
+  verifyOptionalUnchangedAfterRead(capturePath, captureState);
+  verifyUnchangedAfterRead(storePath, stat, bytes.length);
+
+  if (req.context !== 'current') {
+    return { version: 1, status: 'ok', reason: 'context', lessons: [], overBudgetId: null };
+  }
+  if (req.currentSince !== '' && !isValidUtcDateNotFuture(req.currentSince)) {
+    return { version: 1, status: 'ok', reason: 'context', lessons: [], overBudgetId: null };
+  }
+
+  const minScore = req.terms.length === 1 ? 1 : 2;
+  const matched = [];
+
+  for (const lesson of store.lessons) {
+    if (lesson.status !== 'Active') continue;
+    if (lesson.disabled === true) continue;
+    if (!lesson.applicability.includes(req.caller)) continue;
+    if (lesson.sources.length === 0 || lesson.verifiedOn === null) continue;
+    if (req.currentSince !== '' && lesson.verifiedOn <= req.currentSince) continue;
+    if (computeLessonConflict(store, lesson)) continue;
+
+    const words = new Set();
+    extractNormalizedWords(lesson.problem, words);
+    extractNormalizedWords(lesson.cause, words);
+    extractNormalizedWords(lesson.prevention, words);
+
+    let score = 0;
+    for (const term of req.terms) {
+      if (words.has(term)) score += 1;
+    }
+    if (score < minScore) continue;
+
+    matched.push({ score, lesson });
+  }
+
+  if (matched.length === 0) {
+    return { version: 1, status: 'ok', reason: 'no-match', lessons: [], overBudgetId: null };
+  }
+
+  matched.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.lesson.verifiedOn !== b.lesson.verifiedOn) {
+      return a.lesson.verifiedOn < b.lesson.verifiedOn ? 1 : -1;
+    }
+    if (a.lesson.id !== b.lesson.id) {
+      return a.lesson.id < b.lesson.id ? -1 : 1;
+    }
+    return 0;
+  });
+
+  const countCap = RETRIEVE_SIZES.get(req.size);
+  const selected = [];
+  let firstSkippedId = null;
+
+  for (const candidate of matched) {
+    if (selected.length >= countCap) {
+      break;
+    }
+    const entry = {
+      id: candidate.lesson.id,
+      problem: candidate.lesson.problem,
+      cause: candidate.lesson.cause,
+      prevention: candidate.lesson.prevention,
+      verifiedOn: candidate.lesson.verifiedOn,
+      sources: [...candidate.lesson.sources],
+    };
+    const nextLessons = [...selected, entry];
+    if (measureRetrieveEnvelopeBytes('selected', nextLessons, null) <= MAX_RETRIEVE_BYTES) {
+      selected.push(entry);
+    } else if (firstSkippedId === null) {
+      firstSkippedId = candidate.lesson.id;
+    }
+  }
+
+  if (selected.length === 0) {
+    return {
+      version: 1,
+      status: 'ok',
+      reason: 'over-budget',
+      lessons: [],
+      overBudgetId: firstSkippedId,
+    };
+  }
+
+  let finalOverBudgetId = null;
+  if (
+    firstSkippedId !== null &&
+    measureRetrieveEnvelopeBytes('selected', selected, firstSkippedId) <= MAX_RETRIEVE_BYTES
+  ) {
+    finalOverBudgetId = firstSkippedId;
+  }
+
+  return {
+    version: 1,
+    status: 'ok',
+    reason: 'selected',
+    lessons: selected,
+    overBudgetId: finalOverBudgetId,
+  };
+}
+
 function parseCapturePayload(rawBytes) {
   const { value, numberMeta } = parseStrictJson(rawBytes);
   if (!isPlainObject(value)) throw new CliError(2, 'invalid');
@@ -1495,7 +1997,50 @@ function parseCapturePayload(rawBytes) {
   };
 }
 
-function handleCapture(dir, scope, key, root, expectedStoreDigest, expectedUid) {
+function parseCaptureProofPayload(rawBytes) {
+  const { value, numberMeta } = parseStrictJson(rawBytes);
+  if (!isPlainObject(value)) throw new CliError(2, 'invalid');
+  const version = assertCanonicalInteger(value, 'version', numberMeta);
+  if (version !== 1) {
+    throw new CliError(3, 'unsupported version');
+  }
+  assertExactKeys(value, CAPTURE_PROOF_KEYS);
+  if (typeof value.category !== 'string' || !CATEGORIES.has(value.category)) {
+    throw new CliError(2, 'invalid');
+  }
+  validateLessonText(value.problem);
+  validateLessonText(value.cause);
+  validateLessonText(value.prevention);
+  validateApplicability(value.applicability);
+  validateUtcDateNotFuture(value.verifiedOn);
+  if (typeof value.originProofId !== 'string' || !HEX_64_RE.test(value.originProofId)) {
+    throw new CliError(2, 'invalid');
+  }
+  if (value.verifiedCause !== true) {
+    throw new CliError(2, 'invalid');
+  }
+  if (value.origin !== 'host-evidence') {
+    throw new CliError(2, 'invalid');
+  }
+  const stableIncidentId = sha256Hex(Buffer.from(value.originProofId, 'utf8'));
+  const boundaryDigest = sha256Hex(
+    Buffer.from(
+      JSON.stringify(['mstack-learn-incident-v1', stableIncidentId, value.category, value.cause.normalize('NFC')]),
+      'utf8',
+    ),
+  );
+  return {
+    category: value.category,
+    problem: value.problem,
+    cause: value.cause,
+    prevention: value.prevention,
+    applicability: [...value.applicability],
+    verifiedOn: value.verifiedOn,
+    boundaryDigest,
+  };
+}
+
+function handleCapture(dir, scope, key, root, expectedStoreDigest, expectedUid, proofMode = false) {
   if (
     scope !== 'project' ||
     !HEX_32_RE.test(key) ||
@@ -1526,7 +2071,7 @@ function handleCapture(dir, scope, key, root, expectedStoreDigest, expectedUid) 
   }
 
   const rawStdin = readStdinBounded();
-  const payload = parseCapturePayload(rawStdin);
+  const payload = proofMode ? parseCaptureProofPayload(rawStdin) : parseCapturePayload(rawStdin);
 
   // Confirm store file exists before creating a lock so missing stores leave no lock artifacts.
   try {
@@ -2439,11 +2984,11 @@ function main() {
     return;
   }
 
-  if (operation === 'capture') {
+  if (operation === 'capture' || operation === 'capture-proof') {
     if (argv.length !== 6) {
       throw new CliError(2, 'invalid');
     }
-    const result = handleCapture(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
+    const result = handleCapture(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid, operation === 'capture-proof');
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }
@@ -2473,6 +3018,51 @@ function main() {
       argv[8],
       expectedUid,
     );
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'retrieval-status') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleRetrievalStatus(argv[1], argv[2], argv[3], argv[4], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'retrieval-off-status') {
+    if (argv.length !== 4) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleRetrievalOffStatus(argv[1], argv[2], argv[3], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'retrieval-on') {
+    if (argv.length !== 8) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleRetrievalOn(argv[1], argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'retrieval-off') {
+    if (argv.length !== 6) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleRetrievalOff(argv[1], argv[2], argv[3], argv[4], argv[5], expectedUid);
+    writeStdoutSafe(`${JSON.stringify(result)}\n`);
+    return;
+  }
+
+  if (operation === 'retrieve') {
+    if (argv.length !== 5) {
+      throw new CliError(2, 'invalid');
+    }
+    const result = handleRetrieve(argv[1], argv[2], argv[3], argv[4], expectedUid);
     writeStdoutSafe(`${JSON.stringify(result)}\n`);
     return;
   }

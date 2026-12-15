@@ -78,6 +78,8 @@ A called skill ends that skill, never your turn. Resolve its result block intern
 
 There is no built-in fallback for any of them.
 
+Optional project lessons (intake and completion): follow `references/optional-lessons.md`.
+
 Then send one message that restates the user's goal in a sentence and asks these questions together with your question tool. Skip a question only when the request already answers it.
 
 1. **Where should the plan go?** Recommend, in this order: the folder the spec already sits in when it is a plan folder of its own, the repository's existing plans folder if it has one (look for `docs/plans/`, `plans/`, `docs/specs/`), or `docs/plans/<yyyy-mm-dd>-<slug>/`. Accept any path.

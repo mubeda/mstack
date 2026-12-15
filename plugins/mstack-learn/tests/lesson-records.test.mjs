@@ -1002,11 +1002,13 @@ test('pack: manifests, LICENSE, THIRD_PARTY_NOTICES, SKILL.md, references/record
   }
 
   // Required policy disclosures pinned by specific rule phrases across SKILL.md and references/records.md
-  assert.match(skillText, /inactive by default and keep project capture off by default unless the user explicitly enables it/i);
+  assert.match(skillText, /inactive by default and keep project capture and project retrieval off by default unless the user explicitly enables each one independently/i);
   assert.match(skillText, /Never discover stores automatically, scan other directories, or fall back to another location/i);
   assert.match(skillText, /Old 6A commands \(`check`, `inspect`, `export`, `disable`, `correct`, `delete`\) never create a missing store; only confirmation-gated `capture-on` may initialize an empty v1 project store/i);
+  assert.match(skillText, /`retrieval-on` never creates a missing store/i);
   assert.match(skillText, /Never read or edit goal history \(`mstack-chief-of-staff` owns goal wikis\)/i);
-  assert.match(skillText, /Never retrieve advice into planning or delivery, change model choices, or transfer records across projects or scopes/i);
+  assert.match(skillText, /Never change model choices or transfer records across projects or scopes/i);
+  assert.match(skillText, /Project retrieval is strictly opt-in, read-only, bounded \(0 to 5 active verified lessons within 1,500 UTF-8 bytes\)/i);
   assert.match(skillText, /separate explicit approval/i);
   assert.match(skillText, /`benchmark` is only a lesson category value/i);
   assert.match(skillText, /Run `inspect` or `export` only when the user explicitly asked/i);

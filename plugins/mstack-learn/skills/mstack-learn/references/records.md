@@ -4,7 +4,7 @@ This reference defines the private local lesson store format, validation boundar
 
 ## Scope and trust boundary
 
-- For the 6A commands (`check`, `inspect`, `export`, `disable`, `correct`, `delete`), `scripts/lessons.mjs` operates on one exact authorized file `<dir>/<scope>-<key>.json` at a time. The one exception is project-scoped 6B capture management (`references/capture.md`), which also manages the private `0600` consent sidecar `<dir>/project-<key>.capture.json` alongside `<dir>/project-<key>.json`.
+- For the 6A commands (`check`, `inspect`, `export`, `disable`, `correct`, `delete`), `scripts/lessons.mjs` operates on one exact authorized file `<dir>/<scope>-<key>.json` at a time. Project-scoped consent management (`references/capture.md` and `references/retrieval.md`) also manages the private `0600` sidecars `<dir>/project-<key>.capture.json` and `<dir>/project-<key>.retrieval.json` alongside `<dir>/project-<key>.json`.
 - `<dir>` must be a canonical, absolute, non-symlink, user-owned POSIX directory with exact mode `0700` outside any Git working tree, linked worktree, or bare repository.
 - `<scope>` must be `project`, `personal`, or `framework`.
 - `<key>` must be a 32-character lowercase hexadecimal opaque identifier.
@@ -62,7 +62,7 @@ node "<skill-dir>/scripts/lessons.mjs" correct "<dir>" <scope> <key> <expected-d
 - Failures emit no stdout and one fixed single-line diagnostic on stderr with LF and no echoed input or path:
   - `1`: `no store`
   - `2`: `invalid`
-  - `3`: `unsupported version`, `stale digest`, `conflict`, `capture unavailable`, `scope mismatch`, or `lesson conflict`
+  - `3`: `unsupported version`, `stale digest`, `conflict`, `capture unavailable`, `retrieval unavailable`, `scope mismatch`, or `lesson conflict`
   - `4`: `private store unsupported` or `io error`
 - Output stream failures: if writing stdout fails (for example a closed pipe), the CLI exits `4` with `io error` on stderr and no stack trace; a closed stderr stream never alters the original exit code. When a mutation exits `4` (`io error`) after stdout or post-rename failure, the commit may already have succeeded on disk: always re-run `check` (or `inspect`) to confirm committed state and never retry a mutation blindly.
 

@@ -66,6 +66,8 @@ Record these before anything else. Read `references/intake.md` for the full chec
 
 Gate: the record exists, one problem type is chosen, and the deliverable is chosen.
 
+Optional project lessons (intake and completion): follow `references/optional-lessons.md`.
+
 ## Phase 1. Get a signal
 
 Follow `references/codegraph.md` before reading the code under suspicion. Inside a workflow lane, skip it: the coordinator already refreshed the index.

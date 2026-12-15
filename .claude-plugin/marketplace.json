@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.21.1"
+    "version": "0.21.2"
   },
   "plugins": [
     {
       "name": "mstack-build",
       "description": "Cross-host delivery skill for Claude Code, Codex and Antigravity: delivers a plan folder, a list of issues, or one larger task by asking who writes the code (this session or another vendor offered by mstack-vendors), running isolated lanes or phase-by-phase external developer runs, processing every review with mstack-receive-review, committing accepted trees, and opening one pull request with serialized CI.",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "author": {
         "name": "mubeda"
       },
@@ -21,7 +21,7 @@
     {
       "name": "mstack-diagnose",
       "description": "Diagnose crashes, bugs, regressions, flaky failures, performance problems, hangs and leaks with evidence: intake, a signal from a live loop or a saved crash record, ranked falsifiable hypotheses, one-variable probes, a regression test before the fix, graded root-cause tiers and fix verdicts. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "author": {
         "name": "mubeda"
       },
@@ -41,7 +41,7 @@
     {
       "name": "mstack-write-specs",
       "description": "Turn an idea, feature, bug class or refactor into an approved, testable specification: grilling interview rounds that settle every decision, approaches before drafting, EARS requirements with SHALL and a scenario each, a quality checklist, an independent read, and explicit approval before any build. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.4.6",
+      "version": "0.4.7",
       "author": {
         "name": "mubeda"
       },
@@ -51,7 +51,7 @@
     {
       "name": "mstack-plan",
       "description": "Turn an approved spec into a reviewed implementation plan: phases and tasks sized for one agent session each, red-green test steps, dependencies and parallel rounds, the best installed skills named per task (with vetted online suggestions for gaps), a review of every plan by the reviewers mstack-vendors offers (or its fallback review), a shared progress file, and an execute-plan.md that starts inline or multi-agent execution. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.3.12",
+      "version": "0.3.13",
       "author": {
         "name": "mubeda"
       },
@@ -201,7 +201,7 @@
     {
       "name": "mstack-auto",
       "description": "A router for the mstack skills. Give it any prompt and it starts the one mstack skill that fits, after one line that says which skill and why. It picks the earliest missing step of a chain (brainstorm, spec, plan, delivery), asks one question on a real tie, names a fitting skill that is missing or runs only on another host, and hands a job no mstack skill covers to mstack-find-skills. It starts only when asked and never does the job itself. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "author": {
         "name": "mubeda"
       },
@@ -271,7 +271,7 @@
     {
       "name": "mstack-code-review",
       "description": "Independent, read-only code reviews by up to three vendors you pick among claude, codex and antigravity. Shows each reviewer's default model and effort from mstack-best-model-for before anything starts, runs the chosen reviewers independently via mstack-vendors, merges findings into one severity-ordered list, and hands chosen fixes to mstack-receive-review. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "author": {
         "name": "mubeda"
       },
@@ -281,7 +281,7 @@
     {
       "name": "mstack-verify",
       "description": "Checks finished work against its acceptance criteria by running the real checks: the commands a plan, spec or issue names, or the running feature itself. Reports PASS, ISSUES or BLOCKED per criterion with the command or observation and the output that decided it, and never counts a clean build, green CI or an unrun check as proof. Read-only: it edits no file and fixes nothing. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": {
         "name": "mubeda"
       },
@@ -300,8 +300,8 @@
     },
     {
       "name": "mstack-learn",
-      "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports opt-in verified project lesson capture (off by default) with explicit consent binding and separate verification and activation approvals, with no automatic retrieval, host hooks, or cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
-      "version": "0.1.1",
+      "description": "Inspects, exports, corrects, disables, and deletes records in one authorized private local lesson store outside Git using schema v1, and supports independently opt-in verified project lesson capture (including capture-proof) and bounded read-only project lesson retrieval (off by default) with explicit consent binding and separate verification and activation approvals, with no cross-project transfer. One skill for Claude Code, Codex and Antigravity.",
+      "version": "0.1.2",
       "author": {
         "name": "mubeda"
       },
