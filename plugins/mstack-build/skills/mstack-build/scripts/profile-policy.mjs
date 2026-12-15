@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const INVALID_MSG = 'Invalid input.\n';
-const MAX_RESUME_BYTES = 1024 * 1024;
+export const MAX_RESUME_BYTES = 1024 * 1024;
 
 const PROFILES = new Set(['Express', 'Standard']);
 const RISK_RANK = Object.freeze({
@@ -310,7 +310,7 @@ const V2_GAP_CODES = new Set(['acceptance', 'specialization']);
 const V2_OUTCOMES = new Set(['pending', 'failed', 'fixed', 'reopened', 'environment', 'passed']);
 const OBJECT_FORMATS = new Set(['sha1', 'sha256']);
 
-const ITEM_ID_RE = /^([1-9][0-9]*\.[1-9][0-9]*|integration|T[1-9][0-9]*|#[1-9][0-9]*|[A-Z][A-Z0-9]*-[1-9][0-9]*)$/;
+export const ITEM_ID_RE = /^([1-9][0-9]*\.[1-9][0-9]*|integration|T[1-9][0-9]*|#[1-9][0-9]*|[A-Z][A-Z0-9]*-[1-9][0-9]*)$/;
 const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/;
 const NON_NEG_INT_RE = /^(0|[1-9][0-9]*)$/;
 const POS_INT_RE = /^[1-9][0-9]*$/;
@@ -323,6 +323,8 @@ const DATED_PROSE_PREFIX_RE = /^\s*-\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(?:ruli
 const TRAILING_TS_RE = /(?:\d{4}[-/]\d{1,2}(?:[-/]\d{1,2})?|\d{2}[-/]\d{1,2}[-/]\d{1,2})(?:[\sT]+\S{0,8}\d\S{0,8})?$/;
 const HEAD_PREFIX_RE = /^(?:[*+\-]+|[A-Za-z0-9#|:][*+\-]+)$/;
 const MARKER_EXTRA_FIELD_RE = /^(?:required|criterion|event|floor|reason|failures|outstanding|gaps|paused|tree|prefix|outcome)=/i;
+const V3_MARKER_EXTRA_FIELD_RE = /^(?:epoch|change|limits|queue|active|counts|status|reason|next)=/i;
+export const INTERNAL_V3_LINES_OPTION = Symbol('mstack.prevalidatedV3Lines');
 const LOG_HEADING_LIKE_RE = /^\s*#{1,6}\s+log(?:\s|$|:)/i;
 const STATE_HEADING_LIKE_RE = /^\s*#{1,6}\s+state(?:\s|$|:)/i;
 const HANDOFF_TITLE_RE = /^# Handoff: \S/;
@@ -333,7 +335,7 @@ function isWsChar(ch) {
   return ch === ' ' || ch === '\t' || (ch !== undefined && WS_CHAR_RE.test(ch));
 }
 
-function isLikelyProfileMarkerLine(line) {
+export function isLikelyProfileMarkerLine(line) {
   PROFILE_EXEC_RE.lastIndex = 0;
   let match = PROFILE_EXEC_RE.exec(line);
   if (!match) return false;
@@ -393,6 +395,16 @@ function isLikelyProfileMarkerLine(line) {
         if (p > afterItemEnd && MARKER_EXTRA_FIELD_RE.test(line.slice(p, p + 16))) {
           return true;
         }
+      } else if (hadSepBeforeItem && line.slice(p, p + 4).toLowerCase() === 'seq=') {
+        if (!datedProseMatch) return true;
+        p += 4;
+        const seqLimit = Math.min(line.length, p + 64);
+        while (p < seqLimit && !isWsChar(line[p])) p += 1;
+        const afterSeqEnd = p;
+        while (p < line.length && isWsChar(line[p])) p += 1;
+        if (p > afterSeqEnd && V3_MARKER_EXTRA_FIELD_RE.test(line.slice(p, p + 16))) {
+          return true;
+        }
       }
 
       if (!datedProseMatch && (hasVersion || hasColon || end === line.length)) {
@@ -409,7 +421,7 @@ function isLikelyProfileMarkerLine(line) {
   return false;
 }
 
-function isValidTimestamp(ts) {
+export function isValidTimestamp(ts) {
   const m = TIMESTAMP_RE.exec(ts);
   if (!m) return false;
   const year = Number(m[1]);
@@ -450,10 +462,17 @@ function blockedResume() {
   return { version: 2, mode: 'blocked', items: [] };
 }
 
-export function evaluateResumeV2(objectFormat, rawInput) {
+export function evaluateResumeV2(objectFormat, rawInput, internalOptions = undefined) {
   if (typeof objectFormat !== 'string' || !OBJECT_FORMATS.has(objectFormat)) {
     return null;
   }
+  const prevalidatedV3 = (
+    internalOptions
+    && typeof internalOptions === 'object'
+    && internalOptions[INTERNAL_V3_LINES_OPTION] instanceof Set
+  )
+    ? internalOptions[INTERNAL_V3_LINES_OPTION]
+    : null;
   const rawBuf = Buffer.isBuffer(rawInput)
     ? rawInput
     : (typeof rawInput === 'string' ? Buffer.from(rawInput, 'utf8') : null);
@@ -599,6 +618,9 @@ export function evaluateResumeV2(objectFormat, rawInput) {
   };
 
   for (const mi of markerIndices) {
+    if (prevalidatedV3 && prevalidatedV3.has(mi)) {
+      continue;
+    }
     const { lineStart, line } = lines[mi];
 
     const v1m = V1_MARKER_RE.exec(line);

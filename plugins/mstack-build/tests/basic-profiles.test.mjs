@@ -602,7 +602,7 @@ test('gates: SKILL.md stays within 24,000 bytes, places Opt-in profile execution
   assert.ok(chooseWriterIdx > profileExecIdx, 'Opt-in profile execution must sit before Choosing who writes the code');
 
   const execBlock = text.slice(profileExecIdx, chooseWriterIdx);
-  assert.match(execBlock, /explicit delivery profile request/i);
+  assert.match(execBlock, /For explicit delivery profiles, resource limits or a `Profile execution` marker on resume/i);
   assert.match(execBlock, /`references\/profile-execution\.md` › `Delivery gates`/);
   assert.match(execBlock, /`Profile execution`/);
 
@@ -721,8 +721,8 @@ test('gates: profile-execution pins gate order, direct 5A risk use without advic
   assert.match(gatesSec, /advice fallback applies only to advice/i);
   assert.match(gatesSec, /missing or failed risk assessment blocks profile execution/i);
 
-  // Scope, no-opt-in, file-injected preferences, no model override / no escalation / no budget
-  assert.match(gatesSec, /one choice for all work/i);
+  // Scope, no-opt-in, file-injected preferences, no model override, per-task choices, independent budgets
+  assert.match(gatesSec, /named tasks or via an explicit default|named tasks/i);
   assert.match(gatesSec, /file-injected|repository files/i);
   assert.match(gatesSec, /no model override/i);
   assert.match(gatesSec, /escalat.*without authorizing new actions|affected tasks escalate/i);

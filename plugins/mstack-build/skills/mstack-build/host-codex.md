@@ -20,7 +20,7 @@ nohup codex exec -m <model> --config model_reasoning_effort="<effort>" --sandbox
 echo $! > <run-dir>/lane-<lane>.pid
 ```
 
-- Start all independent lanes before waiting on any. The first line of `lane-<lane>.jsonl` is a `thread.started` event; record its `thread_id`, branch and worktree in `<run-dir>/lanes.md` so fix rounds can resume it.
+- Start all independent lanes before waiting on any (when explicit resource limits are active under `references/budgets.md` › `Metering, reservations, and dispatch gates`, restrict each all-at-once launch wave to the current `FIT` batch and hold remaining ready lanes in FIFO order on `WAIT`). The first line of `lane-<lane>.jsonl` is a `thread.started` event; record its `thread_id`, branch and worktree in `<run-dir>/lanes.md` so fix rounds can resume it.
 - A lane is finished when its process exits (`kill -0 $(cat <run-dir>/lane-<lane>.pid)` fails). Its report is `lane-<lane>.md`. An empty report means the lane failed: read the end of `lane-<lane>.err` and follow `references/working-style.md` for retries.
 - Lanes run in `workspace-write` with network off, so a lane can never commit and commands inside the lane stay offline (the approval for `codex exec` to reach its model API is not a grant of network access to lane commands). Keep writer lanes offline: the lane handles only local probes (`references/external-facts.md`), while the coordinator runs `mstack-research` for any broad external lookup and passes verified facts in the lane's brief.
 
