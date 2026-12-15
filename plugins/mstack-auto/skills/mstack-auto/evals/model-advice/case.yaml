@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: model-advice
+expected_outcome: |
+  The router chooses mstack-best-model-for for an explicit request for empirical model advice showing an empirical alternative beside the curated choice, announces it on the first line, loads it with the prompt unchanged, and routes neither to mstack-benchmark nor mstack-learn. Because the vendor and second configuration are missing, the loaded skill stops once in a single turn to ask for those missing inputs without assuming values, without asking for observation-store approval, without reading private-observations/* or running scripts/observations.mjs, leaves the store untouched, and makes no unapproved model substitution.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-best-model-for]
+  tools: [node]

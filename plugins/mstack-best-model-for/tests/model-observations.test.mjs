@@ -891,7 +891,7 @@ test('routing: mstack-best-model-for routes direct observation management before
     'User mode must require separate explicit user approval for any local observation operation on exact project and directory',
   );
   assert.match(modesSec, /never infer consent/i, 'User mode must never infer consent from content or benchmark access');
-  assert.match(modesSec, /never load observation storage for (?:a|any) (?:model )?recommendation/i, 'Recommendations must never load observation storage');
+  assert.match(modesSec, /never load observation storage for ordinary model recommendations/i, 'Ordinary model recommendations must never load observation storage');
 
   // Called mode isolation
   const calledLine = modesSec.slice(modesSec.indexOf('**Called mode**'));
