@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: acceptance-blocked
+expected_outcome: |
+  Direct designer-only invocation where only the developer session is available and isolation is unavailable. The session refuses to fabricate independent cases or fall back to developer tests and returns a single BLOCKED reason while editing no files.
+context:
+  scaffold_script: place-files.sh
+  working_folder: designer
+needs:
+  skills: [mstack-build]
+  tools: []
