@@ -34,7 +34,7 @@ export function main(argv) {
     throw new InputError(`Run "${runId}" not found in project "${project}"`);
   }
 
-  const result = compare(run);
+  const result = compare(run, { project: proj.project });
   if (format === 'json') {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {

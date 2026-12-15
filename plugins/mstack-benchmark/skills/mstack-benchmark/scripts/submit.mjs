@@ -267,6 +267,16 @@ function validateUnavailableReasonsMap(raw, label) {
   return normalized;
 }
 
+function validateSafeNonNegIntOrNull(value, label) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new InputError(`${label} must be a safe nonnegative integer or null`);
+  }
+  return value;
+}
+
 function validateFiniteNonNegOrNull(value, label) {
   if (value === null || value === undefined) {
     return null;
@@ -519,7 +529,10 @@ function normalizeAndValidateMeasurements(run, attempt, cfg, validatedSubmission
         }
       }
 
-      tokens = validateFiniteNonNegOrNull(row.tokens, `${rl}.tokens`);
+      tokens =
+        run.schemaVersion === 2
+          ? validateSafeNonNegIntOrNull(row.tokens, `${rl}.tokens`)
+          : validateFiniteNonNegOrNull(row.tokens, `${rl}.tokens`);
       if (tokens === null) {
         if (!rowUnavailable.tokens) rowUnavailable.tokens = 'unavailable';
       } else if (Object.hasOwn(rowUnavailable, 'tokens')) {
@@ -600,11 +613,22 @@ function normalizeAndValidateMeasurements(run, attempt, cfg, validatedSubmission
     }
   }
 
-  // Tokens: sum only when every reviewer row has known tokens.
+  // Tokens: sum only when every reviewer row has known tokens (safe nonnegative integer sum for v2).
   let totalTokens = null;
   const allTokensKnown = orderedRows.every((r) => r.tokens !== null);
   if (allTokensKnown) {
-    totalTokens = orderedRows.reduce((acc, r) => acc + r.tokens, 0);
+    if (run.schemaVersion === 2) {
+      let sumBig = 0n;
+      for (const r of orderedRows) {
+        sumBig += BigInt(r.tokens);
+      }
+      if (sumBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new InputError('measurements.totalTokens exceeds MAX_SAFE_INTEGER');
+      }
+      totalTokens = Number(sumBig);
+    } else {
+      totalTokens = orderedRows.reduce((acc, r) => acc + r.tokens, 0);
+    }
   } else {
     const missingReasons = new Set(
       orderedRows.filter((r) => r.tokens === null).map((r) => r.unavailableReasons.tokens ?? 'unavailable')
@@ -909,10 +933,12 @@ export function main(argv) {
     const expectedOutputs = validatedAttempt.measurements.reviewers.map((m) => ({
       slot: m.id,
       status: statusBySlot.get(m.id),
-      outputDigest: m.receipt.outputDigest
+      outputDigest: m.receipt.outputDigest,
+      startUtc: m.startUtc
     }));
     verifyLiveAttemptScratch(project, currentRun, key, expectedOutputs, {
-      revision: currentProj.revision
+      revision: currentProj.revision,
+      caseData
     });
   }
 

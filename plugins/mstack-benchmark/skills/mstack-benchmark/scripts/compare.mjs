@@ -1,10 +1,22 @@
 import { cleanControlRate } from './clean-control.mjs';
+import { serializeScoreJson } from './team-scoring.mjs';
 import { InputError } from './validate-input.mjs';
-import { WORKSPACE_DISCLOSURE, canonicalJson } from './schedule.mjs';
+import {
+  WORKSPACE_DISCLOSURE,
+  buildReviewModeEligibilityPolicy,
+  canonicalJson,
+  sha256Hex,
+  validateSpecializedFocusMap
+} from './schedule.mjs';
+import { IncompatibleFormatError } from './history.mjs';
+import { reconstructFrozenTermsFromRun } from './attempts.mjs';
 import {
   LIVE_FAILURE_EXIT_CATEGORIES,
   LIVE_SUCCESS_EXIT_CATEGORIES
 } from './submit.mjs';
+
+const REVIEW_MODE_MEASUREMENT_DISCLOSURE =
+  'Only initial reviewer reports are measured; prompt verification on disk checks required guidance text and cannot establish model compliance.';
 
 const SUBMITTED_STATES = new Set(['complete', 'partial', 'failed']);
 const SHA256_RE = /^[a-f0-9]{64}$/;
@@ -64,8 +76,67 @@ function emptyStateCounts() {
   };
 }
 
-function verifyConfigurationPairIntegrity(run) {
+function isSafeNonNegInt(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function computeAttemptIntervalUnionMs(attempt, expectedRosterSize) {
+  const m = attempt?.measurements;
+  if (!m || !Array.isArray(m.reviewers) || m.reviewers.length !== expectedRosterSize) {
+    return { value: null, unsafe: false };
+  }
+  const intervals = [];
+  for (const rm of m.reviewers) {
+    if (
+      typeof rm?.startUtc !== 'string' ||
+      !ISO_UTC_RE.test(rm.startUtc) ||
+      typeof rm?.endUtc !== 'string' ||
+      !ISO_UTC_RE.test(rm.endUtc) ||
+      rm.elapsedMs === null ||
+      rm.elapsedMs === undefined
+    ) {
+      return { value: null, unsafe: false };
+    }
+    const startMs = Date.parse(rm.startUtc);
+    const endMs = Date.parse(rm.endUtc);
+    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || endMs < startMs) {
+      return { value: null, unsafe: true };
+    }
+    const diff = endMs - startMs;
+    if (!isSafeNonNegInt(diff) || !isSafeNonNegInt(rm.elapsedMs) || rm.elapsedMs !== diff) {
+      return { value: null, unsafe: true };
+    }
+    intervals.push([startMs, endMs]);
+  }
+  if (intervals.length === 0) {
+    return { value: null, unsafe: false };
+  }
+  intervals.sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  let curStart = intervals[0][0];
+  let curEnd = intervals[0][1];
+  let total = 0n;
+  for (let i = 1; i < intervals.length; i += 1) {
+    const [s, e] = intervals[i];
+    if (s <= curEnd) {
+      if (e > curEnd) {
+        curEnd = e;
+      }
+    } else {
+      total += BigInt(curEnd - curStart);
+      curStart = s;
+      curEnd = e;
+    }
+  }
+  total += BigInt(curEnd - curStart);
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    return { value: null, unsafe: true };
+  }
+  return { value: Number(total), unsafe: false };
+}
+
+function verifyConfigurationPairIntegrity(run, options = {}) {
   const [cfgA, cfgB] = run.configurations;
+  const isV2 = run.schemaVersion === 2;
   if (!cfgA || !cfgB || cfgA.id === cfgB.id) {
     return false;
   }
@@ -84,10 +155,11 @@ function verifyConfigurationPairIntegrity(run) {
   ) {
     return false;
   }
+  const minRoster = isV2 ? 2 : 1;
   if (
     !Array.isArray(cfgA.roster) ||
     !Array.isArray(cfgB.roster) ||
-    cfgA.roster.length < 1 ||
+    cfgA.roster.length < minRoster ||
     cfgA.roster.length > 3 ||
     cfgA.roster.length !== cfgB.roster.length
   ) {
@@ -111,6 +183,78 @@ function verifyConfigurationPairIntegrity(run) {
         return false;
       }
     }
+  }
+
+  if (isV2) {
+    if (run.settings.factor !== 'review mode' || run.settings.variedSlot !== null) {
+      return false;
+    }
+    if (cfgA.reviewMode !== 'general' || cfgB.reviewMode !== 'specialized') {
+      return false;
+    }
+    if (
+      run.settings.evidenceRequirements?.requireTokens !== true ||
+      run.settings.evidenceRequirements?.requireElapsedMs !== true
+    ) {
+      return false;
+    }
+    const expectedPolicy = buildReviewModeEligibilityPolicy(run.settings.evidenceRequirements);
+    if (canonicalJson(run.settings.eligibilityPolicy) !== canonicalJson(expectedPolicy)) {
+      return false;
+    }
+    for (let i = 0; i < cfgA.roster.length; i += 1) {
+      const rowA = cfgA.roster[i];
+      const rowB = cfgB.roster[i];
+      if (
+        rowA.slot !== rowB.slot ||
+        rowA.role !== rowB.role ||
+        rowA.vendor !== rowB.vendor ||
+        rowA.modelVersion !== rowB.modelVersion ||
+        rowA.baseModel !== rowB.baseModel ||
+        rowA.effort !== rowB.effort
+      ) {
+        return false;
+      }
+    }
+    const rosterSlots = cfgA.roster.map((row) => row.slot);
+    for (const c of run.cases) {
+      if (
+        !Array.isArray(c.defectIds) ||
+        !Array.isArray(c.criticalDefectIds) ||
+        c.defectCount !== c.defectIds.length ||
+        c.isCleanControl !== (c.defectIds.length === 0) ||
+        c.criticalDefectIds.length !== c.severityTotals?.critical
+      ) {
+        return false;
+      }
+      const defectSet = new Set(c.defectIds);
+      const seenCrit = new Set();
+      for (let k = 0; k < c.criticalDefectIds.length; k += 1) {
+        const cid = c.criticalDefectIds[k];
+        if (!defectSet.has(cid) || seenCrit.has(cid)) {
+          return false;
+        }
+        if (k > 0 && c.criticalDefectIds[k - 1] >= cid) {
+          return false;
+        }
+        seenCrit.add(cid);
+      }
+      try {
+        validateSpecializedFocusMap(c.specializedFocus, rosterSlots, 'specializedFocus');
+      } catch {
+        return false;
+      }
+    }
+    if (typeof run.settings.termsDigest !== 'string' || !SHA256_RE.test(run.settings.termsDigest)) {
+      return false;
+    }
+    if (typeof options.project === 'string' && options.project.trim().length > 0) {
+      const recomputed = sha256Hex(canonicalJson(reconstructFrozenTermsFromRun(run, options.project)));
+      if (recomputed !== run.settings.termsDigest) {
+        return false;
+      }
+    }
+    return true;
   }
 
   let variedSlot = null;
@@ -206,12 +350,24 @@ function verifySubmittedAttemptIntegrity(run, att, cfg, caseSummary) {
 
   const seenMeasSlots = new Set();
   const liveIntervals = [];
+  const isV2 = run.schemaVersion === 2;
+  let allTokensPresent = true;
+  let tokenSumBig = 0n;
   for (const rm of att.measurements.reviewers) {
     const row = rosterBySlot.get(rm.id);
     if (!row || seenMeasSlots.has(rm.id)) {
       return { layoutOk, receiptOk: false };
     }
     seenMeasSlots.add(rm.id);
+
+    if (isV2 && rm.tokens !== null && rm.tokens !== undefined) {
+      if (!isSafeNonNegInt(rm.tokens)) {
+        return { layoutOk, receiptOk: false };
+      }
+      tokenSumBig += BigInt(rm.tokens);
+    } else {
+      allTokensPresent = false;
+    }
 
     const rr = resultRevBySlot.get(rm.id);
     const receipt = rm.receipt;
@@ -291,10 +447,73 @@ function verifySubmittedAttemptIntegrity(run, att, cfg, caseSummary) {
     }
   }
 
+  if (isV2) {
+    if (att.measurements.totalTokens !== null && att.measurements.totalTokens !== undefined) {
+      if (!isSafeNonNegInt(att.measurements.totalTokens)) {
+        return { layoutOk, receiptOk: false };
+      }
+      if (!allTokensPresent || BigInt(att.measurements.totalTokens) !== tokenSumBig) {
+        return { layoutOk, receiptOk: false };
+      }
+    } else if (allTokensPresent && seenMeasSlots.size === cfg.roster.length) {
+      return { layoutOk, receiptOk: false };
+    }
+
+    if (att.state === 'complete') {
+      const team = att.result.team;
+      if (
+        !team ||
+        typeof team !== 'object' ||
+        !Array.isArray(team.confirmedIds) ||
+        !Array.isArray(team.falseClaimIds) ||
+        !Array.isArray(caseSummary.defectIds)
+      ) {
+        return { layoutOk, receiptOk: false };
+      }
+      const allowedDefects = new Set(caseSummary.defectIds);
+      const revConfirmed = new Set();
+      const revFalse = new Set();
+      for (const rr of att.result.reviewers) {
+        if (
+          rr.status !== 'completed' ||
+          !rr.metrics ||
+          !Array.isArray(rr.metrics.confirmedIds) ||
+          !Array.isArray(rr.metrics.falseClaimIds)
+        ) {
+          return { layoutOk, receiptOk: false };
+        }
+        for (const id of rr.metrics.confirmedIds) {
+          if (typeof id !== 'string' || !allowedDefects.has(id)) {
+            return { layoutOk, receiptOk: false };
+          }
+          revConfirmed.add(id);
+        }
+        for (const cid of rr.metrics.falseClaimIds) {
+          if (typeof cid !== 'string') {
+            return { layoutOk, receiptOk: false };
+          }
+          revFalse.add(cid);
+        }
+      }
+      const expectedConfirmed = [...revConfirmed].sort(compareAscii);
+      const expectedFalse = [...revFalse].sort(compareAscii);
+      if (
+        team.confirmedIds.length !== expectedConfirmed.length ||
+        team.confirmedIds.some((id, idx) => id !== expectedConfirmed[idx]) ||
+        team.falseClaimIds.length !== expectedFalse.length ||
+        team.falseClaimIds.some((id, idx) => id !== expectedFalse[idx]) ||
+        team.tp !== expectedConfirmed.length ||
+        team.fn !== caseSummary.defectIds.length - expectedConfirmed.length
+      ) {
+        return { layoutOk, receiptOk: false };
+      }
+    }
+  }
+
   return { layoutOk, receiptOk: seenMeasSlots.size === cfg.roster.length };
 }
 
-function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
+function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 = false) {
   const stateCounts = emptyStateCounts();
   const rosterSize = cfg.roster.length;
   const expectedAttempts = cfg.scheduledAttemptCount;
@@ -331,6 +550,8 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
   const cleanAttemptResults = [];
   const elapsedValues = [];
   const elapsedReasons = new Set();
+  const gateElapsedValues = [];
+  const gateElapsedReasons = new Set();
   const tokenValues = [];
   const tokenReasons = new Set();
   const costValues = [];
@@ -413,6 +634,17 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
       elapsedReasons.add('unavailable');
     }
 
+    if (isV2) {
+      const unionRes = computeAttemptIntervalUnionMs(att, rosterSize);
+      if (unionRes.value !== null && !unionRes.unsafe) {
+        gateElapsedValues.push(unionRes.value);
+      } else if (m?.unavailableReasons?.slotElapsedMs) {
+        gateElapsedReasons.add(m.unavailableReasons.slotElapsedMs);
+      } else {
+        gateElapsedReasons.add('unavailable');
+      }
+    }
+
     if (m && Array.isArray(m.reviewers)) {
       for (const rm of m.reviewers) {
         const bucket = reviewerElapsedValues[rm.id];
@@ -488,6 +720,19 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
       ? elapsedValues.reduce((a, b) => a + b, 0)
       : null;
 
+  const gateElapsedSpread = computeSpread(gateElapsedValues);
+  const gateElapsedAvailable = gateElapsedValues.length;
+  const gateElapsedTotal = (() => {
+    if (!isV2 || expectedAttempts <= 0 || gateElapsedAvailable !== expectedAttempts) {
+      return null;
+    }
+    let sum = 0n;
+    for (const v of gateElapsedValues) {
+      sum += BigInt(v);
+    }
+    return sum <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(sum) : null;
+  })();
+
   const reviewerElapsedMs = {};
   for (const row of cfg.roster) {
     const bucket = reviewerElapsedValues[row.slot];
@@ -531,6 +776,7 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
   return {
     id: cfg.id,
     label: cfg.label,
+    ...(isV2 ? { reviewMode: cfg.reviewMode } : {}),
     budget: cfg.budget,
     skillVersions: cfg.skillVersions,
     scheduledAttemptCount: expectedAttempts,
@@ -581,6 +827,19 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
         expectedCount: expectedAttempts,
         unavailableReasons: [...elapsedReasons].sort(compareAscii)
       },
+      ...(isV2
+        ? {
+            gateElapsedMs: {
+              basis: 'attempt_reviewer_interval_union_sum',
+              total: gateElapsedTotal,
+              ...gateElapsedSpread,
+              availableCount: gateElapsedAvailable,
+              unavailableCount: expectedAttempts - gateElapsedAvailable,
+              expectedCount: expectedAttempts,
+              unavailableReasons: [...gateElapsedReasons].sort(compareAscii)
+            }
+          }
+        : {}),
       reviewerElapsedMs,
       tokens: {
         total: tokenTotal,
@@ -601,6 +860,186 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions) {
         unavailableReasons: [...costReasons].sort(compareAscii)
       }
     }
+  };
+}
+
+function computeReviewModePairMetrics(attemptsA, attemptsB, caseByDigest, allowedSplits, rosterSize) {
+  const bySlotA = new Map();
+  const bySlotB = new Map();
+  for (const a of attemptsA) {
+    const cs = caseByDigest.get(a.caseDigest);
+    if (cs && allowedSplits.has(cs.split)) {
+      bySlotA.set(`${a.caseDigest}::${a.repetition}`, a);
+    }
+  }
+  for (const b of attemptsB) {
+    const cs = caseByDigest.get(b.caseDigest);
+    if (cs && allowedSplits.has(cs.split)) {
+      bySlotB.set(`${b.caseDigest}::${b.repetition}`, b);
+    }
+  }
+
+  let matchedDefectivePairs = 0;
+  let hitsA = 0;
+  let hitsB = 0;
+  let knownDefects = 0;
+  let critHitsA = 0;
+  let critHitsB = 0;
+  let critTotal = 0;
+  const criticalLosses = [];
+  const baselineDetectedCases = new Set();
+  const baselineDetectedDefects = new Set();
+
+  const matchedCleanA = [];
+  const matchedCleanB = [];
+
+  let matchedTokenPairs = 0;
+  let tokensABig = 0n;
+  let tokensBBig = 0n;
+  let matchedGateElapsedPairs = 0;
+  let gateElapsedABig = 0n;
+  let gateElapsedBBig = 0n;
+  let totalScheduledPairs = 0;
+  let unsafeNumericInput = false;
+
+  for (const [slotId, attA] of bySlotA.entries()) {
+    const attB = bySlotB.get(slotId);
+    if (!attB) {
+      continue;
+    }
+    const cs = caseByDigest.get(attA.caseDigest);
+    if (!cs) {
+      continue;
+    }
+    totalScheduledPairs += 1;
+
+    // Matched tokens (safe nonnegative integers only).
+    const tokA = attA.measurements?.totalTokens ?? null;
+    const tokB = attB.measurements?.totalTokens ?? null;
+    if (tokA !== null && !isSafeNonNegInt(tokA)) {
+      unsafeNumericInput = true;
+    }
+    if (tokB !== null && !isSafeNonNegInt(tokB)) {
+      unsafeNumericInput = true;
+    }
+    if (isSafeNonNegInt(tokA) && isSafeNonNegInt(tokB)) {
+      matchedTokenPairs += 1;
+      tokensABig += BigInt(tokA);
+      tokensBBig += BigInt(tokB);
+    }
+
+    // Matched gate elapsed (union of reviewer intervals per attempt, excluding idle gaps).
+    const unionA = computeAttemptIntervalUnionMs(attA, rosterSize);
+    const unionB = computeAttemptIntervalUnionMs(attB, rosterSize);
+    if (unionA.unsafe || unionB.unsafe) {
+      unsafeNumericInput = true;
+    }
+    if (unionA.value !== null && unionB.value !== null && !unionA.unsafe && !unionB.unsafe) {
+      matchedGateElapsedPairs += 1;
+      gateElapsedABig += BigInt(unionA.value);
+      gateElapsedBBig += BigInt(unionB.value);
+    }
+
+    if (cs.isCleanControl) {
+      const entryA = {
+        status: attA.result ? attA.result.status : attA.state,
+        team: attA.result ? attA.result.team : null
+      };
+      const entryB = {
+        status: attB.result ? attB.result.status : attB.state,
+        team: attB.result ? attB.result.team : null
+      };
+      if (cleanControlRate([entryA]).eligible === 1 && cleanControlRate([entryB]).eligible === 1) {
+        matchedCleanA.push(entryA);
+        matchedCleanB.push(entryB);
+      }
+      continue;
+    }
+
+    if (attA.state === 'complete' && attB.state === 'complete' && attA.result?.team && attB.result?.team) {
+      matchedDefectivePairs += 1;
+      const validDefectSet = new Set(cs.defectIds);
+      const confirmedA = new Set(
+        (attA.result.team.confirmedIds ?? []).filter((id) => validDefectSet.has(id))
+      );
+      const confirmedB = new Set(
+        (attB.result.team.confirmedIds ?? []).filter((id) => validDefectSet.has(id))
+      );
+      hitsA += confirmedA.size;
+      hitsB += confirmedB.size;
+      knownDefects += cs.defectCount;
+
+      if (confirmedA.size > 0) {
+        baselineDetectedCases.add(cs.caseId);
+        for (const dId of confirmedA) {
+          baselineDetectedDefects.add(`${cs.caseId}::${dId}`);
+        }
+      }
+
+      for (const critId of cs.criticalDefectIds ?? []) {
+        critTotal += 1;
+        const foundA = confirmedA.has(critId);
+        const foundB = confirmedB.has(critId);
+        if (foundA) critHitsA += 1;
+        if (foundB) critHitsB += 1;
+        if (foundA && !foundB) {
+          criticalLosses.push({
+            caseId: cs.caseId,
+            repetition: attA.repetition,
+            defectId: critId
+          });
+        }
+      }
+    }
+  }
+
+  criticalLosses.sort((x, y) => {
+    const cOrd = compareAscii(x.caseId, y.caseId);
+    if (cOrd !== 0) return cOrd;
+    if (x.repetition !== y.repetition) return x.repetition - y.repetition;
+    return compareAscii(x.defectId, y.defectId);
+  });
+
+  if (
+    tokensABig > BigInt(Number.MAX_SAFE_INTEGER) ||
+    tokensBBig > BigInt(Number.MAX_SAFE_INTEGER) ||
+    gateElapsedABig > BigInt(Number.MAX_SAFE_INTEGER) ||
+    gateElapsedBBig > BigInt(Number.MAX_SAFE_INTEGER)
+  ) {
+    unsafeNumericInput = true;
+  }
+
+  const allTokensMatched =
+    totalScheduledPairs > 0 && matchedTokenPairs === totalScheduledPairs && !unsafeNumericInput;
+  const allGateElapsedMatched =
+    totalScheduledPairs > 0 && matchedGateElapsedPairs === totalScheduledPairs && !unsafeNumericInput;
+
+  const cleanRateA = cleanControlRate(matchedCleanA);
+  const cleanRateB = cleanControlRate(matchedCleanB);
+
+  return {
+    totalScheduledPairs,
+    matchedDefectivePairs,
+    hitsA,
+    hitsB,
+    knownDefects,
+    detectionA: knownDefects === 0 ? null : hitsA / knownDefects,
+    detectionB: knownDefects === 0 ? null : hitsB / knownDefects,
+    critHitsA,
+    critHitsB,
+    critTotal,
+    critRateA: critTotal === 0 ? null : critHitsA / critTotal,
+    critRateB: critTotal === 0 ? null : critHitsB / critTotal,
+    criticalLosses,
+    baselineDetectedCasesCount: baselineDetectedCases.size,
+    baselineDetectedDefectsCount: baselineDetectedDefects.size,
+    cleanRateA,
+    cleanRateB,
+    tokensA: allTokensMatched ? Number(tokensABig) : null,
+    tokensB: allTokensMatched ? Number(tokensBBig) : null,
+    gateElapsedA: allGateElapsedMatched ? Number(gateElapsedABig) : null,
+    gateElapsedB: allGateElapsedMatched ? Number(gateElapsedBBig) : null,
+    unsafeNumericInput
   };
 }
 
@@ -700,19 +1139,32 @@ function computePooledPairMetrics(attemptsA, attemptsB, caseByDigest, allowedSpl
   };
 }
 
-export function compare(run) {
+export function compare(run, options = {}) {
   if (
     typeof run !== 'object' ||
     run === null ||
     Array.isArray(run) ||
-    run.schemaVersion !== 1 ||
     !Array.isArray(run.configurations) ||
     run.configurations.length !== 2 ||
     !Array.isArray(run.cases) ||
     !Array.isArray(run.attempts) ||
     !run.settings
   ) {
-    throw new InputError('Invalid v1 Run object for comparison');
+    throw new InputError('Invalid Run object for comparison');
+  }
+  if (run.schemaVersion !== 1 && run.schemaVersion !== 2) {
+    throw new IncompatibleFormatError(
+      `Unsupported run schemaVersion "${String(run.schemaVersion)}" for comparison`
+    );
+  }
+  const isV2 = run.schemaVersion === 2;
+  if (isV2 && run.settings.factor !== 'review mode') {
+    throw new IncompatibleFormatError(
+      `Unsupported run schemaVersion 2 for factor "${String(run.settings.factor)}"`
+    );
+  }
+  if (!isV2 && run.settings.factor === 'review mode') {
+    throw new InputError('Factor "review mode" requires run schemaVersion 2');
   }
 
   const [cfgA, cfgB] = run.configurations;
@@ -725,7 +1177,7 @@ export function compare(run) {
   const expectedSlots = run.settings.totalScheduledAttempts;
   const observedSlots = run.attempts.length;
 
-  const configIntegrityOk = verifyConfigurationPairIntegrity(run);
+  const configIntegrityOk = verifyConfigurationPairIntegrity(run, options);
 
   // 1. Reconcile exact (configurationId, caseDigest, repetition) grid and check hard invariants.
   const expectedGrid = new Set();
@@ -799,6 +1251,26 @@ export function compare(run) {
         typeof att.scoreDigests.second !== 'string'
       ) {
         rescoringMissing += 1;
+      } else if (isV2) {
+        let recomputedDigest = null;
+        if (att.result && typeof att.result === 'object' && !Array.isArray(att.result)) {
+          try {
+            recomputedDigest = sha256Hex(serializeScoreJson(att.result, 0));
+          } catch {
+            recomputedDigest = null;
+          }
+        }
+        if (
+          att.scoreDigests.first === att.scoreDigests.second &&
+          att.scoreDigests.equal === true &&
+          recomputedDigest !== null &&
+          att.scoreDigests.first === recomputedDigest &&
+          att.scoreDigests.second === recomputedDigest
+        ) {
+          rescoringIdentical += 1;
+        } else {
+          rescoringMismatched += 1;
+        }
       } else if (
         att.scoreDigests.first === att.scoreDigests.second &&
         att.scoreDigests.equal === true
@@ -836,16 +1308,559 @@ export function compare(run) {
   const rescoringAllIdentical = rescoringMismatched === 0 && rescoringMissing === 0;
 
   // 2. Summarize each configuration independently.
-  const summaryA = summarizeConfiguration(cfgA, attemptsA, caseByDigest, repetitions);
-  const summaryB = summarizeConfiguration(cfgB, attemptsB, caseByDigest, repetitions);
+  const summaryA = summarizeConfiguration(cfgA, attemptsA, caseByDigest, repetitions, isV2);
+  const summaryB = summarizeConfiguration(cfgB, attemptsB, caseByDigest, repetitions, isV2);
 
   // 3. Classify cases by split and clean vs defective.
   const holdoutCases = run.cases.filter((c) => c.split === 'holdout');
   const tuningCases = run.cases.filter((c) => c.split === 'tuning');
   const holdoutCleanCount = holdoutCases.filter((c) => c.isCleanControl).length;
   const holdoutDefectiveCount = holdoutCases.filter((c) => !c.isCleanControl).length;
-
   const hasHoldouts = holdoutCases.length > 0;
+
+  if (isV2) {
+    const rosterSize = cfgA.roster.length;
+    const holdoutCriticalRefCount = holdoutCases.reduce(
+      (acc, c) => acc + (Array.isArray(c.criticalDefectIds) ? c.criticalDefectIds.length : 0),
+      0
+    );
+    const pooledHoldout = computeReviewModePairMetrics(
+      attemptsA,
+      attemptsB,
+      caseByDigest,
+      new Set(['holdout']),
+      rosterSize
+    );
+    const pooledAll = computeReviewModePairMetrics(
+      attemptsA,
+      attemptsB,
+      caseByDigest,
+      new Set(['holdout', 'tuning']),
+      rosterSize
+    );
+
+    const hardFailureReasons = [];
+    if (!configIntegrityOk) {
+      hardFailureReasons.push(
+        'Frozen v2 review-mode configuration pair, eligibility policy, focus map, critical IDs, or termsDigest violates invariants.'
+      );
+    }
+    if (!gridReconciled) {
+      hardFailureReasons.push(
+        `Grid reconciliation failed (expected=${expectedSlots}, observed=${observedSlots}, missing=${missingSlots}, duplicates=${duplicateSlots}, unexpected=${unexpectedSlots}).`
+      );
+    }
+    if (!rescoringAllIdentical) {
+      hardFailureReasons.push(
+        `Recorded rescoring hash check failed (mismatched=${rescoringMismatched}, missing=${rescoringMissing}).`
+      );
+    }
+    if (!layoutMatched) {
+      hardFailureReasons.push(
+        `Execution layout mismatch detected against frozen "${run.settings.executionLayout}".`
+      );
+    }
+    if (!receiptIntegrityOk) {
+      hardFailureReasons.push(
+        'Missing or mismatched roster, status, receipt identity, token integer safety, exit category, or workspace read-limit disclosure.'
+      );
+    }
+    if (pooledHoldout.unsafeNumericInput || pooledAll.unsafeNumericInput) {
+      hardFailureReasons.push(
+        'Unsafe or non-integer token or elapsed measurement detected; exact 2B threshold evaluation cannot proceed.'
+      );
+    }
+    if (run.settings.evidenceRequirements?.requireConfinement === true) {
+      hardFailureReasons.push(
+        'Actual read confinement was required and cannot be provided by workspace scoping alone.'
+      );
+    }
+
+    const reqEv = run.settings.evidenceRequirements;
+    const minDefRequired = Math.max(5, reqEv.minDefectiveCases ?? 1);
+    const minCleanRequired = Math.max(1, reqEv.minCleanControls ?? 1);
+    const minBaselineDistinctCases = 5;
+    const minCriticalRefs = 1;
+    const att = run.settings.holdoutAttestation;
+    const allCasesAttestedHoldouts =
+      tuningCases.length === 0 &&
+      holdoutCases.length === run.cases.length &&
+      att !== null &&
+      att !== undefined &&
+      att.attestedUnseen === true &&
+      att.fixedBeforeTuning === true;
+
+    const guardPool = hasHoldouts ? pooledHoldout : pooledAll;
+    const regressionReasons = [];
+    const criticalLossDetected = run.source === 'live' && guardPool.criticalLosses.length > 0;
+    const cleanFprIncreased =
+      run.source === 'live' &&
+      guardPool.cleanRateA.eligible > 0 &&
+      guardPool.cleanRateB.eligible > 0 &&
+      BigInt(guardPool.cleanRateB.flagged) * BigInt(guardPool.cleanRateA.eligible) >
+        BigInt(guardPool.cleanRateA.flagged) * BigInt(guardPool.cleanRateB.eligible);
+    const detectionRegressed =
+      run.source === 'live' &&
+      guardPool.knownDefects > 0 &&
+      guardPool.hitsB < guardPool.hitsA;
+
+    if (detectionRegressed) {
+      regressionReasons.push(
+        `Demonstrated team detection regression on matched inputs (A=${guardPool.hitsA}/${guardPool.knownDefects}, B=${guardPool.hitsB}/${guardPool.knownDefects}).`
+      );
+    }
+    if (criticalLossDetected) {
+      regressionReasons.push(
+        `Demonstrated matched critical defect loss by identity (${guardPool.criticalLosses.length} loss(es): ${guardPool.criticalLosses.map((l) => `${l.caseId}@r${l.repetition}:${l.defectId}`).join(', ')}).`
+      );
+    }
+    if (cleanFprIncreased) {
+      regressionReasons.push(
+        `Demonstrated clean-control false-alert rate increase (A=${guardPool.cleanRateA.flagged}/${guardPool.cleanRateA.eligible}, B=${guardPool.cleanRateB.flagged}/${guardPool.cleanRateB.eligible}).`
+      );
+    }
+
+    const hasProjectContext = typeof options?.project === 'string' && options.project.trim().length > 0;
+    const termsDigestVerified = hasProjectContext && configIntegrityOk;
+    const insufficiencyReasons = [];
+    if (!hasProjectContext) {
+      insufficiencyReasons.push(
+        'Project context (options.project) is required to verify v2 frozen termsDigest; 2B eligibility is unavailable without project context.'
+      );
+    }
+    if (run.source !== 'live') {
+      insufficiencyReasons.push('Replay rehearsal is permanently ineligible as live 2B promotion evidence.');
+    }
+    if (
+      run.settings.preset !== 'Standard' &&
+      !(run.settings.preset === 'Full' && run.settings.explicitFull === true)
+    ) {
+      insufficiencyReasons.push(
+        `Preset "${run.settings.preset}" is insufficient for 2B promotion eligibility (requires Standard or explicit Full).`
+      );
+    }
+    if (overallStateCounts.complete !== expectedSlots) {
+      insufficiencyReasons.push(
+        `Incomplete execution: ${overallStateCounts.complete} of ${expectedSlots} scheduled attempts completed.`
+      );
+    }
+    if (!allCasesAttestedHoldouts) {
+      if (!hasHoldouts) {
+        insufficiencyReasons.push(
+          'Tuning-only case set cannot establish 2B holdout eligibility or relative promotion claims.'
+        );
+      } else if (tuningCases.length > 0) {
+        insufficiencyReasons.push(
+          `Mixed tuning and holdout case set (${tuningCases.length} tuning, ${holdoutCases.length} holdout): 2B eligibility requires all cases to be attested holdouts.`
+        );
+      } else {
+        insufficiencyReasons.push('Missing holdout attestation (attestedUnseen and fixedBeforeTuning).');
+      }
+    }
+    if (holdoutDefectiveCount < minDefRequired) {
+      insufficiencyReasons.push(
+        `Holdout set has ${holdoutDefectiveCount} distinct defective cases, fewer than required ${minDefRequired}.`
+      );
+    }
+    if (holdoutCleanCount < minCleanRequired) {
+      insufficiencyReasons.push(
+        `Holdout set has ${holdoutCleanCount} clean control cases, fewer than required ${minCleanRequired}.`
+      );
+    }
+    if (holdoutCriticalRefCount < minCriticalRefs) {
+      insufficiencyReasons.push(
+        `Holdout set has ${holdoutCriticalRefCount} critical reference defects, fewer than required ${minCriticalRefs}.`
+      );
+    }
+    if (pooledHoldout.knownDefects === 0) {
+      insufficiencyReasons.push('No matched holdout defective denominator is available.');
+    } else if (pooledHoldout.hitsA === 0) {
+      insufficiencyReasons.push(
+        'Zero baseline team detection on matched holdouts; relative detection gain is undefined.'
+      );
+    } else if (
+      pooledHoldout.baselineDetectedCasesCount < minBaselineDistinctCases ||
+      pooledHoldout.baselineDetectedDefectsCount < minBaselineDistinctCases
+    ) {
+      insufficiencyReasons.push(
+        `Baseline detected defects on ${pooledHoldout.baselineDetectedCasesCount} distinct holdout cases (${pooledHoldout.baselineDetectedDefectsCount} distinct case+defect pairs), fewer than required ${minBaselineDistinctCases}.`
+      );
+    }
+    if (pooledHoldout.cleanRateA.eligible === 0 || pooledHoldout.cleanRateB.eligible === 0) {
+      insufficiencyReasons.push('No matched eligible clean-control holdout denominator is available.');
+    }
+    if (pooledHoldout.tokensA === null || pooledHoldout.tokensB === null) {
+      insufficiencyReasons.push('Required matched token measurements are unavailable for one or more attempts.');
+    } else if (pooledHoldout.tokensA === 0) {
+      insufficiencyReasons.push('Zero baseline token total on matched holdouts; relative token overhead is undefined.');
+    }
+    if (pooledHoldout.gateElapsedA === null || pooledHoldout.gateElapsedB === null) {
+      insufficiencyReasons.push(
+        'Required matched reviewer interval elapsed measurements are unavailable for one or more attempts.'
+      );
+    } else if (pooledHoldout.gateElapsedA === 0) {
+      insufficiencyReasons.push(
+        'Zero baseline gate elapsed total on matched holdouts; relative elapsed overhead is undefined.'
+      );
+    }
+    if (
+      reqEv.requireCost &&
+      (summaryA.efficiency.cost.total === null ||
+        summaryB.efficiency.cost.total === null ||
+        summaryA.efficiency.cost.basis !== summaryB.efficiency.cost.basis ||
+        summaryA.efficiency.cost.basis === 'mixed-basis' ||
+        summaryA.efficiency.cost.basis === 'unknown' ||
+        summaryA.efficiency.cost.basis === null)
+    ) {
+      insufficiencyReasons.push('Required same-basis cost measurements are unavailable.');
+    }
+
+    const sufficientEvidence = hardFailureReasons.length === 0 && insufficiencyReasons.length === 0;
+
+    // Exact integer threshold evaluation for 2B gate.
+    let detectionGainStatus = 'unavailable';
+    let criticalLossStatus = 'unavailable';
+    let cleanFprStatus = 'unavailable';
+    let tokenOverheadStatus = 'unavailable';
+    let elapsedOverheadStatus = 'unavailable';
+    const targetMissReasons = [];
+
+    if (hardFailureReasons.length === 0 && run.source === 'live') {
+      if (criticalLossDetected) {
+        criticalLossStatus = 'fail';
+      } else if (sufficientEvidence && holdoutCriticalRefCount >= minCriticalRefs) {
+        criticalLossStatus = 'pass';
+      }
+
+      if (cleanFprIncreased) {
+        cleanFprStatus = 'fail';
+      } else if (sufficientEvidence) {
+        cleanFprStatus = 'pass';
+      }
+
+      if (detectionRegressed) {
+        detectionGainStatus = 'fail';
+      } else if (sufficientEvidence) {
+        const passDet = 5n * BigInt(pooledHoldout.hitsB) >= 6n * BigInt(pooledHoldout.hitsA);
+        detectionGainStatus = passDet ? 'pass' : 'fail';
+        if (!passDet) {
+          const pct = (((pooledHoldout.hitsB - pooledHoldout.hitsA) / pooledHoldout.hitsA) * 100).toFixed(2);
+          targetMissReasons.push(
+            `Team detection gain (${pct}%, A=${pooledHoldout.hitsA} vs B=${pooledHoldout.hitsB} of ${pooledHoldout.knownDefects}) is below the 20% relative improvement threshold.`
+          );
+        }
+      }
+
+      if (sufficientEvidence) {
+        const passTok = 20n * BigInt(pooledHoldout.tokensB) <= 23n * BigInt(pooledHoldout.tokensA);
+        tokenOverheadStatus = passTok ? 'pass' : 'fail';
+        if (!passTok) {
+          const pct = (((pooledHoldout.tokensB - pooledHoldout.tokensA) / pooledHoldout.tokensA) * 100).toFixed(2);
+          targetMissReasons.push(
+            `Token overhead (${pct}%, A=${pooledHoldout.tokensA} vs B=${pooledHoldout.tokensB}) exceeds the 15% overhead limit.`
+          );
+        }
+
+        const passElap =
+          5n * BigInt(pooledHoldout.gateElapsedB) <= 6n * BigInt(pooledHoldout.gateElapsedA);
+        elapsedOverheadStatus = passElap ? 'pass' : 'fail';
+        if (!passElap) {
+          const pct = (
+            ((pooledHoldout.gateElapsedB - pooledHoldout.gateElapsedA) / pooledHoldout.gateElapsedA) *
+            100
+          ).toFixed(2);
+          targetMissReasons.push(
+            `Gate elapsed overhead (${pct}%, interval union A=${pooledHoldout.gateElapsedA}ms vs B=${pooledHoldout.gateElapsedB}ms) exceeds the 20% overhead limit.`
+          );
+        }
+      }
+    }
+
+    let verdict;
+    const reasons = [];
+    if (hardFailureReasons.length > 0 || regressionReasons.length > 0 || targetMissReasons.length > 0) {
+      verdict = 'below target';
+      reasons.push(...hardFailureReasons, ...regressionReasons, ...targetMissReasons, ...insufficiencyReasons);
+    } else if (insufficiencyReasons.length > 0) {
+      verdict = 'inconclusive';
+      reasons.push(...insufficiencyReasons);
+    } else {
+      verdict = 'eligible';
+      reasons.push(
+        'Eligible for 2B review-mode promotion checkpoint; default remains general until explicit user approval.'
+      );
+    }
+    reasons.push(WORKSPACE_DISCLOSURE);
+    reasons.push(REVIEW_MODE_MEASUREMENT_DISCLOSURE);
+
+    const metricPool = allCasesAttestedHoldouts ? pooledHoldout : hasHoldouts ? pooledHoldout : pooledAll;
+    const unavailReason =
+      hardFailureReasons.length > 0
+        ? 'hard_check_failed'
+        : !hasProjectContext
+          ? 'missing_project_context'
+          : run.source !== 'live'
+            ? 'replay_source'
+            : !hasHoldouts
+              ? 'tuning_only'
+              : tuningCases.length > 0
+                ? 'mixed_tuning_holdout'
+                : 'insufficient_data';
+
+    let detRelative = null;
+    let detRelativeUnavailableReason = null;
+    if (sufficientEvidence && pooledHoldout.hitsA > 0) {
+      detRelative = (pooledHoldout.hitsB - pooledHoldout.hitsA) / pooledHoldout.hitsA;
+    } else if (!hasProjectContext) {
+      detRelativeUnavailableReason = 'missing_project_context';
+    } else if (metricPool.detectionA === null || metricPool.detectionB === null) {
+      detRelativeUnavailableReason = 'missing_denominator';
+    } else if (metricPool.hitsA === 0) {
+      detRelativeUnavailableReason = 'zero_baseline';
+    } else {
+      detRelativeUnavailableReason = unavailReason;
+    }
+
+    const detDelta =
+      allCasesAttestedHoldouts &&
+      termsDigestVerified &&
+      hardFailureReasons.length === 0 &&
+      metricPool.detectionA !== null &&
+      metricPool.detectionB !== null
+        ? metricPool.detectionB - metricPool.detectionA
+        : null;
+
+    const critDelta =
+      allCasesAttestedHoldouts &&
+      termsDigestVerified &&
+      hardFailureReasons.length === 0 &&
+      metricPool.critRateA !== null &&
+      metricPool.critRateB !== null
+        ? metricPool.critRateB - metricPool.critRateA
+        : null;
+
+    const cleanDelta =
+      allCasesAttestedHoldouts &&
+      termsDigestVerified &&
+      hardFailureReasons.length === 0 &&
+      metricPool.cleanRateA.rate !== null &&
+      metricPool.cleanRateB.rate !== null
+        ? metricPool.cleanRateB.rate - metricPool.cleanRateA.rate
+        : null;
+
+    const pairedV2Efficiency = (valA, valB, basis = null) => {
+      if (valA === null || valB === null) {
+        return {
+          absolute: { a: valA, b: valB },
+          delta: null,
+          relative: null,
+          ...(basis !== null ? { basis } : {}),
+          unavailableReason: 'unavailable'
+        };
+      }
+      const delta = valB - valA;
+      if (!sufficientEvidence) {
+        return {
+          absolute: { a: valA, b: valB },
+          delta: null,
+          relative: null,
+          ...(basis !== null ? { basis } : {}),
+          unavailableReason: unavailReason
+        };
+      }
+      if (valA === 0) {
+        return {
+          absolute: { a: valA, b: valB },
+          delta,
+          relative: null,
+          ...(basis !== null ? { basis } : {}),
+          unavailableReason: 'zero_baseline'
+        };
+      }
+      return {
+        absolute: { a: valA, b: valB },
+        delta,
+        relative: delta / valA,
+        ...(basis !== null ? { basis } : {}),
+        unavailableReason: null
+      };
+    };
+
+    const sameCostBasis =
+      summaryA.efficiency.cost.basis !== null &&
+      summaryA.efficiency.cost.basis === summaryB.efficiency.cost.basis &&
+      summaryA.efficiency.cost.basis !== 'mixed-basis' &&
+      summaryA.efficiency.cost.basis !== 'unknown';
+
+    const costMetric = sameCostBasis
+      ? pairedV2Efficiency(
+          summaryA.efficiency.cost.total,
+          summaryB.efficiency.cost.total,
+          summaryA.efficiency.cost.basis
+        )
+      : {
+          absolute: { a: summaryA.efficiency.cost.total, b: summaryB.efficiency.cost.total },
+          delta: null,
+          relative: null,
+          basis:
+            summaryA.efficiency.cost.basis !== summaryB.efficiency.cost.basis
+              ? 'mixed-basis'
+              : summaryA.efficiency.cost.basis,
+          unavailableReason:
+            summaryA.efficiency.cost.basis &&
+            summaryB.efficiency.cost.basis &&
+            summaryA.efficiency.cost.basis !== summaryB.efficiency.cost.basis
+              ? 'mixed-basis'
+              : 'unavailable'
+        };
+
+    const tokensMetric = pairedV2Efficiency(metricPool.tokensA, metricPool.tokensB);
+    const gateElapsedMetric = pairedV2Efficiency(
+      metricPool.gateElapsedA,
+      metricPool.gateElapsedB,
+      'attempt_reviewer_interval_union_sum'
+    );
+    const slotElapsedMetric = pairedV2Efficiency(
+      summaryA.efficiency.elapsedMs.total,
+      summaryB.efficiency.elapsedMs.total,
+      'attempt_slot_span_ms'
+    );
+
+    return {
+      schemaVersion: 2,
+      source: run.source,
+      asOf: deriveAsOf(run),
+      configurations: [summaryA, summaryB],
+      coverage: {
+        runId: run.id,
+        preset: run.settings.preset,
+        factor: run.settings.factor,
+        variedSlot: null,
+        executionLayout: run.settings.executionLayout,
+        environment: run.settings.environment,
+        termsDigest: run.settings.termsDigest,
+        expectedSlots,
+        observedSlots,
+        missingSlots,
+        duplicateSlots,
+        unexpectedSlots,
+        gridReconciled,
+        configIntegrityOk,
+        termsDigestVerified,
+        layoutMatched,
+        receiptIntegrityOk,
+        repetitions,
+        independentCases: {
+          total: run.cases.length,
+          holdout: holdoutCases.length,
+          tuning: tuningCases.length,
+          holdoutCleanControls: holdoutCleanCount,
+          holdoutDefectiveCases: holdoutDefectiveCount,
+          holdoutCriticalReferences: holdoutCriticalRefCount
+        },
+        stateCounts: overallStateCounts,
+        rescoring: {
+          checked: rescoringChecked,
+          identical: rescoringIdentical,
+          mismatched: rescoringMismatched,
+          missing: rescoringMissing,
+          allIdentical: rescoringAllIdentical
+        },
+        failedRows
+      },
+      metrics: {
+        scope: allCasesAttestedHoldouts
+          ? 'matched_holdout'
+          : hasHoldouts
+            ? 'mixed_tuning_holdout'
+            : 'matched_tuning',
+        detection: {
+          absolute: { a: metricPool.detectionA, b: metricPool.detectionB },
+          hits: { a: metricPool.hitsA, b: metricPool.hitsB },
+          knownDefects: metricPool.knownDefects,
+          delta: detDelta,
+          relative: detRelative,
+          relativeUnavailableReason: detRelativeUnavailableReason
+        },
+        criticalDetection: {
+          absolute: { a: metricPool.critRateA, b: metricPool.critRateB },
+          hits: { a: metricPool.critHitsA, b: metricPool.critHitsB },
+          total: metricPool.critTotal,
+          delta: critDelta
+        },
+        cleanFalseAlertRate: {
+          absolute: { a: metricPool.cleanRateA.rate, b: metricPool.cleanRateB.rate },
+          flagged: { a: metricPool.cleanRateA.flagged, b: metricPool.cleanRateB.flagged },
+          eligible: { a: metricPool.cleanRateA.eligible, b: metricPool.cleanRateB.eligible },
+          delta: cleanDelta
+        },
+        elapsedMs: slotElapsedMetric,
+        gateElapsedMs: gateElapsedMetric,
+        tokens: tokensMetric,
+        cost: costMetric
+      },
+      gate: {
+        policyId: 'review-mode-2b-v1',
+        thresholds: {
+          detectionGain: {
+            status: detectionGainStatus,
+            target: '>= 20%',
+            hitsA: metricPool.hitsA,
+            hitsB: metricPool.hitsB,
+            knownDefects: metricPool.knownDefects,
+            relative: detRelative
+          },
+          criticalLoss: {
+            status: criticalLossStatus,
+            target: '0 matched critical losses by identity',
+            lossCount: guardPool.criticalLosses.length,
+            criticalReferenceCount: holdoutCriticalRefCount
+          },
+          cleanFalseAlertRate: {
+            status: cleanFprStatus,
+            target: '<= baseline clean false-alert rate',
+            flaggedA: metricPool.cleanRateA.flagged,
+            eligibleA: metricPool.cleanRateA.eligible,
+            flaggedB: metricPool.cleanRateB.flagged,
+            eligibleB: metricPool.cleanRateB.eligible
+          },
+          tokenOverhead: {
+            status: tokenOverheadStatus,
+            target: '<= 15%',
+            tokensA: metricPool.tokensA,
+            tokensB: metricPool.tokensB,
+            relative: tokensMetric.relative
+          },
+          elapsedOverhead: {
+            status: elapsedOverheadStatus,
+            target: '<= 20%',
+            basis: 'attempt_reviewer_interval_union_sum',
+            elapsedMsA: metricPool.gateElapsedA,
+            elapsedMsB: metricPool.gateElapsedB,
+            relative: gateElapsedMetric.relative
+          }
+        },
+        criticalLosses: guardPool.criticalLosses,
+        floors: {
+          allCasesAttestedHoldouts,
+          defectiveHoldoutCases: { observed: holdoutDefectiveCount, required: minDefRequired },
+          baselineDetectedDistinctCases: {
+            observed: pooledHoldout.baselineDetectedCasesCount,
+            required: minBaselineDistinctCases
+          },
+          baselineDetectedDistinctDefects: {
+            observed: pooledHoldout.baselineDetectedDefectsCount,
+            required: minBaselineDistinctCases
+          },
+          cleanControls: { observed: holdoutCleanCount, required: minCleanRequired },
+          criticalReferences: { observed: holdoutCriticalRefCount, required: minCriticalRefs }
+        }
+      },
+      verdict,
+      reasons
+    };
+  }
+
   const pooledHoldout = computePooledPairMetrics(
     attemptsA,
     attemptsB,
@@ -1225,6 +2240,9 @@ export function renderComparisonMarkdown(comparison) {
   const [cfgA, cfgB] = comparison.configurations;
   const cov = comparison.coverage;
   const m = comparison.metrics;
+  const factorLine = comparison.gate
+    ? `- Factor: ${cov.factor} (A: ${cfgA.reviewMode} vs B: ${cfgB.reviewMode})`
+    : `- Factor: ${cov.factor} (varied slot ${cov.variedSlot})`;
   const lines = [
     `# Benchmark comparison: ${cov.runId}`,
     '',
@@ -1232,7 +2250,7 @@ export function renderComparisonMarkdown(comparison) {
     `- Source: ${comparison.source}`,
     `- As of: ${comparison.asOf}`,
     `- Preset: ${cov.preset}`,
-    `- Factor: ${cov.factor} (varied slot ${cov.variedSlot})`,
+    factorLine,
     `- Verdict: ${comparison.verdict}`,
     `- Grid reconciled: ${cov.gridReconciled} (${cov.observedSlots}/${cov.expectedSlots} slots)`,
     `- Rescoring identical: ${cov.rescoring.allIdentical} (${cov.rescoring.identical}/${cov.rescoring.checked} checked)`,
@@ -1272,7 +2290,31 @@ export function renderComparisonMarkdown(comparison) {
     `- Detection delta (B minus A): ${m.detection.delta === null ? 'unavailable' : m.detection.delta.toFixed(4)}`,
     `- Relative detection gain: ${m.detection.relative === null ? `unavailable (${m.detection.relativeUnavailableReason})` : fmtPct(m.detection.relative)}`,
     `- Critical detection (A vs B): ${fmtPct(m.criticalDetection.absolute.a)} vs ${fmtPct(m.criticalDetection.absolute.b)} (hits ${m.criticalDetection.hits.a} vs ${m.criticalDetection.hits.b} of ${m.criticalDetection.total})`,
-    `- Clean false-alert rate (A vs B): ${fmtPct(m.cleanFalseAlertRate.absolute.a)} vs ${fmtPct(m.cleanFalseAlertRate.absolute.b)} (flagged ${m.cleanFalseAlertRate.flagged.a}/${m.cleanFalseAlertRate.eligible.a} vs ${m.cleanFalseAlertRate.flagged.b}/${m.cleanFalseAlertRate.eligible.b})`,
+    `- Clean false-alert rate (A vs B): ${fmtPct(m.cleanFalseAlertRate.absolute.a)} vs ${fmtPct(m.cleanFalseAlertRate.absolute.b)} (flagged ${m.cleanFalseAlertRate.flagged.a}/${m.cleanFalseAlertRate.eligible.a} vs ${m.cleanFalseAlertRate.flagged.b}/${m.cleanFalseAlertRate.eligible.b})`
+  );
+
+  if (comparison.gate) {
+    const g = comparison.gate;
+    const t = g.thresholds;
+    lines.push(
+      `- Tokens (A vs B): ${fmtNum(m.tokens.absolute.a)} vs ${fmtNum(m.tokens.absolute.b)} (relative: ${m.tokens.relative === null ? `unavailable (${m.tokens.unavailableReason})` : fmtPct(m.tokens.relative)})`,
+      `- 1B slot elapsed ms (A vs B): ${fmtNum(m.elapsedMs.absolute.a)} vs ${fmtNum(m.elapsedMs.absolute.b)} (relative: ${m.elapsedMs.relative === null ? `unavailable (${m.elapsedMs.unavailableReason})` : fmtPct(m.elapsedMs.relative)})`,
+      `- 2B gate elapsed ms (interval union, A vs B): ${fmtNum(m.gateElapsedMs.absolute.a)} vs ${fmtNum(m.gateElapsedMs.absolute.b)} (relative: ${m.gateElapsedMs.relative === null ? `unavailable (${m.gateElapsedMs.unavailableReason})` : fmtPct(m.gateElapsedMs.relative)})`,
+      '',
+      '## 2B promotion gate',
+      '',
+      `- Policy: ${g.policyId}`,
+      `- Detection gain (>= 20%): ${t.detectionGain.status} (A=${t.detectionGain.hitsA}, B=${t.detectionGain.hitsB}, known=${t.detectionGain.knownDefects}, relative=${t.detectionGain.relative === null ? 'unavailable' : fmtPct(t.detectionGain.relative)})`,
+      `- Critical loss by identity (0 losses): ${t.criticalLoss.status} (losses=${t.criticalLoss.lossCount}, critical refs=${t.criticalLoss.criticalReferenceCount})`,
+      `- Clean false-alert rate (no increase): ${t.cleanFalseAlertRate.status} (A=${t.cleanFalseAlertRate.flaggedA}/${t.cleanFalseAlertRate.eligibleA}, B=${t.cleanFalseAlertRate.flaggedB}/${t.cleanFalseAlertRate.eligibleB})`,
+      `- Token overhead (<= 15%): ${t.tokenOverhead.status} (A=${fmtNum(t.tokenOverhead.tokensA)}, B=${fmtNum(t.tokenOverhead.tokensB)}, relative=${t.tokenOverhead.relative === null ? 'unavailable' : fmtPct(t.tokenOverhead.relative)})`,
+      `- Gate elapsed overhead (<= 20%, interval union): ${t.elapsedOverhead.status} (A=${fmtNum(t.elapsedOverhead.elapsedMsA)}ms, B=${fmtNum(t.elapsedOverhead.elapsedMsB)}ms, relative=${t.elapsedOverhead.relative === null ? 'unavailable' : fmtPct(t.elapsedOverhead.relative)})`,
+      `- Floors: allCasesAttestedHoldouts=${g.floors.allCasesAttestedHoldouts}, defectiveHoldoutCases=${g.floors.defectiveHoldoutCases.observed}/${g.floors.defectiveHoldoutCases.required}, baselineDetectedDistinctCases=${g.floors.baselineDetectedDistinctCases.observed}/${g.floors.baselineDetectedDistinctCases.required}, cleanControls=${g.floors.cleanControls.observed}/${g.floors.cleanControls.required}, criticalReferences=${g.floors.criticalReferences.observed}/${g.floors.criticalReferences.required}`,
+      `- Critical losses by identity: ${g.criticalLosses.length === 0 ? 'None.' : g.criticalLosses.map((l) => `${l.caseId}@r${l.repetition}:${l.defectId}`).join(', ')}`
+    );
+  }
+
+  lines.push(
     '',
     '## Variation across repetitions and attempts',
     '',

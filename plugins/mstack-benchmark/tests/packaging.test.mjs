@@ -1361,6 +1361,131 @@ test('Expose opt-in modes and preserve scoring', () => {
     const registeredIds = claudeMarket.plugins.map((p) => p.name).sort();
     assert.deepEqual(codexMarket.plugins.map((p) => p.name).sort(), registeredIds);
     assertVersionParity(REPO_ROOT, registeredIds);
+
+    // 9. 2B review-mode packaging: copy and symlink installs run review-mode preview/start/dispatch/submit/compare,
+    // unchanged mstack-auto route, mixed-project older-install warning, read-only old-history rejection, and 2B rollback guidance.
+    assert.ok(
+      fs.existsSync(path.join(standaloneSkillDir, 'scripts/focus-map.mjs')),
+      'Standalone skill copy must include scripts/focus-map.mjs'
+    );
+    const execDoc = readText(path.join(standaloneSkillDir, 'references/execution.md'));
+    assert.match(skillText, /mixed project|older installs/i, 'SKILL.md must warn about mixed-project older-install incompatibility');
+    assert.match(execDoc, /mixed project|older installs/i, 'execution.md must warn about mixed-project older-install incompatibility');
+    assert.match(execDoc, /withdraw[^\n]*recommendation[\s\S]*stop new/i, 'execution.md must include 2B rollback guidance');
+    assert.match(readme, /withdraw[^\n]*recommendation[\s\S]*stop new/i, 'README.md must include 2B rollback guidance');
+    assert.match(readme, /mixed project|older installs/i, 'README.md must warn about mixed-project older-install incompatibility');
+    assert.match(
+      benchmarkRow,
+      /explicit matched review benchmark comparing two configurations/,
+      'mstack-auto matched benchmark routing row must remain intact'
+    );
+
+    const rmSampleReq = {
+      ...makeMinimalReplayRequest('proj-rm-pkg'),
+      factor: 'review mode',
+      configurations: [
+        {
+          id: 'cfg-general',
+          label: 'General',
+          reviewMode: 'general',
+          roster: [
+            { slot: 'r1', role: 'general', vendor: 'claude', modelVersion: 'model-a-v1', effort: 'medium' },
+            { slot: 'r2', role: 'general', vendor: 'codex', modelVersion: 'model-b-v1', effort: 'medium' }
+          ]
+        },
+        {
+          id: 'cfg-specialized',
+          label: 'Specialized',
+          reviewMode: 'specialized',
+          roster: [
+            { slot: 'r1', role: 'general', vendor: 'claude', modelVersion: 'model-a-v1', effort: 'medium' },
+            { slot: 'r2', role: 'general', vendor: 'codex', modelVersion: 'model-b-v1', effort: 'medium' }
+          ]
+        }
+      ],
+      budget: { maxCalls: 20, maxElapsedMs: null, maxTokens: null, maxCost: null },
+      evidenceRequirements: {
+        requireTokens: true,
+        requireCost: false,
+        requireElapsedMs: true,
+        requireConfinement: false,
+        minCleanControls: 1,
+        minDefectiveCases: 5
+      }
+    };
+    const rmReqFile = path.join(tmpDir, 'rm-pkg-request.json');
+    fs.writeFileSync(rmReqFile, `${JSON.stringify(rmSampleReq, null, 2)}\n`);
+
+    for (const [installLabel, installDir] of [
+      ['copy', standaloneSkillDir],
+      ['symlink', symlinkSkillDir]
+    ]) {
+      const rmHome = path.join(tmpDir, `rm-home-${installLabel}`);
+      fs.mkdirSync(rmHome, { recursive: true });
+      const rmEnv = {
+        PATH: `${sentinelBin}${path.delimiter}${path.dirname(process.execPath)}`,
+        HOME: rmHome,
+        USERPROFILE: rmHome
+      };
+      const prevRes = spawnSync(
+        process.execPath,
+        [path.join(installDir, 'scripts/run.mjs'), 'preview', rmReqFile],
+        { cwd: installDir, env: rmEnv, encoding: 'utf8' }
+      );
+      assert.equal(prevRes.status, 0, `${installLabel} review-mode preview failed: ${prevRes.stderr}`);
+      const prevObj = JSON.parse(prevRes.stdout);
+      assert.equal(prevObj.terms.schemaVersion, 2);
+
+      const startRes2 = spawnSync(
+        process.execPath,
+        [path.join(installDir, 'scripts/run.mjs'), 'start', rmReqFile, prevObj.termsDigest],
+        { cwd: installDir, env: rmEnv, encoding: 'utf8' }
+      );
+      assert.equal(startRes2.status, 0, `${installLabel} review-mode start failed: ${startRes2.stderr}`);
+      const started2 = JSON.parse(startRes2.stdout);
+
+      const dispRes2 = spawnSync(
+        process.execPath,
+        [path.join(installDir, 'scripts/dispatch.mjs'), rmSampleReq.project, started2.runId, String(started2.revision), 'next', rmReqFile],
+        { cwd: installDir, env: rmEnv, encoding: 'utf8' }
+      );
+      assert.equal(dispRes2.status, 0, `${installLabel} review-mode dispatch failed: ${dispRes2.stderr}`);
+      const disp2 = JSON.parse(dispRes2.stdout);
+      assert.equal(disp2.reviewers.length, 2);
+      assert.ok(typeof disp2.reviewers[0].modeInstruction === 'string');
+
+      const subRes2 = spawnSync(
+        process.execPath,
+        [path.join(installDir, 'scripts/submit.mjs'), rmSampleReq.project, started2.runId, String(disp2.revision), disp2.key, rmReqFile, 'REPLAY'],
+        { cwd: installDir, env: rmEnv, encoding: 'utf8' }
+      );
+      assert.equal(subRes2.status, 0, `${installLabel} review-mode submit failed: ${subRes2.stderr}`);
+
+      const cmpRes2 = spawnSync(
+        process.execPath,
+        [path.join(installDir, 'scripts/compare-cli.mjs'), rmSampleReq.project, started2.runId, 'json'],
+        { cwd: installDir, env: rmEnv, encoding: 'utf8' }
+      );
+      assert.equal(cmpRes2.status, 1);
+      assert.equal(JSON.parse(cmpRes2.stdout).schemaVersion, 2);
+
+      // Read-only old-history compatibility: unknown v3 snapshot is rejected read-only without changing bytes.
+      const v3Dir = path.join(rmHome, '.mstack/benchmark/v1/proj-old-reject');
+      fs.mkdirSync(v3Dir, { recursive: true });
+      const v3Path = path.join(v3Dir, 'project.json');
+      const v3Bytes = Buffer.from(
+        JSON.stringify({ schemaVersion: 1, project: 'proj-old-reject', revision: 1, runs: [{ schemaVersion: 3 }] })
+      );
+      fs.writeFileSync(v3Path, v3Bytes);
+      const listV3 = spawnSync(
+        process.execPath,
+        [path.join(installDir, 'scripts/manage.mjs'), 'proj-old-reject', 'list'],
+        { cwd: installDir, env: rmEnv, encoding: 'utf8' }
+      );
+      assert.equal(listV3.status, 2);
+      assert.deepEqual(fs.readFileSync(v3Path), v3Bytes);
+    }
+    assert.equal(fs.existsSync(sentinelLog), false, 'Review-mode packaging checks must never launch live clients');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

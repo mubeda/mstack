@@ -129,6 +129,19 @@ for (const [file, title] of [
   assert.equal(read(path('mstack-build')), read(path('mstack-plan')), 'plan-format.md differs between mstack-plan and mstack-build; edit every copy');
 }
 
+// mstack-benchmark ships a byte-identical local copy of mstack-code-review's specialize.mjs as focus-map.mjs.
+{
+  const src = resolve(root, 'plugins/mstack-code-review/skills/mstack-code-review/scripts/specialize.mjs');
+  const dst = resolve(root, 'plugins/mstack-benchmark/skills/mstack-benchmark/scripts/focus-map.mjs');
+  assert(existsSync(src), 'mstack-code-review: scripts/specialize.mjs is missing');
+  assert(existsSync(dst), 'mstack-benchmark: scripts/focus-map.mjs is missing; copy mstack-code-review\'s scripts/specialize.mjs');
+  assert.equal(
+    Buffer.compare(readFileSync(dst), readFileSync(src)),
+    0,
+    'mstack-benchmark: scripts/focus-map.mjs differs from mstack-code-review/scripts/specialize.mjs; keep byte-identical'
+  );
+}
+
 // The skills that read code ship the same codegraph steps; each install copies only its own folder.
 for (const name of ['mstack-write-specs', 'mstack-diagnose', 'mstack-backlog-triage', 'mstack-build']) {
   const path = (n) => `plugins/${n}/skills/${n}/references/codegraph.md`;

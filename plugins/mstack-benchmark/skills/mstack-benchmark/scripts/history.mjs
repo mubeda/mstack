@@ -8,11 +8,16 @@ import {
   EFFORTS,
   EXECUTION_LAYOUTS,
   FACTORS,
+  HOLDOUT_REUSE_DISCLOSURE,
+  LEGACY_FACTORS,
   PRESETS,
   SOURCES,
   VENDORS,
   WORKSPACE_DISCLOSURE,
-  sha256Hex
+  buildReviewModeEligibilityPolicy,
+  canonicalJson,
+  sha256Hex,
+  validateSpecializedFocusMap
 } from './schedule.mjs';
 
 const SKILL_ROOT = fs.realpathSync(
@@ -63,6 +68,7 @@ const SETTINGS_KEYS = new Set([
   'workspaceDisclosure',
   'termsDigest'
 ]);
+const SETTINGS_KEYS_V2 = new Set([...SETTINGS_KEYS, 'eligibilityPolicy']);
 const BUDGET_KEYS = new Set(['maxCalls', 'maxElapsedMs', 'maxTokens', 'maxCost']);
 const BUDGET_COVERAGE_KEYS = new Set([
   'scope',
@@ -102,6 +108,7 @@ const CASE_SUMMARY_KEYS = new Set([
   'severityTotals',
   'defectIds'
 ]);
+const CASE_SUMMARY_KEYS_V2 = new Set([...CASE_SUMMARY_KEYS, 'criticalDefectIds', 'specializedFocus']);
 const SEVERITY_KEYS = new Set(['critical', 'high', 'medium', 'low']);
 const CONFIG_KEYS = new Set([
   'id',
@@ -111,6 +118,7 @@ const CONFIG_KEYS = new Set([
   'scheduledAttemptCount',
   'roster'
 ]);
+const CONFIG_KEYS_V2 = new Set([...CONFIG_KEYS, 'reviewMode']);
 const ROSTER_KEYS = new Set(['slot', 'role', 'vendor', 'modelVersion', 'baseModel', 'effort']);
 const ATTEMPT_KEYS = new Set([
   'key',
@@ -226,6 +234,7 @@ const UNAVAILABLE_REASONS = new Set(['unavailable', 'unsupported', 'mixed-basis'
 const MEASUREMENT_SOURCES = new Set(['replay', 'client_reported', 'session_timed', 'unavailable']);
 const VENDOR_SET = new Set(VENDORS);
 const EFFORT_SET = new Set(EFFORTS);
+const LEGACY_FACTOR_SET = new Set(LEGACY_FACTORS);
 const FACTOR_SET = new Set(FACTORS);
 const SOURCE_SET = new Set(SOURCES);
 const LAYOUT_SET = new Set(EXECUTION_LAYOUTS);
@@ -1176,7 +1185,7 @@ function validateReceipt(receipt, label) {
   throw new InputError(`${label}.type must be "replay" or "live"`);
 }
 
-function validateMeasurements(measurements, label) {
+function validateMeasurements(measurements, label, requireSafeIntTokens = false) {
   if (measurements === null) {
     return;
   }
@@ -1192,7 +1201,17 @@ function validateMeasurements(measurements, label) {
   if (!LAYOUT_SET.has(measurements.executionLayout)) {
     throw new InputError(`${label}.executionLayout is invalid`);
   }
-  assertFiniteNonNegOrNull(measurements.totalTokens, `${label}.totalTokens`);
+  if (requireSafeIntTokens && measurements.totalTokens !== null) {
+    if (
+      typeof measurements.totalTokens !== 'number' ||
+      !Number.isSafeInteger(measurements.totalTokens) ||
+      measurements.totalTokens < 0
+    ) {
+      throw new InputError(`${label}.totalTokens must be a safe nonnegative integer or null`);
+    }
+  } else {
+    assertFiniteNonNegOrNull(measurements.totalTokens, `${label}.totalTokens`);
+  }
   assertFiniteNonNegOrNull(measurements.totalCost, `${label}.totalCost`);
   if (measurements.costBasis !== null && !COST_BASES.has(measurements.costBasis)) {
     throw new InputError(`${label}.costBasis is invalid`);
@@ -1218,7 +1237,13 @@ function validateMeasurements(measurements, label) {
       throw new InputError(`${rl}.endUtc must be UTC ISO-8601 or null`);
     }
     assertFiniteNonNegOrNull(row.elapsedMs, `${rl}.elapsedMs`);
-    assertFiniteNonNegOrNull(row.tokens, `${rl}.tokens`);
+    if (requireSafeIntTokens && row.tokens !== null) {
+      if (typeof row.tokens !== 'number' || !Number.isSafeInteger(row.tokens) || row.tokens < 0) {
+        throw new InputError(`${rl}.tokens must be a safe nonnegative integer or null`);
+      }
+    } else {
+      assertFiniteNonNegOrNull(row.tokens, `${rl}.tokens`);
+    }
     assertFiniteNonNegOrNull(row.cost, `${rl}.cost`);
     if (row.costBasis !== null && !COST_BASES.has(row.costBasis)) {
       throw new InputError(`${rl}.costBasis is invalid`);
@@ -1233,9 +1258,15 @@ function validateMeasurements(measurements, label) {
 function validateRunSchema(run, index) {
   const label = `runs[${index}]`;
   assertPlainObject(run, label);
-  if (run.schemaVersion !== 1) {
+  if (run.schemaVersion !== 1 && run.schemaVersion !== 2) {
     throw new IncompatibleFormatError(
       `Unsupported run schemaVersion "${String(run.schemaVersion)}" at ${label}`
+    );
+  }
+  const isV2 = run.schemaVersion === 2;
+  if (isV2 && run.settings?.factor !== 'review mode') {
+    throw new IncompatibleFormatError(
+      `Unsupported run schemaVersion 2 for factor "${String(run.settings?.factor)}" at ${label}`
     );
   }
   assertAllowedKeys(run, RUN_KEYS, label);
@@ -1250,7 +1281,7 @@ function validateRunSchema(run, index) {
   }
 
   assertPlainObject(run.settings, `${label}.settings`);
-  assertAllowedKeys(run.settings, SETTINGS_KEYS, `${label}.settings`);
+  assertAllowedKeys(run.settings, isV2 ? SETTINGS_KEYS_V2 : SETTINGS_KEYS, `${label}.settings`);
   if (typeof run.settings.preset !== 'string' || !Object.hasOwn(PRESETS, run.settings.preset)) {
     throw new InputError(`${label}.settings.preset is invalid`);
   }
@@ -1260,7 +1291,14 @@ function validateRunSchema(run, index) {
   if (!FACTOR_SET.has(run.settings.factor)) {
     throw new InputError(`${label}.settings.factor is invalid`);
   }
-  if (typeof run.settings.variedSlot !== 'string' || !ASCII_ID_RE.test(run.settings.variedSlot)) {
+  if (!isV2 && !LEGACY_FACTOR_SET.has(run.settings.factor)) {
+    throw new InputError(`${label}.settings.factor "${run.settings.factor}" requires run schemaVersion 2`);
+  }
+  if (isV2) {
+    if (run.settings.variedSlot !== null) {
+      throw new InputError(`${label}.settings.variedSlot must be null for factor "review mode"`);
+    }
+  } else if (typeof run.settings.variedSlot !== 'string' || !ASCII_ID_RE.test(run.settings.variedSlot)) {
     throw new InputError(`${label}.settings.variedSlot must be an ASCII ID`);
   }
   assertNonNegInt(run.settings.repetitions, `${label}.settings.repetitions`);
@@ -1315,6 +1353,20 @@ function validateRunSchema(run, index) {
     run.settings.evidenceRequirements.minDefectiveCases,
     `${label}.settings.evidenceRequirements.minDefectiveCases`
   );
+  if (isV2) {
+    if (
+      run.settings.evidenceRequirements.requireTokens !== true ||
+      run.settings.evidenceRequirements.requireElapsedMs !== true
+    ) {
+      throw new InputError(
+        `${label}.settings.evidenceRequirements must require tokens and elapsedMs for factor "review mode"`
+      );
+    }
+    const expectedPolicy = buildReviewModeEligibilityPolicy(run.settings.evidenceRequirements);
+    if (canonicalJson(run.settings.eligibilityPolicy) !== canonicalJson(expectedPolicy)) {
+      throw new InputError(`${label}.settings.eligibilityPolicy does not match frozen 2B policy`);
+    }
+  }
   assertPlainObject(run.settings.skillVersions, `${label}.settings.skillVersions`);
   for (const [k, v] of Object.entries(run.settings.skillVersions)) {
     if (!ASCII_ID_RE.test(k) || typeof v !== 'string' || !VERSION_RE.test(v) || v.includes('..')) {
@@ -1345,47 +1397,6 @@ function validateRunSchema(run, index) {
     throw new InputError(`${label}.settings.termsDigest must be a SHA-256 hex digest`);
   }
 
-  if (!Array.isArray(run.cases) || run.cases.length === 0) {
-    throw new InputError(`${label}.cases must be a non-empty array`);
-  }
-  for (let i = 0; i < run.cases.length; i += 1) {
-    const c = run.cases[i];
-    const cl = `${label}.cases[${i}]`;
-    assertPlainObject(c, cl);
-    assertAllowedKeys(c, CASE_SUMMARY_KEYS, cl);
-    if (typeof c.caseId !== 'string' || !ASCII_ID_RE.test(c.caseId)) {
-      throw new InputError(`${cl}.caseId is invalid`);
-    }
-    if (c.caseVersion !== 1) {
-      throw new InputError(`${cl}.caseVersion must be 1`);
-    }
-    if (!ORIGIN_SET.has(c.origin)) {
-      throw new InputError(`${cl}.origin is invalid`);
-    }
-    if (c.split !== 'tuning' && c.split !== 'holdout') {
-      throw new InputError(`${cl}.split is invalid`);
-    }
-    if (typeof c.difficulty !== 'string' || !DIFFICULTY_RE.test(c.difficulty)) {
-      throw new InputError(`${cl}.difficulty is invalid`);
-    }
-    if (typeof c.digest !== 'string' || !SHA256_RE.test(c.digest)) {
-      throw new InputError(`${cl}.digest is invalid`);
-    }
-    if (typeof c.reviewDigest !== 'string' || !SHA256_RE.test(c.reviewDigest)) {
-      throw new InputError(`${cl}.reviewDigest is invalid`);
-    }
-    if (typeof c.isCleanControl !== 'boolean') {
-      throw new InputError(`${cl}.isCleanControl must be boolean`);
-    }
-    assertNonNegInt(c.defectCount, `${cl}.defectCount`);
-    assertPlainObject(c.severityTotals, `${cl}.severityTotals`);
-    assertAllowedKeys(c.severityTotals, SEVERITY_KEYS, `${cl}.severityTotals`);
-    for (const sev of SEVERITY_KEYS) {
-      assertNonNegInt(c.severityTotals[sev], `${cl}.severityTotals.${sev}`);
-    }
-    assertIdList(c.defectIds, `${cl}.defectIds`);
-  }
-
   if (!Array.isArray(run.configurations) || run.configurations.length !== 2) {
     throw new InputError(`${label}.configurations must contain 2 entries`);
   }
@@ -1394,13 +1405,19 @@ function validateRunSchema(run, index) {
     const cfg = run.configurations[i];
     const cl = `${label}.configurations[${i}]`;
     assertPlainObject(cfg, cl);
-    assertAllowedKeys(cfg, CONFIG_KEYS, cl);
+    assertAllowedKeys(cfg, isV2 ? CONFIG_KEYS_V2 : CONFIG_KEYS, cl);
     if (typeof cfg.id !== 'string' || !ASCII_ID_RE.test(cfg.id)) {
       throw new InputError(`${cl}.id is invalid`);
     }
     configIds.add(cfg.id);
     if (typeof cfg.label !== 'string' || !OPAQUE_LABEL_RE.test(cfg.label)) {
       throw new InputError(`${cl}.label must be a 1-64 character opaque ASCII token`);
+    }
+    if (isV2) {
+      const expectedMode = i === 0 ? 'general' : 'specialized';
+      if (cfg.reviewMode !== expectedMode) {
+        throw new InputError(`${cl}.reviewMode must be "${expectedMode}"`);
+      }
     }
     if (cfg.budget !== null) {
       validateBudgetObj(cfg.budget, `${cl}.budget`);
@@ -1412,8 +1429,9 @@ function validateRunSchema(run, index) {
       }
     }
     assertNonNegInt(cfg.scheduledAttemptCount, `${cl}.scheduledAttemptCount`);
-    if (!Array.isArray(cfg.roster) || cfg.roster.length < 1 || cfg.roster.length > 3) {
-      throw new InputError(`${cl}.roster must contain 1-3 rows`);
+    const minRoster = isV2 ? 2 : 1;
+    if (!Array.isArray(cfg.roster) || cfg.roster.length < minRoster || cfg.roster.length > 3) {
+      throw new InputError(`${cl}.roster must contain ${minRoster}-3 rows`);
     }
     for (let r = 0; r < cfg.roster.length; r += 1) {
       const row = cfg.roster[r];
@@ -1446,6 +1464,67 @@ function validateRunSchema(run, index) {
       if (!EFFORT_SET.has(row.effort)) {
         throw new InputError(`${rl}.effort is invalid`);
       }
+    }
+  }
+
+  const v2RosterSlots = isV2 ? run.configurations[0].roster.map((row) => row.slot) : null;
+  if (!Array.isArray(run.cases) || run.cases.length === 0) {
+    throw new InputError(`${label}.cases must be a non-empty array`);
+  }
+  for (let i = 0; i < run.cases.length; i += 1) {
+    const c = run.cases[i];
+    const cl = `${label}.cases[${i}]`;
+    assertPlainObject(c, cl);
+    assertAllowedKeys(c, isV2 ? CASE_SUMMARY_KEYS_V2 : CASE_SUMMARY_KEYS, cl);
+    if (typeof c.caseId !== 'string' || !ASCII_ID_RE.test(c.caseId)) {
+      throw new InputError(`${cl}.caseId is invalid`);
+    }
+    if (c.caseVersion !== 1) {
+      throw new InputError(`${cl}.caseVersion must be 1`);
+    }
+    if (!ORIGIN_SET.has(c.origin)) {
+      throw new InputError(`${cl}.origin is invalid`);
+    }
+    if (c.split !== 'tuning' && c.split !== 'holdout') {
+      throw new InputError(`${cl}.split is invalid`);
+    }
+    if (typeof c.difficulty !== 'string' || !DIFFICULTY_RE.test(c.difficulty)) {
+      throw new InputError(`${cl}.difficulty is invalid`);
+    }
+    if (typeof c.digest !== 'string' || !SHA256_RE.test(c.digest)) {
+      throw new InputError(`${cl}.digest is invalid`);
+    }
+    if (typeof c.reviewDigest !== 'string' || !SHA256_RE.test(c.reviewDigest)) {
+      throw new InputError(`${cl}.reviewDigest is invalid`);
+    }
+    if (typeof c.isCleanControl !== 'boolean') {
+      throw new InputError(`${cl}.isCleanControl must be boolean`);
+    }
+    assertNonNegInt(c.defectCount, `${cl}.defectCount`);
+    assertPlainObject(c.severityTotals, `${cl}.severityTotals`);
+    assertAllowedKeys(c.severityTotals, SEVERITY_KEYS, `${cl}.severityTotals`);
+    for (const sev of SEVERITY_KEYS) {
+      assertNonNegInt(c.severityTotals[sev], `${cl}.severityTotals.${sev}`);
+    }
+    assertIdList(c.defectIds, `${cl}.defectIds`);
+    if (isV2) {
+      assertIdList(c.criticalDefectIds, `${cl}.criticalDefectIds`);
+      const defectSet = new Set(c.defectIds);
+      const seenCrit = new Set();
+      for (let k = 0; k < c.criticalDefectIds.length; k += 1) {
+        const cid = c.criticalDefectIds[k];
+        if (!defectSet.has(cid) || seenCrit.has(cid)) {
+          throw new InputError(`${cl}.criticalDefectIds must contain unique entries from defectIds`);
+        }
+        if (k > 0 && c.criticalDefectIds[k - 1] >= cid) {
+          throw new InputError(`${cl}.criticalDefectIds must be sorted in ASCII order`);
+        }
+        seenCrit.add(cid);
+      }
+      if (c.criticalDefectIds.length !== c.severityTotals.critical) {
+        throw new InputError(`${cl}.criticalDefectIds length must match severityTotals.critical`);
+      }
+      validateSpecializedFocusMap(c.specializedFocus, v2RosterSlots, `${cl}.specializedFocus`);
     }
   }
 
@@ -1497,7 +1576,7 @@ function validateRunSchema(run, index) {
       throw new InputError(`${al}.finishedAt must be UTC ISO-8601 or null`);
     }
     validateAttemptResult(a.result, `${al}.result`);
-    validateMeasurements(a.measurements, `${al}.measurements`);
+    validateMeasurements(a.measurements, `${al}.measurements`, isV2);
     if (a.interventions !== null) {
       assertNonNegInt(a.interventions, `${al}.interventions`);
     }
@@ -1868,6 +1947,42 @@ export function unlockProject(project, lockId, expectedRevision, confirm, option
     };
   } finally {
     releaseGuard(paths, guardId);
+  }
+}
+
+export function assertNoHoldoutDigestReuse(existingRuns, candidateRun) {
+  if (candidateRun?.settings?.factor !== 'review mode') {
+    return;
+  }
+  const retainedDigests = new Set();
+  for (const prior of existingRuns ?? []) {
+    for (const c of prior?.cases ?? []) {
+      if (typeof c?.digest === 'string') {
+        retainedDigests.add(c.digest);
+      }
+      if (typeof c?.reviewDigest === 'string') {
+        retainedDigests.add(c.reviewDigest);
+      }
+    }
+    for (const att of prior?.attempts ?? []) {
+      if (typeof att?.caseDigest === 'string') {
+        retainedDigests.add(att.caseDigest);
+      }
+      if (typeof att?.reviewDigest === 'string') {
+        retainedDigests.add(att.reviewDigest);
+      }
+    }
+  }
+
+  for (const c of candidateRun?.cases ?? []) {
+    if (c.split !== 'holdout') {
+      continue;
+    }
+    if (retainedDigests.has(c.digest) || retainedDigests.has(c.reviewDigest)) {
+      throw new ConflictError(
+        `Holdout case "${c.caseId}" reuses a digest or reviewDigest already present in retained runs for this project. ${HOLDOUT_REUSE_DISCLOSURE}`
+      );
+    }
   }
 }
 

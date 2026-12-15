@@ -4,8 +4,10 @@ import path from 'node:path';
 import {
   BUILTIN_CASES_ROOT,
   BUILTIN_HISTORICAL_ROOT,
-  loadCase
+  loadCase,
+  reviewFiles
 } from './case-pack.mjs';
+import { assignFocus } from './focus-map.mjs';
 import { InputError } from './validate-input.mjs';
 
 export const PRESETS = Object.freeze({
@@ -41,11 +43,18 @@ export const DEFAULT_STANDARD_CASES = Object.freeze([
 
 export const VENDORS = Object.freeze(['claude', 'codex', 'antigravity']);
 export const EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
-export const FACTORS = Object.freeze(['model', 'effort', 'vendor configuration']);
+export const LEGACY_FACTORS = Object.freeze(['model', 'effort', 'vendor configuration']);
+export const FACTORS = Object.freeze([...LEGACY_FACTORS, 'review mode']);
+export const REVIEW_MODES = Object.freeze(['general', 'specialized']);
+export const FOCUS_CODES = Object.freeze(['C', 'A', 'R']);
 export const SOURCES = Object.freeze(['replay', 'live']);
 export const EXECUTION_LAYOUTS = Object.freeze(['sequential', 'parallel']);
 export const WORKSPACE_DISCLOSURE =
   'Workspace is scoped to before/index.mjs and change.diff, but reads outside the workspace may still be possible.';
+export const MIXED_PROJECT_COMPATIBILITY_WARNING =
+  'Starting a review-mode comparison writes a schemaVersion 2 run into this project snapshot. Older mstack-benchmark installs will reject the entire mixed project snapshot with IncompatibleFormatError and cannot inspect, export, delete, or prune runs in that project.';
+export const HOLDOUT_REUSE_DISCLOSURE =
+  'Holdout digest reuse is checked only against retained runs in this project; pruning, deletion, different project scopes, or edited case content limit detection.';
 
 const BUILTIN_ORIGINAL_SET = new Set(BUILTIN_ORIGINAL_IDS);
 const BUILTIN_HISTORICAL_SET = new Set(BUILTIN_HISTORICAL_IDS);
@@ -85,6 +94,8 @@ const REQUEST_KEYS = new Set([
 ]);
 
 const CONFIG_KEYS = new Set(['id', 'label', 'budget', 'roster']);
+const CONFIG_KEYS_REVIEW_MODE = new Set(['id', 'label', 'budget', 'roster', 'reviewMode']);
+const FOCUS_CODE_SET = new Set(FOCUS_CODES);
 const ROSTER_ROW_KEYS = new Set(['slot', 'role', 'vendor', 'modelVersion', 'effort']);
 const CASE_SPEC_KEYS = new Set(['origin', 'id', 'root', 'split']);
 const BUDGET_KEYS = new Set(['maxCalls', 'maxElapsedMs', 'maxTokens', 'maxCost']);
@@ -231,9 +242,80 @@ function validateBudget(budget, label) {
   };
 }
 
-function validateEvidenceRequirements(evidence) {
+export function buildReviewModeEligibilityPolicy(evidenceRequirements) {
+  return {
+    policyId: 'review-mode-2b-v1',
+    minRelativeDetectionGain: { num: 1, den: 5 },
+    maxCriticalLosses: 0,
+    maxCleanFalseAlertIncrease: 0,
+    maxRelativeTokenOverhead: { num: 3, den: 20 },
+    maxRelativeElapsedOverhead: { num: 1, den: 5 },
+    requireAllCasesAttestedHoldouts: true,
+    minDefectiveHoldoutCases: Math.max(5, evidenceRequirements.minDefectiveCases),
+    minBaselineDetectedDistinctCases: 5,
+    minCleanControls: Math.max(1, evidenceRequirements.minCleanControls),
+    minCriticalReferences: 1,
+    requirePositiveBaselineTokens: true,
+    requirePositiveBaselineElapsedMs: true,
+    requireTokens: true,
+    requireElapsedMs: true,
+    elapsedBasis: 'attempt_reviewer_interval_union_sum'
+  };
+}
+
+export function validateSpecializedFocusMap(specializedFocus, rosterSlots, label) {
+  assertPlainObject(specializedFocus, label);
+  if (!Array.isArray(rosterSlots) || (rosterSlots.length !== 2 && rosterSlots.length !== 3)) {
+    throw new InputError(`${label} requires 2 or 3 roster slots`);
+  }
+  const expectedSet = new Set(rosterSlots);
+  const actualKeys = Object.keys(specializedFocus);
+  if (actualKeys.length !== rosterSlots.length) {
+    throw new InputError(`${label} must have exactly one entry per roster slot`);
+  }
+  const allCodes = new Set();
+  const sizes = [];
+  for (const key of actualKeys) {
+    if (!expectedSet.has(key)) {
+      throw new InputError(`${label} has unknown slot "${key}"`);
+    }
+    const codes = getOwn(specializedFocus, key);
+    if (!Array.isArray(codes) || codes.length === 0) {
+      throw new InputError(`${label}["${key}"] must be a non-empty array of focus codes`);
+    }
+    const seenInSlot = new Set();
+    for (const code of codes) {
+      if (typeof code !== 'string' || !FOCUS_CODE_SET.has(code)) {
+        throw new InputError(`${label}["${key}"] has invalid focus code "${String(code)}"`);
+      }
+      if (seenInSlot.has(code)) {
+        throw new InputError(`${label}["${key}"] has duplicate focus code "${code}"`);
+      }
+      if (allCodes.has(code)) {
+        throw new InputError(`${label} duplicates focus code "${code}" across reviewers`);
+      }
+      seenInSlot.add(code);
+      allCodes.add(code);
+    }
+    sizes.push(codes.length);
+  }
+  if (allCodes.size !== 3) {
+    throw new InputError(`${label} must cover all three focus codes (C, A, R) exactly once`);
+  }
+  const sortedSizes = [...sizes].sort((a, b) => a - b);
+  if (rosterSlots.length === 2) {
+    if (sortedSizes[0] !== 1 || sortedSizes[1] !== 2) {
+      throw new InputError(`${label} for 2 reviewers must split focus codes 1+2`);
+    }
+  } else if (sortedSizes[0] !== 1 || sortedSizes[1] !== 1 || sortedSizes[2] !== 1) {
+    throw new InputError(`${label} for 3 reviewers must split focus codes 1+1+1`);
+  }
+}
+
+function validateEvidenceRequirements(evidence, factor) {
   assertPlainObject(evidence, 'evidenceRequirements');
   assertAllowedKeys(evidence, EVIDENCE_KEYS, 'evidenceRequirements');
+  const isReviewMode = factor === 'review mode';
   const boolOrDefault = (key, fallback) => {
     if (!Object.hasOwn(evidence, key)) {
       return fallback;
@@ -243,10 +325,18 @@ function validateEvidenceRequirements(evidence) {
     }
     return evidence[key];
   };
+  const requireTokens = boolOrDefault('requireTokens', isReviewMode ? true : false);
+  const requireElapsedMs = boolOrDefault('requireElapsedMs', true);
+  if (isReviewMode && requireTokens === false) {
+    throw new InputError('Factor "review mode" cannot set evidenceRequirements.requireTokens to false');
+  }
+  if (isReviewMode && requireElapsedMs === false) {
+    throw new InputError('Factor "review mode" cannot set evidenceRequirements.requireElapsedMs to false');
+  }
   return {
-    requireTokens: boolOrDefault('requireTokens', false),
+    requireTokens,
     requireCost: boolOrDefault('requireCost', false),
-    requireElapsedMs: boolOrDefault('requireElapsedMs', true),
+    requireElapsedMs,
     requireConfinement: boolOrDefault('requireConfinement', false),
     minCleanControls: Object.hasOwn(evidence, 'minCleanControls')
       ? assertNonNegativeInt(evidence.minCleanControls, 'evidenceRequirements.minCleanControls')
@@ -314,10 +404,11 @@ function extractBaseModel(vendor, modelVersion, effort, label) {
   return modelVersion.slice(0, modelVersion.length - suffix.length);
 }
 
-function validateConfiguration(config, index) {
+function validateConfiguration(config, index, factor) {
   const label = `configurations[${index}]`;
+  const isReviewMode = factor === 'review mode';
   assertPlainObject(config, label);
-  assertAllowedKeys(config, CONFIG_KEYS, label);
+  assertAllowedKeys(config, isReviewMode ? CONFIG_KEYS_REVIEW_MODE : CONFIG_KEYS, label);
   assertAsciiId(config.id, `${label}.id`);
   const displayLabel = Object.hasOwn(config, 'label') ? config.label : config.id;
   assertOpaqueLabel(displayLabel, `${label}.label`);
@@ -325,7 +416,17 @@ function validateConfiguration(config, index) {
     ? validateBudget(config.budget, `${label}.budget`)
     : null;
 
-  if (!Array.isArray(config.roster) || config.roster.length < 1 || config.roster.length > 3) {
+  if (isReviewMode) {
+    const expectedMode = index === 0 ? 'general' : 'specialized';
+    if (config.reviewMode !== expectedMode) {
+      throw new InputError(
+        `${label}.reviewMode must be "${expectedMode}" for factor "review mode" (configurations[0] is general, configurations[1] is specialized)`
+      );
+    }
+    if (!Array.isArray(config.roster) || config.roster.length < 2 || config.roster.length > 3) {
+      throw new InputError(`${label}.roster must contain 2 or 3 reviewer rows for factor "review mode"`);
+    }
+  } else if (!Array.isArray(config.roster) || config.roster.length < 1 || config.roster.length > 3) {
     throw new InputError(`${label}.roster must contain between 1 and 3 reviewer rows`);
   }
 
@@ -373,12 +474,16 @@ function validateConfiguration(config, index) {
     });
   }
 
-  return {
+  const result = {
     id: config.id,
     label: displayLabel,
     budget,
     roster
   };
+  if (isReviewMode) {
+    result.reviewMode = config.reviewMode;
+  }
+  return result;
 }
 
 function validateMatchedPair(configA, configB, factor) {
@@ -390,6 +495,38 @@ function validateMatchedPair(configA, configB, factor) {
   }
   if (configA.roster.length !== configB.roster.length) {
     throw new InputError('Configurations must have equal roster lengths');
+  }
+
+  if (factor === 'review mode') {
+    if (configA.reviewMode !== 'general' || configB.reviewMode !== 'specialized') {
+      throw new InputError(
+        'Factor "review mode" requires configurations[0].reviewMode "general" and configurations[1].reviewMode "specialized"'
+      );
+    }
+    if (configA.roster.length < 2 || configA.roster.length > 3) {
+      throw new InputError('Factor "review mode" requires 2 or 3 matching reviewers');
+    }
+    for (let i = 0; i < configA.roster.length; i += 1) {
+      const rowA = configA.roster[i];
+      const rowB = configB.roster[i];
+      if (rowA.slot !== rowB.slot) {
+        throw new InputError(`Roster slot mismatch at index ${i}: "${rowA.slot}" vs "${rowB.slot}"`);
+      }
+      if (rowA.role !== rowB.role) {
+        throw new InputError(`Roster role mismatch at slot "${rowA.slot}"`);
+      }
+      if (
+        rowA.vendor !== rowB.vendor ||
+        rowA.modelVersion !== rowB.modelVersion ||
+        rowA.baseModel !== rowB.baseModel ||
+        rowA.effort !== rowB.effort
+      ) {
+        throw new InputError(
+          `Factor "review mode" requires identical ordered rosters (mismatch at slot "${rowA.slot}")`
+        );
+      }
+    }
+    return null;
   }
 
   let variedSlot = null;
@@ -621,8 +758,8 @@ export function validateRequest(request) {
   if (!Array.isArray(request.configurations) || request.configurations.length !== 2) {
     throw new InputError('configurations must contain exactly two configurations [A, B]');
   }
-  const configA = validateConfiguration(request.configurations[0], 0);
-  const configB = validateConfiguration(request.configurations[1], 1);
+  const configA = validateConfiguration(request.configurations[0], 0, request.factor);
+  const configB = validateConfiguration(request.configurations[1], 1, request.factor);
   const variedSlot = validateMatchedPair(configA, configB, request.factor);
 
   const caseSpecs = resolveCaseSpecs(request, request.preset);
@@ -709,7 +846,7 @@ export function validateRequest(request) {
   }
 
   const holdoutAttestation = validateAttestation(request.holdoutAttestation);
-  const evidenceRequirements = validateEvidenceRequirements(request.evidenceRequirements);
+  const evidenceRequirements = validateEvidenceRequirements(request.evidenceRequirements, request.factor);
   const skillVersions = validateSkillVersions(request.skillVersions);
 
   return {
@@ -795,6 +932,7 @@ function validateLoadedCase(caseData, expectedSpec, index) {
 
   const severityTotals = { critical: 0, high: 0, medium: 0, low: 0 };
   const defectIds = [];
+  const criticalDefectIds = [];
   const seenDefects = new Set();
   for (const defect of caseData.reference.defects) {
     assertPlainObject(defect, `${label} defect`);
@@ -808,8 +946,12 @@ function validateLoadedCase(caseData, expectedSpec, index) {
     }
     severityTotals[defect.severity] += 1;
     defectIds.push(defect.id);
+    if (defect.severity === 'critical') {
+      criticalDefectIds.push(defect.id);
+    }
   }
   defectIds.sort(compareAscii);
+  criticalDefectIds.sort(compareAscii);
 
   return {
     caseId: caseData.caseId,
@@ -819,7 +961,8 @@ function validateLoadedCase(caseData, expectedSpec, index) {
     isCleanControl: defectIds.length === 0,
     defectCount: defectIds.length,
     severityTotals,
-    defectIds
+    defectIds,
+    criticalDefectIds
   };
 }
 
@@ -920,8 +1063,9 @@ function buildScheduleCore(request, cases) {
       split = 'holdout';
     }
 
+    const isReviewMode = req.factor === 'review mode';
     originCounts[spec.origin] += 1;
-    frozenCases.push({
+    const frozenCase = {
       caseId: parsed.caseId,
       caseVersion: parsed.caseVersion,
       origin: spec.origin,
@@ -933,8 +1077,48 @@ function buildScheduleCore(request, cases) {
       defectCount: parsed.defectCount,
       severityTotals: parsed.severityTotals,
       defectIds: parsed.defectIds
-    });
+    };
+    if (isReviewMode) {
+      const files = reviewFiles(cases[i]);
+      const diffBytes = files.get('change.diff');
+      const roster = req.configurations[0].roster;
+      const vendors = roster.map((row) => row.vendor);
+      let assigned;
+      try {
+        assigned = assignFocus(diffBytes, vendors);
+      } catch (error) {
+        throw new InputError(
+          `Cannot compute specialized focus for "${parsed.caseId}": ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+      if (!assigned || assigned.mode !== 'specialized' || !Array.isArray(assigned.assignments)) {
+        throw new InputError(`Focus map did not return specialized assignments for "${parsed.caseId}"`);
+      }
+      const focusByVendor = new Map(assigned.assignments.map((entry) => [entry.vendor, entry.focus]));
+      const specializedFocus = {};
+      for (const row of roster) {
+        const codes = focusByVendor.get(row.vendor);
+        if (!Array.isArray(codes)) {
+          throw new InputError(`Missing focus assignment for vendor "${row.vendor}" on case "${parsed.caseId}"`);
+        }
+        setOwn(specializedFocus, row.slot, [...codes]);
+      }
+      validateSpecializedFocusMap(
+        specializedFocus,
+        roster.map((row) => row.slot),
+        `cases[${i}].specializedFocus`
+      );
+      frozenCase.criticalDefectIds = parsed.criticalDefectIds;
+      frozenCase.specializedFocus = specializedFocus;
+    }
+    frozenCases.push(frozenCase);
   }
+
+  const isReviewMode = req.factor === 'review mode';
+  const runSchemaVersion = isReviewMode ? 2 : 1;
+  const eligibilityPolicy = isReviewMode
+    ? buildReviewModeEligibilityPolicy(req.evidenceRequirements)
+    : null;
 
   const repetitions = presetSpec.repetitions;
   const independentCaseCount = frozenCases.length;
@@ -944,14 +1128,20 @@ function buildScheduleCore(request, cases) {
   const projectedReviewerCallsPerConfig = scheduledAttemptsPerConfig * rosterSize;
   const projectedReviewerCalls = totalScheduledAttempts * rosterSize;
 
-  const frozenConfigurations = req.configurations.map((cfg) => ({
-    id: cfg.id,
-    label: cfg.label,
-    budget: cfg.budget,
-    skillVersions: { ...req.skillVersions },
-    scheduledAttemptCount: scheduledAttemptsPerConfig,
-    roster: cfg.roster.map((row) => ({ ...row }))
-  }));
+  const frozenConfigurations = req.configurations.map((cfg) => {
+    const entry = {
+      id: cfg.id,
+      label: cfg.label,
+      budget: cfg.budget,
+      skillVersions: { ...req.skillVersions },
+      scheduledAttemptCount: scheduledAttemptsPerConfig,
+      roster: cfg.roster.map((row) => ({ ...row }))
+    };
+    if (isReviewMode) {
+      entry.reviewMode = cfg.reviewMode;
+    }
+    return entry;
+  });
 
   const attemptSchedule = [];
   let orderIndex = 0;
@@ -1011,7 +1201,7 @@ function buildScheduleCore(request, cases) {
   };
 
   const canonicalTerms = {
-    schemaVersion: 1,
+    schemaVersion: runSchemaVersion,
     project: req.project,
     source: req.source,
     preset: req.preset,
@@ -1031,6 +1221,7 @@ function buildScheduleCore(request, cases) {
     skillVersions: req.skillVersions,
     holdoutAttestation: req.holdoutAttestation,
     workspaceDisclosure: WORKSPACE_DISCLOSURE,
+    ...(isReviewMode ? { eligibilityPolicy } : {}),
     cases: frozenCases,
     configurations: frozenConfigurations,
     attemptSchedule
@@ -1040,6 +1231,9 @@ function buildScheduleCore(request, cases) {
 
   return {
     req,
+    isReviewMode,
+    runSchemaVersion,
+    eligibilityPolicy,
     frozenCases,
     frozenConfigurations,
     attemptSchedule,
@@ -1075,7 +1269,13 @@ export function computePreview(request, cases) {
     requiresExplicitFullConfirmation: core.req.preset === 'Full',
     storageScope: {
       project: core.req.project
-    }
+    },
+    ...(core.isReviewMode
+      ? {
+          compatibilityWarning: MIXED_PROJECT_COMPATIBILITY_WARNING,
+          holdoutReuseDisclosure: HOLDOUT_REUSE_DISCLOSURE
+        }
+      : {})
   });
 }
 
@@ -1106,7 +1306,7 @@ export function freeze(request, cases) {
   }));
 
   return deepFreeze({
-    schemaVersion: 1,
+    schemaVersion: core.runSchemaVersion,
     id: runId,
     createdAt,
     source: core.req.source,
@@ -1129,6 +1329,7 @@ export function freeze(request, cases) {
       skillVersions: core.req.skillVersions,
       holdoutAttestation: core.req.holdoutAttestation,
       workspaceDisclosure: WORKSPACE_DISCLOSURE,
+      ...(core.isReviewMode ? { eligibilityPolicy: core.eligibilityPolicy } : {}),
       termsDigest: core.termsDigest
     },
     cases: core.frozenCases,

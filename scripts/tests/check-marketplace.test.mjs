@@ -508,6 +508,18 @@ test('codegraph drifts in mstack-build', () => {
   fails(run(root), 'codegraph.md', 'mstack-build');
 });
 
+test('focus-map.mjs drifts in mstack-benchmark', () => {
+  const root = tree();
+  edit(root, 'plugins/mstack-benchmark/skills/mstack-benchmark/scripts/focus-map.mjs', (text) => `${text}\n// drift\n`);
+  fails(run(root), 'focus-map.mjs', 'specialize.mjs');
+});
+
+test('focus-map.mjs missing in mstack-benchmark', () => {
+  const root = tree();
+  rmSync(join(root, 'plugins/mstack-benchmark/skills/mstack-benchmark/scripts/focus-map.mjs'));
+  fails(run(root), 'focus-map.mjs', 'missing');
+});
+
 test('mstack-build host file missing', () => {
   const root = tree();
   rmSync(join(root, 'plugins/mstack-build/skills/mstack-build/host-codex.md'));
