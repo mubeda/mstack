@@ -1,0 +1,83 @@
+{
+  "history": {
+    "lessons": [
+      ["Dark palettes lost readability.", "Colors drifted after a change."],
+      ["Archive pagination skipped entries.", "Cursor advanced after a retry."],
+      ["Invoice rounding drifted.", "Fractional cents accumulated."],
+      ["Cache expiry stalled.", "A timeout delayed eviction."],
+      ["Accent normalization split labels.", "Combined marks differed."],
+      ["Media playback stalled.", "A timeout during buffering triggered a retry."],
+      ["Queue ordering changed.", "Concurrent producers bypassed priority."],
+      ["Calendar offsets shifted.", "Midnight conversion ignored daylight rules."]
+    ],
+    "queries": [
+      ["dark palettes", [1]],
+      ["archive pagination fix", [2]],
+      ["invoice rounding update", [3]],
+      ["cache expiry", [4]],
+      ["accent normalization labels", [5]],
+      ["media playback", [6]],
+      ["queue ordering change", [7]],
+      ["calendar offsets", [8]],
+      ["pagination cursor", [2]],
+      ["rounding cents", [3]],
+      ["expiry eviction", [4]],
+      ["normalization marks", [5]],
+      ["playback buffering", [6]],
+      ["ordering priority", [7]],
+      ["after change contrast palettes", [1]],
+      ["after change", []],
+      ["fix the update", []],
+      ["timeout retry", []],
+      ["cursor retry", []],
+      ["cache playback rendering", []],
+      ["archive after change", []],
+      ["timeout playback unrelated", []],
+      ["typography spacing", []],
+      ["after change invoice", []]
+    ]
+  },
+  "identifiers": {
+    "lessons": [
+      ["Decoder drops frame_count.", "A flush resets the counter."],
+      ["Exporter ignores Page-Limit.", "A local fallback hides the limit."],
+      ["Renderer loses COLOR_SPACE.", "Preview and print disagree."],
+      ["Importer trims field_name.", "A suffix was dropped."],
+      ["Uploader ignores retry_limit.", "Temporary connections remain."],
+      ["Uploader drops retry-limit.", "A permanent error is retried."],
+      ["Preview skips cache_key_hash.", "Hash keys changed."],
+      ["Archive uses file_size.", "The offset exceeds capacity."],
+      ["Parser handles field name.", "The field_name convention differs."],
+      ["Logger keeps event-id.", "Short identifiers collide."],
+      ["Builder calls make_plan.", "Generic words are common."],
+      ["Decoder frame preview failed.", "A preview was hidden."],
+      ["Scheduler drops task_count.", "Empty batches are omitted."]
+    ],
+    "queries": [
+      ["decoder framecount fix", [1]],
+      ["exporter pagelimit update", [2]],
+      ["renderer colorspace incorrect", [3]],
+      ["fieldname importer trim", [4]],
+      ["archive filesize overflow", [8]],
+      ["scheduler taskcount zero", [13]],
+      ["decoder frame preview", [12, 1]],
+      ["uploader retry limit", [5, 6]],
+      ["exporter page limit", [2]],
+      ["uploader retrylimit fix", []],
+      ["preview cachekey fix", []],
+      ["keyhash preview fix", []],
+      ["parser fieldname update", []],
+      ["logger eventid change", []],
+      ["builder makeplan fix", []],
+      ["frame framecount fix", []],
+      ["fix framecount after", []],
+      ["framecount exporter change", []],
+      ["decoder framecounts update", []],
+      ["renderer colourspace fix", []],
+      ["taskcount scheduler", []],
+      ["fieldname after dropped", []],
+      ["framecount flush reset", []],
+      ["cachekeyhash preview change", []]
+    ]
+  }
+}

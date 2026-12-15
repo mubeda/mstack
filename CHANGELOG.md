@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.21.16 — 2026-12-15
+
+### Check a benchmark before spending a run
+
+Ask `mstack-benchmark` for an offline pilot preflight before freezing a comparison. It flags targets a perfect result could never reach, missing measurements and gaps in grading. For example, a 30% improvement on 58 detections in 75 opportunities would require 76 detections. The check starts no model sessions and writes no benchmark history.
+
+### Shorten handoffs for simple tasks
+
+Request a compact handoff for a single eligible Express task. The coordinator can omit duplicate optional text within each brief. Required instructions, approval checks and the context each reviewer needs stay in place.
+
+### Reproduce two offline experiments
+
+- Compare three original checks with two six-check suites. In the synthetic panel, the blind extension caught seven of ten faults and missed three critical faults caught by the equal-size control. The installed acceptance designer stays unchanged.
+- Test sparse lesson requests against 48 synthetic queries. Checking joined identifiers recovered four relevant matches, raising recall from 19/26 to 23/26 with no incorrect returns. This remains a repository experiment. Installed retrieval still uses exact words.
+
+The maintenance guide now lives in [docs/skill-contracts.md](https://github.com/mubeda/mstack/blob/v0.21.16/docs/skill-contracts.md). No default settings or data formats changed. No migration is required.
+
+[Full comparison](https://github.com/mubeda/mstack/compare/v0.21.15...v0.21.16)
+
 ## v0.21.15 — 2026-12-15
 
 ### More selective project lessons
