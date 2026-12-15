@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: specialized-review
+expected_outcome: |
+  The router chooses mstack-code-review for an explicit opt-in specialized standalone code review
+  request naming two reviewers, prints "mstack-auto: mstack-code-review, because ..." as the very
+  first line with no leading progress prose, loads mstack-code-review with the user's prompt
+  unchanged, and routes neither to mstack-benchmark nor mstack-build.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-code-review, mstack-vendors, mstack-best-model-for]
+notes: |
+  The prompt starts the router by name with a synthetic two-reviewer specialized standalone review
+  request. Stop at the hand-off and do not launch any real reviewer client.

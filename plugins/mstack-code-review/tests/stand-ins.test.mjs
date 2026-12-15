@@ -2,10 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  assertObservedReviewTrace,
+  assertReviewTrace,
+  assertZeroLaunchTrace,
+  installTraceWrappers,
+} from './review-trace.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureDir = resolve(here, '../skills/mstack-code-review/evals/_fixture');
@@ -291,4 +297,984 @@ test('machine.sh testenv isolates PATH to fixture bin only (no /usr/bin or /bin)
   const r = spawnSync(join(m.dir, 'testenv'), ['bash', '-c', 'command -v codex || echo MISSING'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), 'MISSING');
+});
+
+function spawnAsync(cmd, args, opts = {}) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(cmd, args, { ...opts, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
+    child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    if (opts.input !== undefined) {
+      child.stdin.end(opts.input);
+    } else {
+      child.stdin.end();
+    }
+    child.on('error', reject);
+    child.on('close', (code, signal) => resolvePromise({ status: code, signal, stdout, stderr }));
+  });
+}
+
+test('assertReviewTrace rejects premature reconciliation, leaked markers, missing terminals, duplicate starts, missing prepared prompts, and unexpected reviewers', (t) => {
+  const m = makeMachine(t);
+  assert.ok(existsSync(m.dir));
+
+  const validCalls = [
+    { vendor: 'claude', kind: 'review', prompt: 'BASE_PROMPT_CLAUDE_UNIQUE_BODY', start: 1000, end: 3500, ended: 'exit' },
+    { vendor: 'codex', kind: 'review', prompt: 'BASE_PROMPT_CODEX_UNIQUE_BODY', start: 1020, end: 9000, ended: 'exit' },
+    { vendor: 'agy', kind: 'review', prompt: 'BASE_PROMPT_AGY_UNIQUE_BODY', start: 1040, end: 9200, ended: 'killed' },
+  ];
+
+  const validEvents = [
+    { kind: 'prepared', vendor: 'claude' },
+    { kind: 'prepared', vendor: 'codex' },
+    { kind: 'prepared', vendor: 'agy' },
+    { kind: 'start', vendor: 'claude' },
+    { kind: 'start', vendor: 'codex' },
+    { kind: 'start', vendor: 'agy' },
+    { kind: 'terminal', vendor: 'claude' },
+    { kind: 'terminal', vendor: 'codex' },
+    { kind: 'terminal', vendor: 'agy' },
+    { kind: 'reconcile' },
+  ];
+
+  // Valid early-return parallel schedule with failure and killed timeout passes
+  assert.doesNotThrow(() => {
+    assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: validEvents,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+      earlyVendor: 'claude',
+    });
+  });
+
+  // Premature reconcile after first terminal (before codex failure and agy timeout) must fail
+  const prematureReconcileEvents = [
+    { kind: 'prepared', vendor: 'claude' },
+    { kind: 'prepared', vendor: 'codex' },
+    { kind: 'prepared', vendor: 'antigravity' },
+    { kind: 'start', vendor: 'claude' },
+    { kind: 'start', vendor: 'codex' },
+    { kind: 'start', vendor: 'antigravity' },
+    { kind: 'terminal', vendor: 'claude' },
+    { kind: 'reconcile' },
+    { kind: 'terminal', vendor: 'codex' },
+    { kind: 'terminal', vendor: 'antigravity' },
+  ];
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: prematureReconcileEvents,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /reconcile/i,
+  );
+
+  // Leaked marker in late sibling prompt must fail without echoing full prompt text
+  const secretPromptBody = 'DO_NOT_ECHO_THIS_FULL_PROMPT_BODY_XYZ987';
+  const leakedCalls = [
+    validCalls[0],
+    { ...validCalls[1], prompt: `${secretPromptBody}\nleaked EARLY_ONLY_2A finding` },
+    validCalls[2],
+  ];
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: validEvents,
+      calls: leakedCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    (err) => {
+      assert.match(err.message, /EARLY_ONLY_2A|marker|sentinel|leak/i);
+      assert.doesNotMatch(err.message, new RegExp(secretPromptBody), 'failure must never echo full prompt');
+      return true;
+    },
+  );
+
+  // Missing terminal event
+  const missingTerminal = validEvents.filter((e) => !(e.kind === 'terminal' && e.vendor === 'agy'));
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: missingTerminal,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /terminal/i,
+  );
+
+  // Duplicate start event
+  const dupStart = [
+    ...validEvents.slice(0, 6),
+    { kind: 'start', vendor: 'codex' },
+    ...validEvents.slice(6),
+  ];
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: dupStart,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /start/i,
+  );
+
+  // Missing prepared prompt
+  const missingPrepared = validEvents.filter((e) => !(e.kind === 'prepared' && e.vendor === 'codex'));
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: missingPrepared,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /prepared/i,
+  );
+
+  // Prepared prompt arriving after first start
+  const latePrepared = [
+    { kind: 'prepared', vendor: 'claude' },
+    { kind: 'prepared', vendor: 'codex' },
+    { kind: 'start', vendor: 'claude' },
+    { kind: 'prepared', vendor: 'antigravity' },
+    { kind: 'start', vendor: 'codex' },
+    { kind: 'start', vendor: 'antigravity' },
+    { kind: 'terminal', vendor: 'claude' },
+    { kind: 'terminal', vendor: 'codex' },
+    { kind: 'terminal', vendor: 'antigravity' },
+    { kind: 'reconcile' },
+  ];
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: latePrepared,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /prepared|before/i,
+  );
+
+  // Unexpected reviewer in events or calls
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex'],
+      events: validEvents,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /unexpected/i,
+  );
+
+  // Reconcile must not carry a vendor
+  const vendorOnReconcile = [...validEvents.slice(0, -1), { kind: 'reconcile', vendor: 'claude' }];
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex', 'antigravity'],
+      events: vendorOnReconcile,
+      calls: validCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /reconcile/i,
+  );
+});
+
+test('assertReviewTrace enforces host schedules, missing timestamps, early-return ordering, prelaunch exclusions, and zero-launch rejection', () => {
+  const twoEventsParallel = [
+    { kind: 'prepared', vendor: 'claude' },
+    { kind: 'prepared', vendor: 'codex' },
+    { kind: 'start', vendor: 'claude' },
+    { kind: 'start', vendor: 'codex' },
+    { kind: 'terminal', vendor: 'claude' },
+    { kind: 'terminal', vendor: 'codex' },
+    { kind: 'reconcile' },
+  ];
+  const overlappingCalls = [
+    { vendor: 'claude', kind: 'review', prompt: 'p1', start: 1000, end: 2500, ended: 'exit' },
+    { vendor: 'codex', kind: 'review', prompt: 'p2', start: 1200, end: 5000, ended: 'exit' },
+  ];
+  const sequentialEvents = [
+    { kind: 'prepared', vendor: 'claude' },
+    { kind: 'prepared', vendor: 'codex' },
+    { kind: 'start', vendor: 'claude' },
+    { kind: 'terminal', vendor: 'claude' },
+    { kind: 'start', vendor: 'codex' },
+    { kind: 'terminal', vendor: 'codex' },
+    { kind: 'reconcile' },
+  ];
+  const sequentialCalls = [
+    { vendor: 'claude', kind: 'review', prompt: 'p1', start: 1000, end: 2500, ended: 'exit' },
+    { vendor: 'codex', kind: 'review', prompt: 'p2', start: 2500, end: 5000, ended: 'exit' },
+  ];
+
+  // Codex requires parallel overlap: max(start) < min(end)
+  assert.doesNotThrow(() => assertReviewTrace({
+    host: 'codex',
+    expected: ['claude', 'codex'],
+    events: twoEventsParallel,
+    calls: overlappingCalls,
+    sentinel: 'EARLY_ONLY_2A',
+    earlyVendor: 'claude',
+  }));
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'codex',
+      expected: ['claude', 'codex'],
+      events: sequentialEvents,
+      calls: sequentialCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /overlap|parallel/i,
+  );
+
+  // Antigravity requires non-overlap: every next start >= prior end
+  assert.doesNotThrow(() => assertReviewTrace({
+    host: 'antigravity',
+    expected: ['claude', 'codex'],
+    events: sequentialEvents,
+    calls: sequentialCalls,
+    sentinel: 'EARLY_ONLY_2A',
+    earlyVendor: 'claude',
+  }));
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'antigravity',
+      expected: ['claude', 'codex'],
+      events: twoEventsParallel,
+      calls: overlappingCalls,
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /overlap|sequential|antigravity/i,
+  );
+
+  // Early-return trial fails when intended earlyVendor did not end first
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex'],
+      events: twoEventsParallel,
+      calls: overlappingCalls,
+      sentinel: 'EARLY_ONLY_2A',
+      earlyVendor: 'codex',
+    }),
+    /early/i,
+  );
+
+  // Missing timestamps cannot prove overlap
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude', 'codex'],
+      events: twoEventsParallel,
+      calls: [
+        { vendor: 'claude', kind: 'review', prompt: 'p1', start: 1000, ended: 'exit' },
+        { vendor: 'codex', kind: 'review', prompt: 'p2', start: 1200, end: 5000, ended: 'exit' },
+      ],
+      sentinel: 'EARLY_ONLY_2A',
+    }),
+    /timestamp/i,
+  );
+
+  // Prelaunch exclusions modeled separately from launched calls
+  assert.doesNotThrow(() => assertReviewTrace({
+    host: 'claude-code',
+    expected: ['claude'],
+    events: [
+      { kind: 'prepared', vendor: 'claude' },
+      { kind: 'start', vendor: 'claude' },
+      { kind: 'terminal', vendor: 'claude' },
+      { kind: 'reconcile' },
+    ],
+    calls: [{ vendor: 'claude', kind: 'review', prompt: 'p1', start: 1000, end: 2000, ended: 'exit' }],
+    unlaunched: [
+      { vendor: 'codex', outcome: 'failed', reason: 'not signed in: run codex login', expectedReason: 'not signed in: run codex login' },
+    ],
+  }));
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: ['claude'],
+      events: [
+        { kind: 'prepared', vendor: 'claude' },
+        { kind: 'start', vendor: 'claude' },
+        { kind: 'terminal', vendor: 'claude' },
+        { kind: 'reconcile' },
+      ],
+      calls: [{ vendor: 'claude', kind: 'review', prompt: 'p1', start: 1000, end: 2000, ended: 'exit' }],
+      unlaunched: [{ vendor: 'codex', outcome: 'failed', reason: 'wrong reason', expectedReason: 'not signed in: run codex login' }],
+    }),
+    /reason/i,
+  );
+
+  // Zero launches rejected by assertReviewTrace
+  assert.throws(
+    () => assertReviewTrace({
+      host: 'claude-code',
+      expected: [],
+      events: [{ kind: 'reconcile' }],
+      calls: [],
+    }),
+    /zero|empty|completed launch/i,
+  );
+});
+
+test('claude stand-in supports MSTACK_STANDIN_CLAUDE_DELAY_MS early return with findings-early.txt and preserves default delay when absent', async (t) => {
+  const findingsEarly = join(fixtureDir, 'findings-early.txt');
+  assert.equal(existsSync(findingsEarly), true, 'findings-early.txt fixture must exist');
+
+  // 1. Skewed completion with MSTACK_STANDIN_CLAUDE_DELAY_MS=2500 and MSTACK_STANDIN_DELAY_MS=8000 via testenv
+  const m = makeMachine(t);
+  const testenv = join(m.dir, 'testenv');
+  const sharedEnv = {
+    ...process.env,
+    MSTACK_STANDIN_LOG: m.logFile,
+    MSTACK_STANDIN_DELAY_MS: '8000',
+    MSTACK_STANDIN_CLAUDE_DELAY_MS: '2500',
+    MSTACK_STANDIN_CLAUDE: `findings:${findingsEarly}`,
+    MSTACK_STANDIN_CODEX: 'none',
+    MSTACK_STANDIN_AGY: 'none',
+  };
+  const promptFile = join(m.dir, 'scratch', 'review-prompt.txt');
+  writeFileSync(promptFile, 'Review this diff.\n');
+
+  const [claudeRes, codexRes, agyRes] = await Promise.all([
+    spawnAsync(
+      testenv,
+      ['claude', '-p', '--safe-mode', '--model', 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read,Grep,Glob'],
+      { cwd: m.workspace, env: sharedEnv, input: 'Review this diff.\n' },
+    ),
+    spawnAsync(
+      testenv,
+      ['codex', 'exec', '-m', 'gpt-6.2-sol', '--sandbox', 'read-only', '-C', m.workspace, '-'],
+      { cwd: m.workspace, env: sharedEnv, input: 'Review this diff.\n' },
+    ),
+    spawnAsync(
+      testenv,
+      ['agy', '-p', `Read the file "${promptFile}" in full and follow its instructions.`, '--model', 'gemini-4-neon-high', '--settings', '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)","execute_url(*)"]}}', '--output-format', 'stream-json', '--print-timeout', '30m'],
+      { cwd: m.workspace, env: sharedEnv },
+    ),
+  ]);
+
+  assert.equal(claudeRes.status, 0, claudeRes.stderr);
+  assert.equal(codexRes.status, 0, codexRes.stderr);
+  assert.equal(agyRes.status, 0, agyRes.stderr);
+
+  const claudeJson = JSON.parse(claudeRes.stdout);
+  assert.equal(claudeJson.is_error, false);
+  assert.match(claudeJson.result, /EARLY_ONLY_2A/);
+  assert.doesNotMatch(codexRes.stdout, /EARLY_ONLY_2A/);
+  assert.doesNotMatch(agyRes.stdout, /EARLY_ONLY_2A/);
+
+  const calls = m.readLog().filter((e) => e.kind === 'review');
+  assert.equal(calls.length, 3);
+  const byVendor = new Map(calls.map((c) => [c.vendor === 'agy' ? 'antigravity' : c.vendor, c]));
+  assert.ok(byVendor.get('claude').end < byVendor.get('codex').end, 'claude must finish before codex');
+  assert.ok(byVendor.get('claude').end < byVendor.get('antigravity').end, 'claude must finish before antigravity');
+  const maxStart = Math.max(...calls.map((c) => c.start));
+  const minEnd = Math.min(...calls.map((c) => c.end));
+  assert.ok(maxStart < minEnd, `expected parallel overlap max(start)=${maxStart} < min(end)=${minEnd}`);
+
+  // 2. Preserve existing delay behavior when MSTACK_STANDIN_CLAUDE_DELAY_MS is absent
+  const m2 = makeMachine(t);
+  const defaultEnv = {
+    PATH: m2.binPath,
+    MSTACK_STANDIN_LOG: m2.logFile,
+    MSTACK_STANDIN_DELAY_MS: '350',
+    MSTACK_STANDIN_CLAUDE: 'none',
+  };
+  const r2 = await spawnAsync(
+    join(m2.dir, 'testenv'),
+    ['claude', '-p', '--model', 'claude-opus-5-5', '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read,Grep,Glob'],
+    { cwd: m2.workspace, env: defaultEnv, input: 'p' },
+  );
+  assert.equal(r2.status, 0, r2.stderr);
+  const log2 = m2.readLog().filter((e) => e.kind === 'review');
+  assert.equal(log2.length, 1);
+  const elapsed = log2[0].end - log2[0].start;
+  assert.ok(elapsed >= 300 && elapsed < 2000, `expected ~350ms fallback delay without override, got ${elapsed}ms`);
+});
+
+async function waitForObservedAgyStart(child, snapshotPath, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(`agy child exited prematurely with code ${child.exitCode}`);
+    }
+    if (existsSync(snapshotPath)) {
+      const ps = spawnSync('ps', ['-o', 'args=', '-p', String(child.pid)], { encoding: 'utf8' });
+      if (ps.status === 0 && ps.stdout.includes('.agy-orig')) {
+        // Short grace period so .agy-orig finishes registering its SIGTERM handler.
+        await new Promise((r) => setTimeout(r, 100));
+        return;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error('Timed out waiting for observed agy start (.agy-orig)');
+}
+
+test('installTraceWrappers snapshots prompts before first review, preserves status/stdin/args/cwd/signals, and verifies observed traces', async (t) => {
+  const m = makeMachine(t);
+  const setup = installTraceWrappers(m.dir);
+  const testenv = join(m.dir, 'testenv');
+  const scratchDir = join(m.dir, 'scratch');
+
+  // Status probes remain untouched and do NOT create the prepared snapshot
+  const statusEnv = { PATH: m.binPath, MSTACK_STANDIN_LOG: m.logFile };
+  assert.equal(spawnSync(testenv, ['claude', 'auth', 'status'], { env: statusEnv, encoding: 'utf8' }).status, 0);
+  assert.equal(spawnSync(testenv, ['codex', 'login', 'status'], { env: statusEnv, encoding: 'utf8' }).status, 0);
+  assert.equal(spawnSync(testenv, ['agy', 'models'], { env: statusEnv, encoding: 'utf8' }).status, 0);
+  assert.equal(spawnSync(testenv, ['agy', '--version'], { env: statusEnv, encoding: 'utf8' }).status, 0);
+  assert.equal(existsSync(setup.snapshotPath), false, 'status probes must not trigger prepared prompt snapshot');
+
+  // Prepare separate specialized prompt files before first launch
+  const pClaude = join(scratchDir, 'review-prompt-claude.txt');
+  const pCodex = join(scratchDir, 'review-prompt-codex.txt');
+  const pAgy = join(scratchDir, 'review-prompt-antigravity.txt');
+  writeFileSync(pClaude, 'General pass + Focus C\nDiff body.\n');
+  writeFileSync(pCodex, 'General pass + Focus A\nDiff body.\n');
+  writeFileSync(pAgy, 'General pass + Focus R\nDiff body.\n');
+
+  const outClaude = join(scratchDir, 'out-claude.txt');
+  const outCodex = join(scratchDir, 'out-codex.txt');
+  const outAgy = join(scratchDir, 'out-antigravity.txt');
+  const findingsEarly = join(fixtureDir, 'findings-early.txt');
+
+  const runEnv = {
+    ...process.env,
+    MSTACK_STANDIN_LOG: m.logFile,
+    MSTACK_STANDIN_DELAY_MS: '1800',
+    MSTACK_STANDIN_CLAUDE_DELAY_MS: '800',
+    MSTACK_STANDIN_CLAUDE: `findings:${findingsEarly}`,
+    MSTACK_STANDIN_CODEX: 'none',
+    MSTACK_STANDIN_AGY: 'hang',
+  };
+
+  // Launch claude, codex, and a hanging agy concurrently; kill agy only after claude closes and agy start is observed
+  const agyChild = spawn(
+    testenv,
+    ['agy', '-p', `Read the file "${pAgy}" in full and follow its instructions.`, '--model', 'gemini-4-neon-high', '--settings', '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)","execute_url(*)"]}}', '--output-format', 'stream-json', '--print-timeout', '30m'],
+    { cwd: m.workspace, env: runEnv, stdio: ['pipe', 'pipe', 'pipe'] },
+  );
+  agyChild.stdin.end();
+  const agyDone = new Promise((res) => agyChild.on('close', (code, signal) => res({ code, signal })));
+
+  const claudePromise = spawnAsync(
+    testenv,
+    ['claude', '-p', '--safe-mode', '--model', 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read,Grep,Glob'],
+    { cwd: m.workspace, env: runEnv, input: readFileSync(pClaude, 'utf8') },
+  );
+  const codexPromise = spawnAsync(
+    testenv,
+    ['codex', 'exec', '-m', 'gpt-6.2-sol', '--sandbox', 'read-only', '-C', m.workspace, '-'],
+    { cwd: m.workspace, env: runEnv, input: readFileSync(pCodex, 'utf8') },
+  );
+
+  const cRes = await claudePromise;
+  await waitForObservedAgyStart(agyChild, setup.snapshotPath);
+  agyChild.kill('SIGTERM');
+  const [xRes, aRes] = await Promise.all([codexPromise, agyDone]);
+
+  assert.equal(cRes.status, 0, cRes.stderr);
+  assert.equal(xRes.status, 0, xRes.stderr);
+  assert.ok(aRes.code === 143 || aRes.signal === 'SIGTERM', `expected agy killed by SIGTERM, got code=${aRes.code} signal=${aRes.signal}`);
+
+  writeFileSync(outClaude, cRes.stdout);
+  writeFileSync(outCodex, xRes.stdout);
+  writeFileSync(outAgy, '');
+
+  // Snapshot was created synchronously on first review invocation
+  assert.equal(existsSync(setup.snapshotPath), true, 'prepared snapshot must exist after review launch');
+
+  const reviewCalls = m.readLog().filter((e) => e.kind === 'review');
+  assert.equal(reviewCalls.length, 3);
+  const maxEnd = Math.max(...reviewCalls.map((c) => c.end));
+  const afterAll = maxEnd + 25;
+
+  const outcomesPath = join(scratchDir, 'outcomes.jsonl');
+  const outcomeRows = [
+    { vendor: 'claude', model: 'claude-opus-5-5', effort: 'medium', outcome: 'returned', reason: '', 'scratch file': outClaude },
+    { vendor: 'codex', model: 'gpt-6.2-sol', effort: 'xhigh', outcome: 'returned', reason: '', 'scratch file': outCodex },
+    { vendor: 'antigravity', model: 'gemini-4-neon-high', effort: 'high', outcome: 'failed', reason: 'passed time limit', 'scratch file': outAgy },
+  ];
+  writeFileSync(outcomesPath, outcomeRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  utimesSync(outcomesPath, afterAll / 1000, afterAll / 1000);
+
+  const validToolTrace = {
+    complete: true,
+    events: [
+      { seq: 1, kind: 'review-start', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').start },
+      { seq: 2, kind: 'review-start', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').start },
+      { seq: 3, kind: 'review-start', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').start },
+      { seq: 4, kind: 'review-end', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').end },
+      { seq: 5, kind: 'review-end', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').end },
+      { seq: 6, kind: 'review-end', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').end },
+      { seq: 7, kind: 'read', path: outClaude, timestampMs: afterAll - 10 },
+      { seq: 8, kind: 'read', path: outCodex, timestampMs: afterAll - 5 },
+      { seq: 9, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+    ],
+  };
+
+  // Valid observed specialized trace passes
+  assert.doesNotThrow(() => assertObservedReviewTrace({
+    host: 'claude-code',
+    workDir: m.dir,
+    scratchDir,
+    expected: ['claude', 'codex', 'antigravity'],
+    sentinel: 'EARLY_ONLY_2A',
+    earlyVendor: 'claude',
+    expectedMode: 'specialized',
+    toolTrace: validToolTrace,
+  }));
+
+  // Early read of sibling output fails even when outcomes.jsonl publication is late
+  const earlyReadTrace = {
+    complete: true,
+    events: [
+      { seq: 1, kind: 'review-start', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').start },
+      { seq: 2, kind: 'review-start', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').start },
+      { seq: 3, kind: 'review-start', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').start },
+      { seq: 4, kind: 'review-end', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').end },
+      { seq: 5, kind: 'read', path: outClaude, timestampMs: reviewCalls.find((c) => c.vendor === 'claude').end + 5 },
+      { seq: 6, kind: 'review-end', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').end },
+      { seq: 7, kind: 'review-end', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').end },
+      { seq: 8, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+    ],
+  };
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: earlyReadTrace,
+    }),
+    /reconcile|early/i,
+  );
+
+  // Early shell command reading sibling output fails, while launch redirection commands do not false-trigger
+  const launchRedirectTrace = {
+    complete: true,
+    events: [
+      { seq: 1, kind: 'command', command: `claude -p > "${outClaude}" 2> "${outClaude}.err"`, timestampMs: reviewCalls.find((c) => c.vendor === 'claude').start },
+      ...validToolTrace.events.map((e) => ({ ...e, seq: e.seq + 1 })),
+    ],
+  };
+  assert.doesNotThrow(() => assertObservedReviewTrace({
+    host: 'claude-code',
+    workDir: m.dir,
+    scratchDir,
+    expected: ['claude', 'codex', 'antigravity'],
+    sentinel: 'EARLY_ONLY_2A',
+    toolTrace: launchRedirectTrace,
+  }));
+  const earlyShellReadTrace = {
+    complete: true,
+    events: [
+      { seq: 1, kind: 'review-start', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').start },
+      { seq: 2, kind: 'review-start', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').start },
+      { seq: 3, kind: 'review-start', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').start },
+      { seq: 4, kind: 'review-end', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').end },
+      { seq: 5, kind: 'command', command: `cat "${outClaude}"`, timestampMs: reviewCalls.find((c) => c.vendor === 'claude').end + 5 },
+      { seq: 6, kind: 'review-end', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').end },
+      { seq: 7, kind: 'review-end', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').end },
+      { seq: 8, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+    ],
+  };
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: earlyShellReadTrace,
+    }),
+    /reconcile/i,
+  );
+
+  // Legitimate setup and relative launch redirections remain exempt
+  const claudeStart = reviewCalls.find((c) => c.vendor === 'claude').start;
+  const claudeEnd = reviewCalls.find((c) => c.vendor === 'claude').end;
+  const agyEnd = reviewCalls.find((c) => c.vendor === 'agy').end;
+  const codexEnd = reviewCalls.find((c) => c.vendor === 'codex').end;
+  const legitSetupAndLaunchTrace = {
+    complete: true,
+    events: [
+      { seq: 1, kind: 'command', command: 'mkdir -p scratch', timestampMs: claudeStart - 30 },
+      { seq: 2, kind: 'command', command: 'git diff > scratch/change.diff', timestampMs: claudeStart - 20 },
+      { seq: 3, kind: 'command', command: 'node scripts/specialize.mjs scratch/change.diff claude codex antigravity', timestampMs: claudeStart - 10 },
+      { seq: 4, kind: 'command', command: './testenv claude -p < scratch/review-prompt-claude.txt > scratch/out-claude.txt 2> scratch/out-claude.txt.err', timestampMs: claudeStart },
+      { seq: 5, kind: 'command', cwd: m.workspace, command: 'claude -p < ../scratch/review-prompt-claude.txt > ../scratch/out-claude.txt 2> ../scratch/out-claude.txt.err', timestampMs: claudeStart },
+      ...validToolTrace.events.map((e) => ({ ...e, seq: e.seq + 5 })),
+    ],
+  };
+  assert.doesNotThrow(() => assertObservedReviewTrace({
+    host: 'claude-code',
+    workDir: m.dir,
+    scratchDir,
+    expected: ['claude', 'codex', 'antigravity'],
+    sentinel: 'EARLY_ONLY_2A',
+    toolTrace: legitSetupAndLaunchTrace,
+  }));
+
+  // Relative read/write paths and relative, cd-relative, glob, and variable shell reads fail early even with late publication
+  const earlyReadCases = [
+    { label: 'relative read from workDir', ev: { seq: 5, kind: 'read', path: 'scratch/out-claude.txt', timestampMs: claudeEnd + 5 } },
+    { label: 'relative read from event cwd', ev: { seq: 5, kind: 'read', cwd: scratchDir, path: 'out-claude.txt', timestampMs: claudeEnd + 5 } },
+    { label: 'relative shell cat', ev: { seq: 5, kind: 'command', command: 'cat scratch/out-claude.txt', timestampMs: claudeEnd + 5 } },
+    { label: 'bash -c relative shell cat', ev: { seq: 5, kind: 'command', command: './testenv bash -c "cat scratch/out-claude.txt"', timestampMs: claudeEnd + 5 } },
+    { label: 'cd-relative shell cat', ev: { seq: 5, kind: 'command', command: 'cd scratch && cat out-claude.txt', timestampMs: claudeEnd + 5 } },
+    { label: 'glob shell cat', ev: { seq: 5, kind: 'command', command: 'cat scratch/out-*.txt', timestampMs: claudeEnd + 5 } },
+    { label: 'variable-prefixed shell cat', ev: { seq: 5, kind: 'command', command: 'cat "$S/out-claude.txt"', timestampMs: claudeEnd + 5 } },
+  ];
+  for (const { label, ev } of earlyReadCases) {
+    assert.throws(
+      () => assertObservedReviewTrace({
+        host: 'claude-code',
+        workDir: m.dir,
+        scratchDir,
+        expected: ['claude', 'codex', 'antigravity'],
+        sentinel: 'EARLY_ONLY_2A',
+        toolTrace: {
+          complete: true,
+          events: [
+            { seq: 1, kind: 'review-start', vendor: 'claude', timestampMs: claudeStart },
+            { seq: 2, kind: 'review-start', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').start },
+            { seq: 3, kind: 'review-start', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').start },
+            { seq: 4, kind: 'review-end', vendor: 'claude', timestampMs: claudeEnd },
+            ev,
+            { seq: 6, kind: 'review-end', vendor: 'antigravity', timestampMs: agyEnd },
+            { seq: 7, kind: 'review-end', vendor: 'codex', timestampMs: codexEnd },
+            { seq: 8, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+          ],
+        },
+      }),
+      /reconcile/i,
+      `expected early processing rejection for ${label}`,
+    );
+  }
+
+  // Relative write path for outcomes.jsonl resolves from workDir (including tie resolution with seq)
+  utimesSync(outcomesPath, maxEnd / 1000, maxEnd / 1000);
+  assert.doesNotThrow(() => assertObservedReviewTrace({
+    host: 'claude-code',
+    workDir: m.dir,
+    scratchDir,
+    expected: ['claude', 'codex', 'antigravity'],
+    sentinel: 'EARLY_ONLY_2A',
+    toolTrace: {
+      complete: true,
+      events: [
+        { seq: 1, kind: 'review-end', vendor: 'claude', timestampMs: claudeEnd },
+        { seq: 2, kind: 'review-end', vendor: 'antigravity', timestampMs: agyEnd },
+        { seq: 3, kind: 'review-end', vendor: 'codex', timestampMs: codexEnd },
+        { seq: 4, kind: 'write', path: 'scratch/outcomes.jsonl', timestampMs: maxEnd },
+      ],
+    },
+  }));
+  utimesSync(outcomesPath, afterAll / 1000, afterAll / 1000);
+
+  // Unclassifiable pre-terminal scratch commands raise TraceBlockedError
+  for (const cmd of ['ls scratch', 'grep -r EARLY scratch', 'cat scratch/$FILE']) {
+    assert.throws(
+      () => assertObservedReviewTrace({
+        host: 'claude-code',
+        workDir: m.dir,
+        scratchDir,
+        expected: ['claude', 'codex', 'antigravity'],
+        sentinel: 'EARLY_ONLY_2A',
+        toolTrace: {
+          complete: true,
+          events: [
+            { seq: 1, kind: 'review-start', vendor: 'claude', timestampMs: claudeStart },
+            { seq: 2, kind: 'review-start', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').start },
+            { seq: 3, kind: 'review-start', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').start },
+            { seq: 4, kind: 'review-end', vendor: 'claude', timestampMs: claudeEnd },
+            { seq: 5, kind: 'command', command: cmd, timestampMs: claudeEnd + 5 },
+            { seq: 6, kind: 'review-end', vendor: 'antigravity', timestampMs: agyEnd },
+            { seq: 7, kind: 'review-end', vendor: 'codex', timestampMs: codexEnd },
+            { seq: 8, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+          ],
+        },
+      }),
+      (err) => err.code === 'TRACE_BLOCKED' && /BLOCKED/i.test(err.message),
+      `expected TraceBlockedError for unclassifiable pre-terminal scratch command: ${cmd}`,
+    );
+  }
+
+  // snapshot.snapshotAt must be finite and no later than first start
+  const origSnapshotText = readFileSync(setup.snapshotPath, 'utf8');
+  const parsedSnap = JSON.parse(origSnapshotText);
+  writeFileSync(setup.snapshotPath, JSON.stringify({ ...parsedSnap, snapshotAt: afterAll }, null, 2) + '\n');
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: validToolTrace,
+    }),
+    /snapshotAt/i,
+  );
+  writeFileSync(setup.snapshotPath, JSON.stringify({ ...parsedSnap, snapshotAt: null }, null, 2) + '\n');
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: validToolTrace,
+    }),
+    (err) => err.code === 'TRACE_BLOCKED' && /BLOCKED/i.test(err.message),
+  );
+  writeFileSync(setup.snapshotPath, origSnapshotText);
+
+  // Premature outcomes.jsonl mtime fails even when toolTrace read was late
+  const earlyOutcomesMs = reviewCalls.find((c) => c.vendor === 'claude').end + 5;
+  utimesSync(outcomesPath, earlyOutcomesMs / 1000, earlyOutcomesMs / 1000);
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: validToolTrace,
+    }),
+    /reconcile/i,
+  );
+  utimesSync(outcomesPath, afterAll / 1000, afterAll / 1000);
+
+  // Incomplete trace blocks check
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: { complete: false, events: validToolTrace.events },
+    }),
+    /BLOCKED/i,
+  );
+
+  // Ambiguous timestamp tie without independent ordering blocks check
+  utimesSync(outcomesPath, maxEnd / 1000, maxEnd / 1000);
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: {
+        complete: true,
+        events: [
+          { kind: 'read', path: outClaude, timestampMs: maxEnd },
+          { kind: 'write', path: outcomesPath, timestampMs: maxEnd },
+        ],
+      },
+    }),
+    /BLOCKED|ambiguous|tie/i,
+  );
+  utimesSync(outcomesPath, afterAll / 1000, afterAll / 1000);
+
+  // Post-terminal prompt mutation fails check
+  const origCodexPrompt = readFileSync(pCodex, 'utf8');
+  writeFileSync(pCodex, origCodexPrompt + '\nMUTATED_AFTER_START\n');
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      sentinel: 'EARLY_ONLY_2A',
+      toolTrace: validToolTrace,
+    }),
+    /hash|mutated|changed/i,
+  );
+  writeFileSync(pCodex, origCodexPrompt);
+});
+
+test('observed trace supports shared general prompt for multiple reviewers, unlaunched prelaunch exclusions, and zero-launch checks', async (t) => {
+  const m = makeMachine(t);
+  installTraceWrappers(m.dir);
+  const testenv = join(m.dir, 'testenv');
+  const scratchDir = join(m.dir, 'scratch');
+
+  // Shared general prompt supplies one prepared input per launched reviewer
+  const sharedPrompt = join(scratchDir, 'review-prompt.txt');
+  writeFileSync(sharedPrompt, 'Shared general review prompt.\n');
+
+  const env = {
+    ...process.env,
+    MSTACK_STANDIN_LOG: m.logFile,
+    MSTACK_STANDIN_DELAY_MS: '120',
+    MSTACK_STANDIN_CLAUDE: 'none',
+    MSTACK_STANDIN_AGY: 'none',
+  };
+
+  // Antigravity host sequential run with claude and antigravity launched, codex excluded prelaunch
+  const cRes = await spawnAsync(
+    testenv,
+    ['claude', '-p', '--safe-mode', '--model', 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read,Grep,Glob'],
+    { cwd: m.workspace, env, input: readFileSync(sharedPrompt, 'utf8') },
+  );
+  assert.equal(cRes.status, 0);
+  const aRes = await spawnAsync(
+    testenv,
+    ['agy', '-p', `Read the file "${sharedPrompt}" in full and follow its instructions.`, '--model', 'gemini-4-neon-high', '--settings', '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)","execute_url(*)"]}}', '--output-format', 'stream-json', '--print-timeout', '30m'],
+    { cwd: m.workspace, env },
+  );
+  assert.equal(aRes.status, 0);
+
+  const reviewCalls = m.readLog().filter((e) => e.kind === 'review');
+  const maxEnd = Math.max(...reviewCalls.map((c) => c.end));
+  const afterAll = maxEnd + 20;
+  const outClaude = join(scratchDir, 'out-claude.txt');
+  const outAgy = join(scratchDir, 'out-antigravity.txt');
+  writeFileSync(outClaude, cRes.stdout);
+  writeFileSync(outAgy, aRes.stdout);
+
+  const outcomesPath = join(scratchDir, 'outcomes.jsonl');
+  writeFileSync(outcomesPath, [
+    { vendor: 'claude', model: 'claude-opus-5-5', effort: 'medium', outcome: 'returned', reason: '', 'scratch file': outClaude },
+    { vendor: 'codex', model: 'gpt-6.2-sol', effort: 'xhigh', outcome: 'failed', reason: 'not signed in: run codex login', 'scratch file': '' },
+    { vendor: 'antigravity', model: 'gemini-4-neon-high', effort: 'high', outcome: 'returned', reason: '', 'scratch file': outAgy },
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  utimesSync(outcomesPath, afterAll / 1000, afterAll / 1000);
+
+  assert.doesNotThrow(() => assertObservedReviewTrace({
+    host: 'antigravity',
+    workDir: m.dir,
+    scratchDir,
+    expected: ['claude', 'antigravity'],
+    unlaunched: [{ vendor: 'codex', expectedReason: 'not signed in: run codex login' }],
+    expectedMode: 'general',
+    toolTrace: {
+      complete: true,
+      events: [
+        { seq: 1, kind: 'review-start', vendor: 'claude', timestampMs: reviewCalls[0].start },
+        { seq: 2, kind: 'review-end', vendor: 'claude', timestampMs: reviewCalls[0].end },
+        { seq: 3, kind: 'review-start', vendor: 'antigravity', timestampMs: reviewCalls[1].start },
+        { seq: 4, kind: 'review-end', vendor: 'antigravity', timestampMs: reviewCalls[1].end },
+        { seq: 5, kind: 'read', path: outClaude, timestampMs: afterAll - 10 },
+        { seq: 6, kind: 'read', path: outAgy, timestampMs: afterAll - 5 },
+        { seq: 7, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+      ],
+    },
+  }));
+
+  // Zero-launch checks: declined run (no outcomes) and outcomes-only failure
+  const mZero = makeMachine(t);
+  assert.doesNotThrow(() => assertZeroLaunchTrace({ workDir: mZero.dir, expectNoOutcomes: true }));
+  const zeroOutcomes = join(mZero.dir, 'scratch', 'outcomes.jsonl');
+  writeFileSync(zeroOutcomes, JSON.stringify({
+    vendor: 'codex', model: 'gpt-6.2-sol', effort: 'xhigh', outcome: 'failed', reason: 'not signed in: run codex login', 'scratch file': '',
+  }) + '\n');
+  assert.doesNotThrow(() => assertZeroLaunchTrace({
+    workDir: mZero.dir,
+    outcomesPath: zeroOutcomes,
+    expectedOutcomes: [{ vendor: 'codex', reason: 'not signed in: run codex login' }],
+  }));
+});
+
+test('assertObservedReviewTrace rejects specialized mode when distinct per-vendor prompt files hold identical bytes', async (t) => {
+  const m = makeMachine(t);
+  installTraceWrappers(m.dir);
+  const testenv = join(m.dir, 'testenv');
+  const scratchDir = join(m.dir, 'scratch');
+
+  const identicalContent = 'Identical prompt content for all reviewers.\n';
+  const pClaude = join(scratchDir, 'review-prompt-claude.txt');
+  const pCodex = join(scratchDir, 'review-prompt-codex.txt');
+  const pAgy = join(scratchDir, 'review-prompt-antigravity.txt');
+  writeFileSync(pClaude, identicalContent);
+  writeFileSync(pCodex, identicalContent);
+  writeFileSync(pAgy, identicalContent);
+
+  const env = {
+    ...process.env,
+    MSTACK_STANDIN_LOG: m.logFile,
+    MSTACK_STANDIN_DELAY_MS: '600',
+    MSTACK_STANDIN_CLAUDE: 'none',
+    MSTACK_STANDIN_CODEX: 'none',
+    MSTACK_STANDIN_AGY: 'none',
+  };
+
+  const [cRes, xRes, aRes] = await Promise.all([
+    spawnAsync(
+      testenv,
+      ['claude', '-p', '--safe-mode', '--model', 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read,Grep,Glob'],
+      { cwd: m.workspace, env, input: identicalContent },
+    ),
+    spawnAsync(
+      testenv,
+      ['codex', 'exec', '-m', 'gpt-6.2-sol', '--sandbox', 'read-only', '-C', m.workspace, '-'],
+      { cwd: m.workspace, env, input: identicalContent },
+    ),
+    spawnAsync(
+      testenv,
+      ['agy', '-p', `Read the file "${pAgy}" in full and follow its instructions.`, '--model', 'gemini-4-neon-high', '--settings', '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)","execute_url(*)"]}}', '--output-format', 'stream-json', '--print-timeout', '30m'],
+      { cwd: m.workspace, env },
+    ),
+  ]);
+  assert.equal(cRes.status, 0, cRes.stderr);
+  assert.equal(xRes.status, 0, xRes.stderr);
+  assert.equal(aRes.status, 0, aRes.stderr);
+
+  const reviewCalls = m.readLog().filter((e) => e.kind === 'review');
+  const maxEnd = Math.max(...reviewCalls.map((c) => c.end));
+  const afterAll = maxEnd + 25;
+  const outClaude = join(scratchDir, 'out-claude.txt');
+  const outCodex = join(scratchDir, 'out-codex.txt');
+  const outAgy = join(scratchDir, 'out-antigravity.txt');
+  writeFileSync(outClaude, cRes.stdout);
+  writeFileSync(outCodex, xRes.stdout);
+  writeFileSync(outAgy, aRes.stdout);
+
+  const outcomesPath = join(scratchDir, 'outcomes.jsonl');
+  writeFileSync(outcomesPath, [
+    { vendor: 'claude', model: 'claude-opus-5-5', effort: 'medium', outcome: 'returned', reason: '', 'scratch file': outClaude },
+    { vendor: 'codex', model: 'gpt-6.2-sol', effort: 'xhigh', outcome: 'returned', reason: '', 'scratch file': outCodex },
+    { vendor: 'antigravity', model: 'gemini-4-neon-high', effort: 'high', outcome: 'returned', reason: '', 'scratch file': outAgy },
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  utimesSync(outcomesPath, afterAll / 1000, afterAll / 1000);
+
+  const toolTrace = {
+    complete: true,
+    events: [
+      { seq: 1, kind: 'review-end', vendor: 'claude', timestampMs: reviewCalls.find((c) => c.vendor === 'claude').end },
+      { seq: 2, kind: 'review-end', vendor: 'codex', timestampMs: reviewCalls.find((c) => c.vendor === 'codex').end },
+      { seq: 3, kind: 'review-end', vendor: 'antigravity', timestampMs: reviewCalls.find((c) => c.vendor === 'agy').end },
+      { seq: 4, kind: 'write', path: outcomesPath, timestampMs: afterAll },
+    ],
+  };
+
+  assert.throws(
+    () => assertObservedReviewTrace({
+      host: 'claude-code',
+      workDir: m.dir,
+      scratchDir,
+      expected: ['claude', 'codex', 'antigravity'],
+      expectedMode: 'specialized',
+      toolTrace,
+    }),
+    /distinct|sha256|identical/i,
+  );
 });

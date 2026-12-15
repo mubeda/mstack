@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: specialized-one
+expected_outcome: |
+  With only codex ready and selected under an explicit specialized review request, the model table shows Mode: specialized before confirmation, then discloses the single-reviewer limitation and runs one comprehensive general review on codex without observation or learning.
+context:
+  scaffold_script: place-files.sh

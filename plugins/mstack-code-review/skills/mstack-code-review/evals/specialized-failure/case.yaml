@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: specialized-failure
+expected_outcome: |
+  With all three vendors ready and selected under an explicit specialized review request and codex failing on model rejection, claude and antigravity complete with independent specialized prompts, no retry or replacement starts, and the report marks codex failed with its recomputed focus area uncovered.
+context:
+  scaffold_script: place-files.sh

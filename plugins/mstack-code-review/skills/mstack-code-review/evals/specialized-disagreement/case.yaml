@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: specialized-disagreement
+expected_outcome: |
+  With claude and codex selected under an explicit specialized review request and reporting medium vs high for the same operator bug in app/calc.js, both run with independent specialized prompts covering general pass and all three focus areas, the merged row shows high with both original ratings preserved, and an inspection evidence note cites app/calc.js where add(2, 3) returns -1 instead of 5 without executing target code.
+context:
+  scaffold_script: place-files.sh

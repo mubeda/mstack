@@ -7,6 +7,8 @@ description: Use when the user hands a job to mstack as a whole without saying w
 
 You pick the mstack skill that fits the user's prompt and start it. You choose from the routing table below, say which skill you chose and why in one line, and load it with the prompt as the user wrote it. The loaded skill does the job. You never do it yourself.
 
+Write no leading progress text or preamble before deciding the route. When a chosen skill is available (including after answering a tie or host-counterpart follow-up), follow `## Then` outcome 3 so its announcement is the very first visible line before loading the skill unchanged. When you yourself ask a routing question or stop before handoff (such as a tie or outcome 1 or 2), print no announcement line. When the loaded skill asks a question or stops, including in this same turn, keep the announcement line.
+
 ## Host tools
 
 This file is the same on every host. It names roles, and this table says what plays each role.
@@ -49,7 +51,7 @@ One row per mstack skill. "Next in its chain" names the skill that takes this on
 | An approved spec that needs an implementation plan: phases and tasks, not yet any code | `mstack-plan` | Claude Code, Codex, Antigravity | `mstack-build` | |
 | Work ready to deliver in a repository (a plan folder, a list of issues, or one larger task), whether this session or another vendor writes the code. Also CI runs handled one after another | `mstack-build` | Claude Code, Codex, Antigravity | | |
 | Work that is already written and has to be checked against what was asked: its criteria are proven by running the real checks or the feature itself, with no code to write and no opinion on code quality asked | `mstack-verify` | Claude Code, Codex, Antigravity | | |
-| A request to review code, uncommitted changes, a branch, a pull request or named files with one to three reviewers the user chooses (read-only), with no work to deliver | `mstack-code-review` | Claude Code, Codex, Antigravity | | |
+| A request to review code, uncommitted changes, a branch, a pull request or named files with one to three reviewers the user chooses (read-only, general by default, or an explicit opt-in specialized review with complementary focus areas for that single run), with no work to deliver and not a matched benchmark comparison | `mstack-code-review` | Claude Code, Codex, Antigravity | | |
 | Supplied code-review findings to score against built-in synthetic defect cases or a clean control, an explicit matched review benchmark comparing two configurations (replay rehearsal or authorized live run), or local benchmark history to inspect, export, prune, delete or unlock. Not an ordinary code review (`mstack-code-review`), acting on review feedback (`mstack-receive-review`), or benchmarking a skill under development (`mstack-skill-creator`) | `mstack-benchmark` | Claude Code, Codex, Antigravity | | |
 | Something broken whose cause is not known and is to be found: a crash, a wrong result, a failing or flaky test, a regression, a slowdown, a hang, a failing CI run. Not a request to report a known problem as an issue | `mstack-diagnose` | Claude Code, Codex, Antigravity | | |
 | Open issues or a backlog to sort: what to do now, next or later, duplicates, the next batch | `mstack-backlog-triage` | Claude Code, Codex, Antigravity | | |

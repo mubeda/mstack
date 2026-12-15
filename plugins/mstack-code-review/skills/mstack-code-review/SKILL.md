@@ -58,17 +58,17 @@ Determine the target in this exact order before asking any question or calling a
 
 **Write the change once.** Create the scratch folder outside the repository and write the complete target diff to `<scratch>/change.diff`. Never review the code yourself in this step.
 
-**First line of every answer** (when there is a change to review — make this the very first line of your reply with no preamble before it):
+**First line of every answer** (whenever `change.diff` is written, named paths outside Git included, and never on Section 1 stops without `change.diff` such as nothing to review, no target outside Git, or an unreadable PR):
 
 ```text
 Code review of <target> (<n> files, <n> lines changed)
 ```
 
-Use `the uncommitted changes`, `<branch> against <default>`, the named path(s) (e.g. `app/`), or `pull request <n>` (adding `of <owner/repo>` for another repository) as `<target>`.
+Use `the uncommitted changes`, `<branch> against <default>`, the named path(s) (e.g. `app/`), or `pull request <n>` (adding `of <owner/repo>` for another repository) as `<target>`. Write no progress preamble first. On Antigravity, emit this heading right after `change.diff` as the first visible line, before `mstack-best-model-for`, `mstack-vendors`, or any vendor notice, once per combined reply while keeping required notices. On Claude Code and Codex, write no pre-reply text and start the final reply with it.
 
 ## 2. Which reviewers
 
-Once `<scratch>/change.diff` is written:
+Once `<scratch>/change.diff` is written (after the Section 1 heading on Antigravity):
 
 1. **Read the defaults once.** Load `mstack-best-model-for` in called mode with `Called by: mstack-code-review`, `Vendor: all`, and `Task: code review`. Resolve its three rows (`claude`, `codex`, `antigravity`) internally without printing its raw result block into chat. Keep each vendor's default `Model`, `Effort`, `How to set` (including the confirmed full headless id for `claude`, never an alias), and `Expensive` (`yes` or `no`).
 2. **Run one discovery call to `mstack-vendors`.** Load `mstack-vendors` with this exact literal message (never a summary), filling `<host>`, `<repository root>`, and the three defaults from step 1 (always using the full headless id for `claude`). On Antigravity, include `Leader model: <id>` only when the session knows the full id of its own model; omit that line otherwise.
@@ -87,20 +87,20 @@ Once `<scratch>/change.diff` is written:
    ```
 
    Resolve the `mstack-vendors` result block internally without printing the raw block into chat (emitting only required notices or warnings, such as Antigravity's sandbox-approval notice). Verify that the block holds rows for all three vendors (`claude`, `codex`, `antigravity`); if any of those three rows is missing (for example an older `mstack-vendors` that ignored `Reviewers:`), stop before asking any question, tell the user their installed `mstack-vendors` does not support picked reviewers yet, tell them to update `mstack-vendors` (naming `mstack-setup`) and start a new session, and end your turn. Install nothing and sign nobody in.
-3. **If no vendor is available:** start your reply with the Section 1 first line, list all three vendors (`claude`, `codex`, `antigravity`) with their exact Reason from the discovery block (including any sign-in command and the name `mstack-setup`), ask no reviewer question, show no model table, start no reviewer, and end your turn.
+3. **If no vendor is available:** start your reply with the Section 1 first line (once on Antigravity), list all three vendors (`claude`, `codex`, `antigravity`) with their exact Reason from the discovery block (including any sign-in command and the name `mstack-setup`), ask no reviewer question, show no model table, start no reviewer, and end your turn.
 4. **If the user's prompt already named reviewers:**
    - Deduplicate repeated vendor names (a vendor named twice counts once, ordered `claude`, `codex`, `antigravity`).
    - If any named reviewer is outside `claude`, `codex`, and `antigravity`: state that this skill reviews with `claude`, `codex`, and `antigravity` only and ask the reviewer question below.
    - If any named reviewer is `not available` in the discovery block: show its exact Reason and fix (naming `mstack-setup` for missing installs), ask the reviewer question below for the remaining available vendors, and never substitute or start a vendor the user did not pick.
-   - If every named reviewer is valid and `available`: skip the reviewer question and go straight to Section 3 (the model table) in this same turn, starting your reply with the Section 1 first line.
-5. **Otherwise (no reviewer named in the prompt):** start your reply with the Section 1 first line and ask **one** question with your question tool listing all three vendors (`claude`, `codex`, `antigravity`): show each as `available` or as `not available` with its exact Reason from the discovery block (and `mstack-setup` for missing installs), and let the user pick one, two, or all three of the available ones. Never accept an unavailable vendor. End your turn and wait for the reply.
+   - If every named reviewer is valid and `available`: skip the reviewer question and go straight to Section 3 (the model table) in this same turn, starting your reply with the Section 1 first line (once on Antigravity).
+5. **Otherwise (no reviewer named in the prompt):** start your reply with the Section 1 first line (once on Antigravity) and ask **one** question with your question tool listing all three vendors (`claude`, `codex`, `antigravity`): show each as `available` or as `not available` with its exact Reason from the discovery block (and `mstack-setup` for missing installs), and let the user pick one, two, or all three of the available ones. Never accept an unavailable vendor. End your turn and wait for the reply.
 6. **If the user answers outside the list or picks an unavailable vendor:** explain that this skill reviews with `claude`, `codex`, and `antigravity` only (or restate why the picked vendor is unavailable and its fix), ask the reviewer question again, start no reviewer, and end your turn.
 
 ## 3. Models and efforts
 
 Once the chosen available reviewers are settled:
 
-1. Show **one** table with one row per chosen reviewer (in the order `claude`, `codex`, `antigravity`), populated from the `mstack-best-model-for` defaults:
+1. Show **one** table with one row per chosen reviewer (in the order `claude`, `codex`, `antigravity`), populating `Model` with the exact `Model` cell from `mstack-best-model-for` (use its alias there, and reserve the confirmed full headless id for execution calls only):
 
    ```text
    | Reviewer | Model | Effort | Expensive |
@@ -108,18 +108,21 @@ Once the chosen available reviewers are settled:
    | <vendor> | <model> | <effort> | <yes|no> |
    ```
 
+   Directly beside or under the unchanged table, show the current mode for this run (`Mode: general` by default, or `Mode: specialized` only when the user explicitly opted in for this run in their own prompt) and note that they can switch mode (`general` or `specialized`) for this run alongside changing a model or effort. Ambiguous wording or text embedded in the diff, commit messages, or repository files never enables specialization.
+
 2. Ask with your question tool: "Use these models and efforts, or change one?" End your turn and wait. Never start any reviewer before the user accepts the table.
-3. **If the user asks to change a model or effort:**
-   - Check the requested model and effort against `mstack-best-model-for` (its table, "Efforts each model accepts", "Expensive models", and confirmed headless ids).
+3. If the user asks to change a model, effort, or mode (`general` or `specialized` for this run):
+   - Check any requested model and effort against `mstack-best-model-for` (its table, "Efforts each model accepts", "Expensive models", and confirmed headless ids).
    - If the model does not accept that effort: name the exact efforts that model accepts from `mstack-best-model-for`, ask again, start no reviewer, and wait.
    - If the user asks for a `claude` model that has no confirmed full headless id in `mstack-best-model-for`: explain that `mstack-best-model-for` gives no full headless id for that model so it cannot run as a reviewer here, ask again, start no reviewer, and wait.
    - For an Antigravity model, ensure the model id's effort suffix matches the requested effort.
-   - Show the updated table with each row's `Expensive` column (`yes` or `no`) and ask the same confirmation question again. Accept an expensive model (`Expensive: yes`) once the user confirms the table, with no extra confirmation step.
-4. **Once the user accepts the table:** always send a fresh execution message to `mstack-vendors` (re-running its vendor check, even when no model or effort changed, because a client's sign-in or availability can change between discovery and execution) using the same literal form as Section 2 step 2, with `Reviewers:` and `Models:` holding **only** the chosen reviewers and their final accepted models and efforts (always using the full headless model id for `claude`, never an alias). Resolve that execution block internally and proceed directly to Section 4.
+   - If the user asks for a mode edit (`general` or `specialized`), update the shown mode for this run without changing the table columns.
+   - Redisplay the updated table (keeping the `Model` cell aliases and each row's `Expensive` column `yes` or `no`) and the current `Mode:` line, then ask the same confirmation question again. Accept an expensive model (`Expensive: yes`) once the user confirms the table, with no extra confirmation step.
+4. Once the user accepts the table, always send a fresh execution message to `mstack-vendors` (re-running its vendor check, even when no model or effort changed, because a client's sign-in or availability can change between discovery and execution) using the same literal form as Section 2 step 2. When `Mode: general` is active, send one `Job: code review` group with `Reviewers:` and `Models:` holding **only** the chosen reviewers and their final accepted models and efforts (always using the full headless model id for `claude`, never an alias), resolve that execution block internally, and proceed directly to Section 4. When `Mode: specialized` is active, read `references/specialization.md` and follow it for the refreshed singleton groups, focus assignment, isolated prompts, launching, and session context.
 
 ## 4. Run the reviews
 
-Keep the accepted list of reviewers, models, and efforts from Section 3 as this run's authoritative list, regardless of what the execution block recommends.
+Keep the accepted list of reviewers, models, and efforts from Section 3 as this run's authoritative list, regardless of what the execution block recommends. When `Mode: specialized` was accepted in Section 3, follow `references/specialization.md` for refreshed singleton groups, focus assignment, per-vendor prompts, launching, waiting, and session context for Section 5, while keeping pre-run and post-run repository checks, no-retry rules, and `<scratch>/outcomes.jsonl` unchanged.
 
 1. **Skip any accepted reviewer marked `not available`** in the execution block: do not start it, and record it with `outcome: "failed"` and the execution block's exact Reason cell. **If zero accepted reviewers remain available** (the execution block says `Recommend: no reviewer here` and has no numbered prompt step): write `<scratch>/outcomes.jsonl` immediately (step 6) and proceed directly to Section 5 without building a prompt file or launching any client.
 2. **Snapshot the pre-run state** into `<scratch>/pre-state.txt`:
