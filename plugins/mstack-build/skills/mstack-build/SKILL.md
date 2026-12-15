@@ -103,7 +103,7 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
 
 ### Opt-in profile execution
 
-ONLY on an explicit request to run `Express` or `Standard` on current delivery (or a `Profile execution` log marker on resume), follow `references/profile-execution.md` › `Delivery gates`.
+ONLY on an explicit delivery profile request (or a `Profile execution` marker on resume), follow `references/profile-execution.md` › `Delivery gates`.
 
 ### Choosing who writes the code (still read-only)
 
