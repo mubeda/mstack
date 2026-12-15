@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "mstack-build",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-build"

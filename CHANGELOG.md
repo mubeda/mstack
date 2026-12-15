@@ -4,6 +4,7 @@
 
 - Check benchmark pilots offline before freezing an evaluation. The report flags unreachable targets, missing measurements and grading gaps without starting a run.
 - For one simple Express task, request a compact handoff to omit duplicate optional context from each brief. Each reviewer still receives the full privacy-cleared change and evidence.
+- Add an offline comparison of acceptance checks at equal test counts. It exposes missed boundary and settings faults without changing the installed designer or evaluation rules.
 
 ## v0.21.15 — 2026-12-15
 
