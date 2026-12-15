@@ -599,8 +599,16 @@ export function reviewerIntervalUnion(m, expectedRosterSize, requireElapsed = fa
 // Older snapshots stored the span including approval gaps. Keep unknowns unknown
 // and use a recorded span only when complete interval evidence is unavailable.
 export function measuredSlotElapsed(m, rosterSize) {
-  if (!Number.isFinite(m?.slotElapsedMs)) return null;
-  return reviewerIntervalUnion(m, rosterSize).value ?? m.slotElapsedMs;
+  return slotTiming(m, rosterSize).value;
+}
+
+export function slotTiming(m, rosterSize) {
+  if (!Number.isFinite(m?.slotElapsedMs)) return { value: null, basis: null };
+  const { value: union, unsafe } = reviewerIntervalUnion(m, rosterSize);
+  if (unsafe) return { value: null, basis: null };
+  return union === null
+    ? { value: m.slotElapsedMs, basis: 'attempt_slot_span_ms' }
+    : { value: union, basis: 'attempt_reviewer_interval_union_sum' };
 }
 
 function summarizeUsageForBudget(attempts, rosterSize) {

@@ -15,7 +15,7 @@ You read a tracker's open issues, decide for each one what it is and when it sho
 | Your subagent tool | `Agent`, with `model` and `effort` set to `mstack-best-model-for`'s answer for the tier `standard` | The session's agent tool if it has one, with that answer's model and effort set, otherwise do the step yourself | `invoke_subagent` with the subagent tier that `mstack-best-model-for` gives for vendor `antigravity` and the tier `standard` |
 | The skill folder | The base directory shown when this skill loaded | The folder of this SKILL.md | The folder of the SKILL.md you read |
 | The user skill folders | `~/.claude/skills/`, `~/.agents/skills/` and the plugin cache `~/.claude/plugins/cache/`, but only under a plugin that `claude plugin list` shows as installed, because the cache keeps leftover copies (`CLAUDE_CONFIG_DIR` replaces `~/.claude`) | `~/.codex/skills/`, `~/.agents/skills/` and the plugin cache `~/.codex/plugins/cache/`, but only under a plugin that Codex has enabled in its `config.toml` (`CODEX_HOME` replaces `~/.codex`) | In the workspace `.agents/skills/` and `.agents/plugins/`; for the user `~/.gemini/config/skills/` and `~/.gemini/config/plugins/` |
-| `gh` commands | Run directly | Run as approved (escalated) commands, because the sandbox turns the network off | Run with `run_command` |
+| Tracker commands, including `gh`, `glab` and GitLab helpers | Run directly | Run as approved (escalated) commands, because the sandbox turns the network off | Run with `run_command` |
 | `<scratch>` | The session's scratch folder, outside the repository | `${TMPDIR:-/tmp}/mstack-triage-<repository name>` | `${TMPDIR:-/tmp}/mstack-triage-<repository name>` |
 
 ## Files in this skill
@@ -25,7 +25,7 @@ You read a tracker's open issues, decide for each one what it is and when it sho
 | `references/triage-rules.md` | Steps 3 to 6: evidence, duplicate search, classes, recommendation, routes, the table |
 | `references/drafting.md` | Steps 7 and 8: comments, labels, approval, posting |
 | `references/codegraph.md` | Step 2, before you or any subagent reads code |
-| `scripts/list-open-issues.sh` | Step 2, on GitHub |
+| `scripts/list-open-issues.sh` | Step 2, for GitHub or GitLab |
 
 ## Ground rules
 
@@ -64,7 +64,9 @@ In one message, restate the goal and ask with your question tool. Skip any quest
 ## 2. Collect
 
 1. Read the repository's own rules first (CONTRIBUTING, AGENTS.md, CLAUDE.md, issue templates under `.github/ISSUE_TEMPLATE/`), because they may define what a valid report is and which labels mean what. Then follow `references/codegraph.md` once, yourself, before you or any subagent reads code.
-2. On GitHub, list every open issue in scope and prove the list is complete:
+2. Resolve the repository with `references/forge.md` before tracker access. On GitLab use `bash <skill-folder>/scripts/list-open-issues.sh --gitlab <scratch>/open-issues.json` from the confirmed checkout. For an explicit separate project use the helper's `issues` operation with `--repo` and save its output instead. Require success and read every saved issue and note. Use the GitLab equivalents there throughout steps 3–8, including all-state searches, labels, posting and readback. Skip all `gh` commands.
+
+   On GitHub, list every open issue in scope and prove the list is complete:
 
    ```bash
    bash <skill-folder>/scripts/list-open-issues.sh <owner/repo> <scratch>/open-issues.json

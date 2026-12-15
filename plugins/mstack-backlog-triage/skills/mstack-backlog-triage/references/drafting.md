@@ -19,12 +19,12 @@ Write each draft to its own file outside the repository, `<scratch>/triage-comme
 f=<draft file>
 perl -CSD -ne 'print "$.: $_" if /[\x{2013}\x{2014}\x{2018}\x{2019}\x{201C}\x{201D}]/' "$f"   # dashes and curly quotes
 grep -nE '\*\*[^*]+(:\*\*|\*\*:)' "$f"                                                   # bold label with a colon
-grep -nE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|-----BEGIN|AKIA[0-9A-Z]{16}' "$f"          # token shapes
+grep -nE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|gl(pat|dt|rt|ptt|cbt|oas|ft|imt|soat|agent|ffct)-[A-Za-z0-9_-]{16,}|-----BEGIN|AKIA[0-9A-Z]{16}' "$f"          # token shapes
 ```
 
 ## Drafting label changes
 
-1. List the labels that exist: `gh label list --repo <owner/repo> --limit 200 --json name,description`. Propose only labels from that list, because adding a label that does not exist fails. When the class needs a label the repository lacks, say so and leave creating it to the user.
+1. On GitLab follow `references/forge.md` for labels and every posting and readback step below, preserving these approval rules. On GitHub list the labels that exist: `gh label list --repo <owner/repo> --limit 200 --json name,description`. Propose only labels from that list, because adding a label that does not exist fails. When the class needs a label the repository lacks, say so and leave creating it to the user.
 2. Map the class to the repository's own labels by meaning (for example, a bug class to `bug`, a feature to `enhancement`, a duplicate to `duplicate`, a question for the reporter to `question` or the repository's needs-info label). Never invent a label vocabulary.
 3. Write each change as a diff: labels to add and labels to remove.
 
@@ -45,6 +45,8 @@ The user approves by number ("post 1 and 3"), approves all ("post all"), edits a
 ## Posting
 
 Post only approved items, each with its approved file, and nothing else. In Codex, every `gh` command needs network, so run each as an approved (escalated) command.
+
+On GitLab follow the approved comment, label and close order below using the GitLab writes in `references/forge.md`. Check the returned ID after each action. The following commands are GitHub only.
 
 Before posting anything, check that this `gh` supports every action you will use: `gh issue close --help` must list `--duplicate-of` and the `duplicate` reason. On an older `gh` without them, close a duplicate with `--reason "not planned"` after its approved comment (which names the kept issue), and say so in the approval list before the user approves, not after.
 

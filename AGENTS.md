@@ -73,6 +73,8 @@ A change to a shared skill's input or result block is a change to every caller (
 
 One client is enough (decided by the user, 2026-11-24): mstack works with one of Claude Code, Codex and Antigravity installed. A part that needs another vendor's client is optional and falls back (a same-vendor fallback review with a warning). Only a choice that explicitly asks another vendor to write the code needs that vendor's client: (a) in `mstack-build`, if another vendor is unavailable, this session's own writer choice is always available and runs with its fallback review; (b) a required mstack skill is not a vendor requirement, because it installs in the one host the user has. `mstack-build`'s `--part common` preflight never requires another vendor's client.
 
+GitLab merge requests and issues use `references/forge.md` and the read-only `scripts/forge.mjs`. Edit the copies in `mstack-backlog-triage` and mirror them byte-for-byte in `mstack-code-review`, `mstack-receive-review`, `mstack-write-issue` and `mstack-build`. The marketplace check enforces both files. GitLab issue handoffs carry inert markers. The caller validates them against the approved action, project and body before constructing a write. Keep the GitHub forms separate and never fall back across hosts.
+
 ### Planning and review
 
 Keep the product format mirrors synchronized. Check the guide for product planning exceptions,

@@ -6,7 +6,7 @@ Read this before you write a body.
 
 A repository that has issue templates gets its issues in those templates. Look before you choose an outline.
 
-1. **Read the templates from the default branch.** On GitHub they sit in `.github/ISSUE_TEMPLATE`:
+1. **Read the templates from the default branch.** On GitLab use `references/forge.md` to list and read Markdown files under `.gitlab/issue_templates` from the default branch. On GitHub they sit in `.github/ISSUE_TEMPLATE`:
 
    ```bash
    gh api 'repos/<owner/repo>/contents/.github/ISSUE_TEMPLATE' --jq '.[].name'

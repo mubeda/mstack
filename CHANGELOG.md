@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.21.17 — 2026-12-15
+
+### Work with GitLab issues and merge requests
+
+Use `mstack-backlog-triage` and `mstack-write-issue` with GitLab issues. Review merge requests with `mstack-code-review`, read discussions with `mstack-receive-review` and open a merge request through `mstack-build` after approval. These workflows support GitLab.com and confirmed self-hosted projects, including nested groups. [Issue #38](https://github.com/mubeda/mstack/issues/38)
+
+`mstack-setup` checks for the optional GitLab CLI. Sign in with `glab` for the target host. Reviewing a diff requires the server's `raw_diffs` endpoint. If GitLab access fails, the skills explain what is missing and keep the work on the selected host.
+
+### Compare review time consistently
+
+`mstack-benchmark` now labels how it measured each side of a review-mode (v2) comparison. Active review time counts overlaps once and excludes idle gaps. Older records with missing intervals can use a saved span that includes those gaps. The report withholds differences between unlike measurements and omits totals and spreads that would combine them.
+
+Rerun the comparison from saved measurements to refresh older labels. The promotion gate still requires individual reviewer timing. No history migration is required.
+
+[Full comparison](https://github.com/mubeda/mstack/compare/v0.21.16...v0.21.17)
+
 ## v0.21.16 — 2026-12-15
 
 ### Check a benchmark before spending a run

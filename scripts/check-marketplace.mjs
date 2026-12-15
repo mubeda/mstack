@@ -121,6 +121,15 @@ for (const [file, title] of [
   assert.equal(firstLine, expected, `mstack-build: ${file} must start with "${expected}"`);
 }
 
+// Keep tracker behavior identical in standalone skills and plugin installs.
+for (const relative of ['references/forge.md', 'scripts/forge.mjs']) {
+  const file = name => `plugins/mstack-${name}/skills/mstack-${name}/${relative}`;
+  const source = read(file('backlog-triage'));
+  for (const name of ['build', 'code-review', 'receive-review', 'write-issue']) {
+    assert.equal(read(file(name)), source, `${file(name)} differs from mstack-backlog-triage`);
+  }
+}
+
 // mstack-plan writes plans in the format mstack-build reads, so plan-format.md ships identically in both,
 // and scenario-coverage.mjs ships identically in mstack-plan, mstack-build, and mstack-verify.
 // mstack-verify and mstack-build also ship identical copies of scenario-evidence.md and scenario-summary.mjs.

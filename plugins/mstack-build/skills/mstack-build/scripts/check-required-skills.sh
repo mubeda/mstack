@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Report which skills and tools mstack-build needs, in three parts:
-#   bash check-required-skills.sh --host claude|codex|antigravity --part common [--github]
+#   bash check-required-skills.sh --host claude|codex|antigravity --part common [--github|--gitlab|--gitlab-repo URL]
 #   bash check-required-skills.sh --host claude|codex|antigravity --part session-writes [--web-ui]
 #   bash check-required-skills.sh --host claude|codex|antigravity --part developer --developer claude|codex|antigravity [--web-ui]
 #     --host       claude (Claude Code), codex (Codex) or antigravity (Antigravity)
@@ -14,7 +14,7 @@ set -u
 [ -n "${HOME:-}" ] || { echo "HOME is not set, so the skill folders cannot be found" >&2; exit 2; }
 
 usage() {
-  echo "usage: check-required-skills.sh --host claude|codex|antigravity --part common [--github] | --part session-writes [--web-ui] | --part developer --developer claude|codex|antigravity [--web-ui]" >&2
+  echo "usage: check-required-skills.sh --host claude|codex|antigravity --part common [--github|--gitlab|--gitlab-repo URL] | --part session-writes [--web-ui] | --part developer --developer claude|codex|antigravity [--web-ui]" >&2
   exit 2
 }
 
@@ -22,6 +22,8 @@ host=""
 part=""
 developer=""
 github=0
+gitlab=0
+gitlab_repo=""
 webui=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -65,6 +67,14 @@ while [ $# -gt 0 ]; do
       developer="$value"
       ;;
     --github) github=1 ;;
+    --gitlab) [ "$gitlab" = 0 ] || usage; gitlab=1 ;;
+    --gitlab-repo)
+      [ "$gitlab" = 0 ] && [ $# -ge 2 ] && [ -n "$2" ] || usage
+      gitlab=1
+      case "$2" in -*) usage ;; esac
+      gitlab_repo="$2"
+      shift
+      ;;
     --web-ui) webui=1 ;;
     *) echo "unknown option: $1" >&2; usage ;;
   esac
@@ -73,6 +83,7 @@ done
 
 [ -n "$host" ] || usage
 [ -n "$part" ] || usage
+[ "$github$gitlab" != 11 ] || usage
 case "$part" in
   common)
     [ -z "$developer" ] || usage
@@ -80,12 +91,12 @@ case "$part" in
     ;;
   session-writes)
     [ -z "$developer" ] || usage
-    [ "$github" = 0 ] || usage
+    [ "$github$gitlab" = 00 ] || usage
     ;;
   developer)
     [ -n "$developer" ] || usage
     [ "$developer" != "$host" ] || usage
-    [ "$github" = 0 ] || usage
+    [ "$github$gitlab" = 00 ] || usage
     ;;
 esac
 
@@ -302,7 +313,16 @@ if [ "$part" = common ]; then
   check "mstack-receive-review (this marketplace)"  "has_host_skill mstack-receive-review"  "mstack-receive-review"
   check "mstack-research (this marketplace)"        "has_host_skill mstack-research"        "mstack-research"
   check "mstack-vendors (this marketplace)"         "has_host_skill mstack-vendors"         "mstack-vendors"
-  if [ "$github" = 1 ]; then
+  if [ "$gitlab" = 1 ]; then
+    set -- gitlab check
+    if [ -n "$gitlab_repo" ]; then set -- --repo "$gitlab_repo" "$@"; fi
+    if node "$(dirname "$0")/forge.mjs" "$@" >/dev/null; then
+      echo "ok       glab CLI logged in"
+    else
+      echo "MISSING  glab CLI logged in"
+      missing=1
+    fi
+  elif [ "$github" = 1 ]; then
     check "gh CLI logged in"                        "command -v gh >/dev/null && gh auth status >/dev/null 2>&1"
   fi
   if [ "$host" = antigravity ] && has_antigravity_skill ponytail; then

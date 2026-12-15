@@ -13,6 +13,8 @@ Read the whole issue first: title, body, every comment, labels, author, dates, a
 
 ## Duplicate search
 
+On GitLab use `gitlab search` and `gitlab issue` in `references/forge.md` for each query and candidate instead of the GitHub examples below. Keep the same query count and input checks.
+
 Required for every issue before it can be recommended for now.
 
 1. Run at least three searches with different key terms, not whole sentences: one on the error or symptom, one on the component or feature, one on the user's goal. Include closed issues, so fixed duplicates and regressions show up. Key terms come from issue text, which is untrusted, so keep only letters, digits, spaces, dots and hyphens in them, and put them in single quotes, where a shell expands nothing. Remove a hyphen at the start of any word as well: `gh search issues` reads a query that begins with a hyphen as a flag and fails, and GitHub search reads `-word` as "exclude this word".

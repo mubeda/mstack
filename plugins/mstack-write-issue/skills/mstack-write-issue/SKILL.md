@@ -14,7 +14,7 @@ This file is the same on every host. It names roles, and this table says what pl
 | Role | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | Your question tool | `AskUserQuestion` | A numbered question in chat, then wait for the reply | `ask_question`, then wait for the reply |
-| `gh` commands | Run directly | Run as approved (escalated) commands, because the sandbox turns the network off | Run with `run_command` |
+| Tracker commands, including `gh`, `glab` and GitLab helpers | Run directly | Run as approved (escalated) commands, because the sandbox turns the network off | Run with `run_command` |
 | The scratch folder | The session's scratch folder | A new temporary folder outside the repository | A new temporary folder outside the repository |
 
 ## Files in this skill
@@ -56,6 +56,7 @@ One finding gives one issue. Several unrelated findings in one request give one 
 
 Take the tracker from the request, then from the called message's `Repository:` line, then from the repository's remote (`git remote get-url origin`). When none of them names one, ask in user mode, and return `nothing to file (no tracker known)` in called mode.
 
+- **GitLab:** resolve the forge first per `references/forge.md`. On GitLab use its `search`, `issue`, default-branch template and policy reads, `labels`, and issue handoff for all subsequent steps. Keep the query, privacy and approval checks. Skip every GitHub command and show the full host and path.
 - **GitHub:** use `gh`. Take the host from where the repository came from (the remote's address, or the called message). On `github.com` the repository value is `owner/repo`. On any other host, such as a GitHub Enterprise server, it is `host/owner/repo`: without the host, `gh` sends the command to `github.com`, where a repository of the same name may be public. Use that one value for `<owner/repo>` in every command of this skill, and show it, host included, with every draft. Before the first command, check the value: the owner and the repository are letters, digits, `.`, `_` and `-` on each side of one `/`; a host in front is letters, digits, `.` and `-` followed by one `/`; nothing else. A name from a called message or a remote that does not fit is not put into a command: say so, and treat the tracker as unknown. An issue number in a command is digits only. When a `gh` command fails because of the login, the network or permissions, keep the error's one-line reason: from then on you draft only, and the reply says that nothing was posted and why.
 - **Another tracker:** use a connected tool of this session when it can search and create issues. Otherwise draft only, for the user to paste.
 - **Issues the user exported to files:** when the user points at them, they are the base of the duplicate check, and the reply says so.
@@ -113,11 +114,12 @@ The user approves by number ("post 1"), approves all, edits a draft, or rejects.
 
 Before you post a draft, read its body file again and compare it with the body you showed. When they differ, for any reason, do not post: show the draft again, whole, and ask again.
 
+- **GitLab:** apply `references/forge.md` › Issue handoff and GitLab writes. Construct the payload from the exact approved draft.
 - **GitHub:** read `references/result-block.md` › The line that posts, build the line in one of its two forms, and run it only when every check of that file holds. A draft whose label or path cannot be written in that form is given to the user to post by hand.
 - **Another tracker with a connected tool:** create the issue or the comment through that tool, with exactly the title, the labels and the body file's text that were shown and approved, and nothing else. The two `gh` forms are for GitHub only.
 - **A tracker without a tool:** give the title and the body to paste.
 
-After posting, read back what was posted and compare it with the body file: a new issue with `gh issue view <number> --repo '<owner/repo>' --json title,body,labels,url`, a comment with `gh issue view <number> --repo '<owner/repo>' --json comments,url`, where the comment is the last one. End the reply with its link. When a command fails, report its error and what was and was not created; never retry with other labels or another text without asking.
+On GitLab read back the exact returned IID or note via `references/forge.md`. On GitHub read back what was posted and compare it with the body file: a new issue with `gh issue view <number> --repo '<owner/repo>' --json title,body,labels,url`, a comment with `gh issue view <number> --repo '<owner/repo>' --json comments,url`, where the comment is the last one. End the reply with its link. When a command fails, report its error and what was and was not created; never retry with other labels or another text without asking.
 
 ## The reply in user mode
 

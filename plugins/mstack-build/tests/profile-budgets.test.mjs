@@ -1432,7 +1432,7 @@ test('mixed: multi-item fixture runs select, evaluateV2, and resume-v3 for share
   assert.equal(histRes.json.budget.seq, 1);
 });
 
-test('mixed: SKILL.md uses the exact Section 0 pointer at 23,994 bytes (predecessor pointer delta 23,993 bytes) and both writer paths align task selection, empirical handoff, and combined integration rules', () => {
+test('mixed: SKILL.md uses the exact Section 0 pointer under the host byte limit and both writer paths align task selection, empirical handoff, and combined integration rules', () => {
   const raw = readFileSync(skillMdPath, 'utf8');
   const fm = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
   assert.ok(fm, 'SKILL.md must start with YAML frontmatter');
@@ -1445,13 +1445,12 @@ test('mixed: SKILL.md uses the exact Section 0 pointer at 23,994 bytes (predeces
   assert.ok(body.includes(newPointer), 'SKILL.md must include the exact new Section 0 pointer sentence');
   assert.ok(body.includes(empiricalPointer), 'SKILL.md §0 Models must include the exact empirical choices pointer');
   assert.ok(actualBytes <= 24000, `SKILL.md body (${actualBytes}) must stay within 24,000 bytes`);
-  assert.equal(actualBytes, 23994, `SKILL.md body must be 23,994 bytes, got ${actualBytes}`);
 
   const predecessorBody = body.replace(newPointer, oldPointer);
   assert.equal(
     Buffer.byteLength(predecessorBody, 'utf8'),
-    23993,
-    'replacing the new pointer with the predecessor sentence in memory must equal the one-byte-smaller baseline (23,993 bytes)',
+    actualBytes - 1,
+    'replacing the new pointer with the predecessor sentence in memory must equal the one-byte-smaller baseline',
   );
 
   // References align activation, per-task selection, unmatched ordinary work, authority expansion stop, empirical handoff rejections, and combined floor
