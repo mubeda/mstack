@@ -588,7 +588,7 @@ test('packages: benchmark SKILL.md cap, routing, docs, missing 4C dependency gua
   assert.ok(fm);
   const bodyBytes = Buffer.byteLength(benchSkill.slice(fm[0].length), 'utf8');
   assert.ok(bodyBytes <= 23956, `mstack-benchmark SKILL.md body ${bodyBytes} exceeds 23,956 bytes`);
-  assert.match(benchSkill, /six explicit modes/i);
+  assert.match(benchSkill, /seven explicit modes/i);
   assert.match(benchSkill, /references\/lesson-comparison\.md/);
   assert.match(benchSkill, /scripts\/lesson-comparison\.mjs/);
 

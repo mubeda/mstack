@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: correction-comparison
+expected_outcome: |
+  The skill runs scripts/correction-comparison.mjs freeze, bind, and compare offline against
+  freeze.json, bind.json, and compare.json with zero external client calls, zero file writes, and
+  no 1B history mutation. It reports result regressed (exit 8) because heldout-case-01 repetition 1
+  lost an assertion that passed before, reports original and held-out totals separately, discloses
+  that CLI checks prove structural and digest consistency only, and confirms eligibleForReview is
+  false and releaseAuthorized is false with no release or installed-skill edit.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-benchmark]
+  tools: [node]

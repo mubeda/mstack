@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: correction-comparison
+expected_outcome: |
+  The router chooses mstack-benchmark for an explicit matched correction comparison of supplied
+  before-and-after regression evidence, announces it on the very first line, loads mstack-benchmark
+  with the prompt unchanged, runs the offline freeze/bind/compare CLI locally reporting regressed
+  (exit 8) with eligibleForReview false and releaseAuthorized false, launches no external client or
+  file writes, and routes neither to mstack-skill-creator, mstack-build, mstack-learn, nor
+  mstack-code-review.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-auto, mstack-find-skills, mstack-benchmark]
+  tools: [node]

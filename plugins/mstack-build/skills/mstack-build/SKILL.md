@@ -7,27 +7,27 @@ description: Use when the user hands over work to deliver in a repository on Cla
 
 Read this host's file (`host-claude-code.md`, `host-codex.md` or `host-antigravity.md`, named in the Host table) first. Except for §0's **Designer-only mode** and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
 
-You are the coordinator. Ask who writes the code (`claude`, `codex` or `antigravity`, unless settled by the prompt or plan folder), then deliver on the chosen path:
-- **When this session writes:** isolated lanes in worktrees (Workflow mode) or sequential work on one branch (Single mode), reviewed read-only by offered `mstack-vendors` reviewers or a same-vendor fallback with a warning.
-- **When another vendor writes:** that vendor writes one phase at a time while you brief, await completion, read diffs, validate, review (plus any chosen second reviewer), process every review with `mstack-receive-review`, send findings back, and commit only the accepted tree. Never write phase code yourself, and **never commit unreviewed code** (decline any skip-review request and complete §6 review and `mstack-receive-review` before `git commit`). In shared references, "a lane" means one developer run.
+You are the coordinator. Ask who writes (`claude`, `codex` or `antigravity`, unless settled):
+- **When this session writes:** worktree lanes (Workflow) or one branch (Single), reviewed read-only via `mstack-vendors` or same-vendor fallback with warning.
+- **When another vendor writes:** one phase at a time while you brief, read diffs, validate, review, run `mstack-receive-review`, return findings, and commit only accepted trees. Never write phase code or **commit unreviewed code** (complete §6 review and `mstack-receive-review` before `git commit`). "A lane" means one developer run.
 
-The deliverable is one validated integration branch (and one PR with serialized CI when a remote takes PRs). Repository and plan rules win where stricter.
+Deliver one validated integration branch (and one PR with serialized CI when applicable). Stricter repo/plan rules win.
 
 ## Files in this skill
 
 `<skill-dir>` is in the Host table; pass its absolute path in every brief. Read this host's file, `references/working-style.md` and `references/writing.md` now. Credits live in `THIRD_PARTY_NOTICES.md`.
 
-| File | Who reads it | When |
+| File | Who | When |
 |---|---|---|
-| `host-claude-code.md`, `host-codex.md`, `host-antigravity.md` | You | Always first (this host's file): lanes, fix rounds, developer runs, approvals |
-| `references/working-style.md`, `references/writing.md` | You, lanes, developer | Before work; prose, reports, commits, PRs |
-| `references/lanes-intake-and-briefs.md` | You | Session writes: §0 setup, items, §§1–5 |
-| `references/lanes-review-and-delivery.md` | You | Session writes: §6 bug rubric, §§7–9 |
-| `references/developer-brief-and-delivery.md` | You | Another vendor writes: §0 setup, items, §§1–9 |
-| `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching lanes/phases | Open choices; external facts; web UI |
-| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md`, `references/acceptance-evaluation.md`, `references/risk-recommendation.md`, `references/profile-execution.md` | You (and fresh designer) | §0 designer-only & opt-in profile advice & profiles; §1/§5/§§6–7/§9 opt-in acceptance design & evaluation; §9 follow-ups; `mstack-plan` folders; §7/§9 verdicts |
-| `references/codegraph.md` | You only (never briefs) | §1, once, before reading code |
-| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs`, `scripts/risk-recommendation.mjs`, `scripts/profile-policy.mjs`, `scripts/specialize.mjs` | You | §0 preflight, coverage & opt-in profile advice & profiles; §1/§§6–7 coverage; §1/§§5–7/§9 acceptance packets & evaluation; §3 lane check; §7/§9 verdicts |
+| `host-claude-code.md`, `host-codex.md`, `host-antigravity.md` | You | First (this host): lanes, fixes, dev runs, approvals |
+| `references/working-style.md`, `references/writing.md` | All | Before work; prose, reports, commits, PRs |
+| `references/lanes-intake-and-briefs.md` | You | Session writes: §0, items, §§1–5 |
+| `references/lanes-review-and-delivery.md` | You | Session writes: §6 rubric, §§7–9 |
+| `references/developer-brief-and-delivery.md` | You | Vendor writes: §0, items, §§1–9 |
+| `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching | Choices; external facts; web UI |
+| `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md`, `references/acceptance-evaluation.md`, `references/risk-recommendation.md`, `references/profile-execution.md`, `references/correction-review.md` | You, designer | §0 designer, advice, profiles, 7C gate; §1/§5/§§6–9 acceptance, plans, verdicts, 7C hold, follow-ups |
+| `references/codegraph.md` | You only | §1, once, before reading code |
+| `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs`, `scripts/risk-recommendation.mjs`, `scripts/profile-policy.mjs`, `scripts/specialize.mjs` | You | §0 preflight, coverage, advice, profiles; §§1–9 coverage, acceptance, lanes, verdicts |
 
 ## Host table
 
@@ -104,6 +104,10 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
 ### Opt-in profile execution
 
 For explicit delivery profiles, resource limits or a `Profile execution` marker on resume, follow `references/profile-execution.md` › `Delivery gates`.
+
+### Framework correction gate (read-only)
+
+For framework correction work (including on resume), follow `references/correction-review.md` › `Pre-development gate` before writer discovery, edits, or dispatch.
 
 ### Choosing who writes the code (still read-only)
 
