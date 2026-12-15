@@ -2382,3 +2382,14 @@ test('resume: detects damaged prefixes, missing bullet, and omitted space in mar
   assert.equal(mixedRes.json.mode, 'v2');
   assert.equal(mixedRes.json.items.length, 1);
 });
+
+test('passing verification preserves one reopening after a fix', () => {
+  const fields = { item: '1.1', criterion: 1, failures: 0, floor: 'Express', outstanding: 'none', gaps: 'none', paused: 'no' };
+  let log = appendV2Line('# Progress\n\n## Log\n', { ...fields, event: 1, outcome: 'fixed', reason: 'initial' });
+  log = appendV2Line(log, { ...fields, event: 2, outcome: 'passed', tree: SHA1_TREE, reason: 'steady' });
+  assert.equal(runResumeCli('sha1', log).json.mode, 'v2');
+  const reopen = { ...fields, floor: 'Standard', outcome: 'reopened', reason: 'reopened', outstanding: 'spec', paused: 'yes' };
+  log = appendV2Line(log, { ...reopen, event: 3 });
+  assert.equal(runResumeCli('sha1', log).json.mode, 'v2');
+  assert.equal(runResumeCli('sha1', appendV2Line(log, { ...reopen, event: 4, floor: 'Rigorous' })).json.mode, 'blocked');
+});

@@ -544,6 +544,65 @@ export function selectNextKey(run) {
   return { activeKey: null, nextKey: queued ? queued.key : null };
 }
 
+export function reviewerIntervalUnion(m, expectedRosterSize, requireElapsed = false) {
+  if (!m || !Array.isArray(m.reviewers) || m.reviewers.length !== expectedRosterSize) {
+    return { value: null, unsafe: false };
+  }
+  const intervals = [];
+  for (const rm of m.reviewers) {
+    if (
+      typeof rm?.startUtc !== 'string' ||
+      !ISO_UTC_RE.test(rm.startUtc) ||
+      typeof rm?.endUtc !== 'string' ||
+      !ISO_UTC_RE.test(rm.endUtc) ||
+      (requireElapsed && rm.elapsedMs == null)
+    ) {
+      return { value: null, unsafe: false };
+    }
+    const startMs = Date.parse(rm.startUtc);
+    const endMs = Date.parse(rm.endUtc);
+    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || endMs < startMs) {
+      return { value: null, unsafe: true };
+    }
+    const diff = endMs - startMs;
+    if (!Number.isSafeInteger(diff) || (requireElapsed && rm.elapsedMs !== diff)) {
+      return { value: null, unsafe: true };
+    }
+    intervals.push([startMs, endMs]);
+  }
+  if (intervals.length === 0) {
+    return { value: null, unsafe: false };
+  }
+  intervals.sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  let curStart = intervals[0][0];
+  let curEnd = intervals[0][1];
+  let total = 0n;
+  for (let i = 1; i < intervals.length; i += 1) {
+    const [s, e] = intervals[i];
+    if (s <= curEnd) {
+      if (e > curEnd) {
+        curEnd = e;
+      }
+    } else {
+      total += BigInt(curEnd - curStart);
+      curStart = s;
+      curEnd = e;
+    }
+  }
+  total += BigInt(curEnd - curStart);
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    return { value: null, unsafe: true };
+  }
+  return { value: Number(total), unsafe: false };
+}
+
+// Older snapshots stored the span including approval gaps. Keep unknowns unknown
+// and use a recorded span only when complete interval evidence is unavailable.
+export function measuredSlotElapsed(m, rosterSize) {
+  if (!Number.isFinite(m?.slotElapsedMs)) return null;
+  return reviewerIntervalUnion(m, rosterSize).value ?? m.slotElapsedMs;
+}
+
 function summarizeUsageForBudget(attempts, rosterSize) {
   let committedCalls = 0;
   let elapsedMs = 0;
@@ -571,8 +630,9 @@ function summarizeUsageForBudget(attempts, rosterSize) {
     }
 
     const m = attempt.measurements;
-    if (m && typeof m.slotElapsedMs === 'number' && Number.isFinite(m.slotElapsedMs)) {
-      elapsedMs += m.slotElapsedMs;
+    const measured = measuredSlotElapsed(m, rosterSize);
+    if (measured !== null) {
+      elapsedMs += measured;
     } else {
       unmeasuredElapsedAttempts += 1;
     }

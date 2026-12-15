@@ -762,6 +762,7 @@ function parsePlanFile(text) {
   let seenH2 = false;
   let section = 'header';
   let sawPhasesHeader = false;
+  let dependencyColumn = -1;
   let sawPhasesSep = false;
 
   for (const { line, lineNum } of visible) {
@@ -810,6 +811,7 @@ function parsePlanFile(text) {
       if (!sawPhasesHeader) {
         if (cells.length >= 2 && cells[0] === 'Phase' && cells[1] === 'File') {
           sawPhasesHeader = true;
+          dependencyColumn = cells.indexOf('Depends on');
         }
         continue;
       }
@@ -821,7 +823,7 @@ function parsePlanFile(text) {
       }
       if (cells.length >= 2 && cells[1]) {
         const filePath = cells[1].replace(/^`|`$/g, '').trim();
-        phaseFileEntries.push({ phaseCol: cells[0], filePath, lineNum });
+        phaseFileEntries.push({ phaseCol: cells[0], dependsOn: cells[dependencyColumn], filePath, lineNum });
       }
     } else if (section === 'exclusions') {
       exclusionLines.push({ line, lineNum });
@@ -858,6 +860,8 @@ function parsePhaseFile(text, relPath) {
   const errors = [];
   let current = null;
   let inMetadata = false;
+  let phaseDependsOn = null;
+  let beforeTasks = true;
 
   const flush = () => {
     if (current) tasks.push(current);
@@ -866,6 +870,10 @@ function parsePhaseFile(text, relPath) {
   };
 
   for (const { line, lineNum } of visible) {
+    if (/^## Tasks\s*$|^### Task /.test(line)) beforeTasks = false;
+    if (beforeTasks && line.startsWith('- Depends on:')) {
+      phaseDependsOn = line.slice('- Depends on:'.length).trim();
+    }
     const taskHead = line.match(/^### Task (\d+)\.(\d+):[ \t]+(\S.*)$/);
     if (taskHead) {
       flush();
@@ -929,7 +937,7 @@ function parsePhaseFile(text, relPath) {
   }
   flush();
 
-  return { unclosedFenceLine, tasks, errors };
+  return { unclosedFenceLine, tasks, phaseDependsOn, errors };
 }
 
 function parseProgressFile(text) {
@@ -1109,6 +1117,7 @@ export function checkScenarioCoverage(dir, { planning = false } = {}) {
     const phaseText = readFileSync(res.fullPath, 'utf8');
     listedPhases.push({
       relPath: res.relPath,
+      dependsOn: entry.dependsOn,
       tablePhaseNum: colParsed.ok ? colParsed.value : null,
       filePhaseNum,
       parsed: parsePhaseFile(phaseText, res.relPath),
@@ -1545,6 +1554,34 @@ export function checkScenarioCoverage(dir, { planning = false } = {}) {
   for (const [taskId, task] of allTasks) {
     if (!progressById.has(taskId)) {
       errors.push(`progress.md: missing row for task ${taskId} (${task.relPath})`);
+    }
+  }
+
+  // Phase closure requires every prerequisite task, including rows retained
+  // only in progress.md. Follow either declaration so a stale copy cannot
+  // silently drop an edge. The task traversal below handles transitive edges.
+  const phaseTasks = new Map();
+  for (const id of new Set([...allTasks.keys(), ...disposedIds])) {
+    const phase = id.split('.')[0];
+    if (!phaseTasks.has(phase)) phaseTasks.set(phase, []);
+    phaseTasks.get(phase).push(id);
+  }
+  for (const ph of listedPhases) {
+    const prerequisites = new Set();
+    for (const value of [ph.dependsOn, ph.parsed.phaseDependsOn]) {
+      if (!value || /^none$/i.test(value)) continue;
+      for (const id of value.split(',').map((part) => part.trim())) prerequisites.add(id);
+    }
+    for (const id of prerequisites) {
+      if (!phaseTasks.has(id) || id === String(ph.tablePhaseNum)) {
+        errors.push(`${ph.relPath}: invalid or missing prerequisite phase "${id}"`);
+        continue;
+      }
+      for (const task of ph.parsed.tasks) {
+        if (allTasks.get(task.id) !== task) continue; // Already reported a duplicate definition.
+        const deps = taskDeps.get(task.id);
+        for (const prerequisite of phaseTasks.get(id)) deps.push(prerequisite);
+      }
     }
   }
 

@@ -9,7 +9,7 @@ import {
   validateSpecializedFocusMap
 } from './schedule.mjs';
 import { IncompatibleFormatError } from './history.mjs';
-import { reconstructFrozenTermsFromRun } from './attempts.mjs';
+import { reconstructFrozenTermsFromRun, reviewerIntervalUnion, measuredSlotElapsed } from './attempts.mjs';
 import {
   LIVE_FAILURE_EXIT_CATEGORIES,
   LIVE_SUCCESS_EXIT_CATEGORIES
@@ -78,60 +78,6 @@ function emptyStateCounts() {
 
 function isSafeNonNegInt(value) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-function computeAttemptIntervalUnionMs(attempt, expectedRosterSize) {
-  const m = attempt?.measurements;
-  if (!m || !Array.isArray(m.reviewers) || m.reviewers.length !== expectedRosterSize) {
-    return { value: null, unsafe: false };
-  }
-  const intervals = [];
-  for (const rm of m.reviewers) {
-    if (
-      typeof rm?.startUtc !== 'string' ||
-      !ISO_UTC_RE.test(rm.startUtc) ||
-      typeof rm?.endUtc !== 'string' ||
-      !ISO_UTC_RE.test(rm.endUtc) ||
-      rm.elapsedMs === null ||
-      rm.elapsedMs === undefined
-    ) {
-      return { value: null, unsafe: false };
-    }
-    const startMs = Date.parse(rm.startUtc);
-    const endMs = Date.parse(rm.endUtc);
-    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || endMs < startMs) {
-      return { value: null, unsafe: true };
-    }
-    const diff = endMs - startMs;
-    if (!isSafeNonNegInt(diff) || !isSafeNonNegInt(rm.elapsedMs) || rm.elapsedMs !== diff) {
-      return { value: null, unsafe: true };
-    }
-    intervals.push([startMs, endMs]);
-  }
-  if (intervals.length === 0) {
-    return { value: null, unsafe: false };
-  }
-  intervals.sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
-  let curStart = intervals[0][0];
-  let curEnd = intervals[0][1];
-  let total = 0n;
-  for (let i = 1; i < intervals.length; i += 1) {
-    const [s, e] = intervals[i];
-    if (s <= curEnd) {
-      if (e > curEnd) {
-        curEnd = e;
-      }
-    } else {
-      total += BigInt(curEnd - curStart);
-      curStart = s;
-      curEnd = e;
-    }
-  }
-  total += BigInt(curEnd - curStart);
-  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
-    return { value: null, unsafe: true };
-  }
-  return { value: Number(total), unsafe: false };
 }
 
 function verifyConfigurationPairIntegrity(run, options = {}) {
@@ -626,8 +572,9 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 =
     }
 
     const m = att.measurements;
-    if (m && typeof m.slotElapsedMs === 'number') {
-      elapsedValues.push(m.slotElapsedMs);
+    const measured = measuredSlotElapsed(m, rosterSize);
+    if (measured !== null) {
+      elapsedValues.push(measured);
     } else if (m?.unavailableReasons?.slotElapsedMs) {
       elapsedReasons.add(m.unavailableReasons.slotElapsedMs);
     } else {
@@ -635,7 +582,7 @@ function summarizeConfiguration(cfg, attempts, caseByDigest, repetitions, isV2 =
     }
 
     if (isV2) {
-      const unionRes = computeAttemptIntervalUnionMs(att, rosterSize);
+      const unionRes = reviewerIntervalUnion(m, rosterSize, true);
       if (unionRes.value !== null && !unionRes.unsafe) {
         gateElapsedValues.push(unionRes.value);
       } else if (m?.unavailableReasons?.slotElapsedMs) {
@@ -929,8 +876,8 @@ function computeReviewModePairMetrics(attemptsA, attemptsB, caseByDigest, allowe
     }
 
     // Matched gate elapsed (union of reviewer intervals per attempt, excluding idle gaps).
-    const unionA = computeAttemptIntervalUnionMs(attA, rosterSize);
-    const unionB = computeAttemptIntervalUnionMs(attB, rosterSize);
+    const unionA = reviewerIntervalUnion(attA?.measurements, rosterSize, true);
+    const unionB = reviewerIntervalUnion(attB?.measurements, rosterSize, true);
     if (unionA.unsafe || unionB.unsafe) {
       unsafeNumericInput = true;
     }

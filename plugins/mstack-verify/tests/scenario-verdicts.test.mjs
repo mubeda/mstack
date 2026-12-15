@@ -2134,3 +2134,31 @@ test('fresh: round-2 Claude #2 missing-source guard runs before probe, SKILL.md 
     assert.match(text, /unreadable.*unclosed fence|unclosed fence.*unreadable/i, `${rel} must document unreadable alignment including unclosed fences`);
   }
 });
+
+test('lane integration hashes replace unmerged lane evidence only through an appended closure', () => {
+  withTempDir('mstack-lane-', (dir) => {
+    initGitRepo(dir);
+    git(dir, ['switch', '-c', 'lane']);
+    const lane = commitFile(dir, 'lane.txt', 'lane', 'task 1.1');
+    git(dir, ['switch', 'main']);
+    commitFile(dir, 'other.txt', 'base', 'other');
+    git(dir, ['cherry-pick', lane]);
+    const integrated = git(dir, ['rev-parse', 'HEAD']);
+    assert.notEqual(integrated, lane);
+    const planDir = join(dir, 'plan');
+    makePlanDir(planDir);
+    const coverage = runCoverage(planDir).json;
+    const closed = (hash) => `- 2026-12-13 10:00 1.1 Closed. Executed by: codex. Evidence: mapped. Commits: ${hash}.\n`;
+    const log = '| 1.1 | Task | 1 | Closed | | |\n' + closed(lane);
+    const count = (history) => runSummary({
+      version: 1, coverage, integratedTasks: parseIntegratedTasksFromProgress(history),
+      scenarios: ['R1-S1', 'R1-S2', 'R1-S3'].map(id => ({ id, status: 'BLOCKED' })),
+      otherStatuses: [],
+    }, { cwd: dir }).json.implemented;
+    assert.equal(count(log), 0);
+    assert.equal(count(log + closed(integrated)), 1);
+  });
+  const delivery = readFileSync(join(buildSkillDir, 'references/lanes-review-and-delivery.md'), 'utf8');
+  assert.match(delivery, /append.*Closed.*Commits:.*integrated hash/i);
+  assert.match(readFileSync(verifyEvidenceRef, 'utf8'), /cherry-pick or rebase.*newest.*Closed/i);
+});

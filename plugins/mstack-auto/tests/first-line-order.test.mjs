@@ -85,3 +85,10 @@ test('mstack-auto SKILL.md stays within 24,000 bytes, passes check-skill.mjs, an
   const res = spawnSync(process.execPath, [checkSkillScript, skillDir], { encoding: 'utf8' });
   assert.equal(res.status, 0, `check-skill.mjs failed:\n${res.stdout}${res.stderr}`);
 });
+
+test('designer-only envelope routes directly to build before delivery chain selection', () => {
+  const body = read('SKILL.md');
+  assert.match(body, /^\| .*acceptance design.*envelope.*\| `mstack-build` \|/m);
+  const choose = body.slice(body.indexOf('## Choose'), body.indexOf('7. **Several collected rows'));
+  assert.match(choose, /acceptance design.*envelope.*mstack-build.*unchanged/i);
+});

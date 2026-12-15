@@ -137,3 +137,20 @@ test('the template names mstack-verify after the run and never loads it', () => 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('start file blocks inline fallback before recovery for any profile marker', () => {
+  const template = extractTemplate();
+  const first = template.slice(0, template.indexOf('5. **Inspect recovery state'));
+  assert.match(first, /Profile execution.*never offer Inline.*mstack-build.*stop/i);
+  assert.match(first, /unknown.*malformed/i);
+  assert.match(template, /offer inline execution instead only if the profile resume guard permits it/i);
+  assert.match(template, /Recheck the profile resume guard.*before any inline action/i);
+  assert.match(readFileSync(join(skill, 'references/resume.md'), 'utf8'), /With authorization.*Profile resume guard.*before recovery/i);
+});
+
+test('inline coverage and plan readers include transitive prerequisite phases', () => {
+  for (const doc of [extractTemplate(), readFileSync(join(skill, 'references/plan-format.md'), 'utf8')]) {
+    assert.match(doc, /prerequisite phases.*phase table.*phase file.*transitive/i);
+    assert.match(doc, /unknown or self.*phase.*error/i);
+  }
+});

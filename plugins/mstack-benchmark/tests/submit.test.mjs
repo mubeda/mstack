@@ -15,7 +15,7 @@ import {
 } from '../skills/mstack-benchmark/scripts/schedule.mjs';
 import { ConflictError, read, update } from '../skills/mstack-benchmark/scripts/history.mjs';
 import { InputError } from '../skills/mstack-benchmark/scripts/validate-input.mjs';
-import { claim } from '../skills/mstack-benchmark/scripts/attempts.mjs';
+import { claim, measuredSlotElapsed } from '../skills/mstack-benchmark/scripts/attempts.mjs';
 import { replay } from '../skills/mstack-benchmark/scripts/replay.mjs';
 import { finish } from '../skills/mstack-benchmark/scripts/submit.mjs';
 
@@ -219,10 +219,12 @@ test('Record independent reviews and score returns', () => {
     assert.equal(att1.scoreDigests.first, att1.scoreDigests.second);
     assert.equal(att1.scoreDigests.first, att1Again.scoreDigests.first);
 
-    // Slot elapsed time excludes the 5-minute user adjudication wait (12:00:00 -> 12:00:14 = 14000ms).
+    // Two four-second reviews exclude the six-second approval gap and later adjudication.
     assert.equal(att1.measurements.slotStartUtc, '2026-12-13T12:00:00.000Z');
     assert.equal(att1.measurements.slotEndUtc, '2026-12-13T12:00:14.000Z');
-    assert.equal(att1.measurements.slotElapsedMs, 14000);
+    assert.equal(att1.measurements.slotElapsedMs, 8000);
+    assert.equal(measuredSlotElapsed({ ...att1.measurements, slotElapsedMs: 14000 }, 2), 8000);
+    assert.equal(measuredSlotElapsed({ ...att1.measurements, slotElapsedMs: null }, 2), null);
     // Verify free-text finding/claim IDs never appear in persisted attempt JSON.
     const persistedStr = JSON.stringify(att1);
     assert.equal(persistedStr.includes('secret-finding'), false);

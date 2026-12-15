@@ -1925,7 +1925,7 @@ test('gate: exact inclusive boundaries pass as eligible (default unchanged) and 
   // Exact +20% detection gain: B finds C1 on all 15 + H1 on exactly 3 pairs = 18 hits (5*18 == 6*15).
   // Exact equal clean FPR: both A and B flag 1 clean control attempt (1/15 == 1/15).
   // Exact +15% tokens: A=1000/rev (2000/attempt -> 60000 total), B=1150/rev (2300/attempt -> 69000 total).
-  // Exact +20% gate elapsed: A=5000ms+5000ms with 10000ms idle gap (union=10000ms/attempt -> 300000ms total; 1B slot=20000ms/attempt -> 600000ms),
+  // Exact +20% gate elapsed: A=5000ms+5000ms with 10000ms idle gap (union=10000ms/attempt -> 300000ms total),
   //   B=6000ms+6000ms with 1000ms idle gap (union=12000ms/attempt -> 360000ms total = exact +20%).
   const makeBoundaryRun = ({
     extraHitsB = 3,
@@ -1991,7 +1991,7 @@ test('gate: exact inclusive boundaries pass as eligible (default unchanged) and 
               }
             };
           }
-          // Sequential with 10000ms idle gap: r1 [0, 5000], r2 [15000, 20000] -> union=10000ms, 1B slot=20000ms.
+          // Sequential with 10000ms idle gap: r1 [0, 5000], r2 [15000, 20000] -> union=10000ms.
           return {
             reviewers,
             measurementsBySlot: {
@@ -2034,8 +2034,8 @@ test('gate: exact inclusive boundaries pass as eligible (default unchanged) and 
   assert.equal(cmpSeq.gate.thresholds.cleanFalseAlertRate.status, 'pass');
   assert.equal(cmpSeq.gate.thresholds.tokenOverhead.status, 'pass');
   assert.equal(cmpSeq.gate.thresholds.elapsedOverhead.status, 'pass');
-  // Verify 1B slot elapsed (includes 10s idle gap: 600000ms) vs 2B gate elapsed (excludes idle gap: 300000ms).
-  assert.equal(cmpSeq.metrics.elapsedMs.absolute.a, 600000);
+  // Both metrics exclude approval gaps. The gate additionally requires individual elapsed evidence.
+  assert.equal(cmpSeq.metrics.elapsedMs.absolute.a, 300000);
   assert.equal(cmpSeq.metrics.gateElapsedMs.absolute.a, 300000);
   assert.equal(cmpSeq.metrics.gateElapsedMs.absolute.b, 360000);
   assert.equal(cmpSeq.metrics.tokens.absolute.a, 60000);
