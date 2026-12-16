@@ -87,7 +87,7 @@ Optional flags (off by default, pass only when the user asks for them):
 
 - `--extract` extracts text locally from a supported PDF, PNG, JPEG, TIFF or WebP attachment and cleans it to Markdown.
 - `--terms '<file>'` uses the named deny list instead of the default terms file. Repeat `--terms` to combine several lists.
-- `--check` requires at least one readable UTF-8 terms file with zero skipped lines (missing, unreadable, invalid UTF-8 or skipped lists stop before input, state or lock with exit 3 and counts only). After rendering, it scans the output for remaining form matches and whole-word case-insensitive terms. On a remaining-value finding, any temporary state lock taken to read existing state is released with no output, no stdout and no state change, reporting counts only and exiting 3.
+- `--check` requires at least one readable UTF-8 terms file with zero skipped lines (after reading any piped stdin framing, missing, unreadable, invalid UTF-8 or skipped lists stop before reading any file input, writing output, or opening state or lock, with exit 3 and counts only). After rendering, it scans the output for remaining form matches and whole-word case-insensitive terms. On a remaining-value finding, any temporary state lock taken to read existing state is released with no output, no stdout and no state change, reporting counts only and exiting 3.
 - `--placeholder-state '<file>'` keeps placeholders consistent across separate runs using HMAC-SHA256 with a local 32-byte secret and stores no original values. The file must sit outside any Git repository, match the current user, and have mode `0600`. Never read, edit or delete the state file or its `.lock` file.
 
 For the chat, put the cleaned result into your reply, whole, as the script printed it. The user does not see the output of a command you ran, so "printed above" is not an answer.
@@ -126,17 +126,17 @@ When the user asks whether the result now meets a law such as the GDPR: say that
 ### 6. A review, only when the user asks
 
 1. Say first that for a review you read the cleaned result, and so see whatever the rules left in it. Wait for the user's yes when they did not already ask for exactly that.
-2. Read the cleaned result only: the result file, or the result in the chat. Never the raw file, never the terms file.
+2. Read the cleaned result only: the result file, or the result in the chat. Never the raw file, never a terms file, and never a placeholder state file or its `.lock` file.
 3. Name what still looks identifying, each with the kind you take it for, and ask which of them to replace.
-4. After the answer, run the script again with those values as additional terms, one per line, in front of the input. They hold for this run and are stored nowhere. A value of several lines is given line by line.
+4. After the answer, rerun the script on the original input with the approved values as additional terms, one per line, in front of the input (a multi-line value is given line by line). Keep every applicable option from the original run—repeated `--terms`, `--check`, `--extract`, `--placeholder-state`, `--format`—and the original output destination: pass `--out '<result file>' --replace` only when the original run wrote to a file, and omit `--out` and `--replace` when it printed to stdout/chat. On a later review pass, keep all earlier approved extra terms together with the newly approved ones in the piped list and set `--extra-terms` to the combined line count. No original values are stored anywhere; if `--placeholder-state` is used, only keyed HMAC-SHA256 digests of replaced values are updated in that state file.
 
    ```bash
    printf '%s' '<term 1>
    <term 2>
-   ' | node <skill-folder>/scripts/anonymize.mjs --extra-terms 2 --out '<result file>' --replace '<input file>'
+   ' | node <skill-folder>/scripts/anonymize.mjs --extract --format text --terms '<terms 1>' --terms '<terms 2>' --check --placeholder-state '<state file>' --extra-terms 2 --out '<result file>' --replace '<input file>'
    ```
 
-   For text from the conversation, the text follows the terms in the same `printf`, and the input is `-`.
+   Include only the options that applied to the original run (omit `--extract`, `--format`, `--terms`, `--check` or `--placeholder-state` when not used originally, and omit `--out` and `--replace` for chat/stdout output). For text from the conversation, put all approved extra-term lines (earlier and new) immediately before the original text in the same `printf`, set `--extra-terms` to the combined line count, keep applicable original options, omit `--out` and `--replace`, and use `-` as the input.
 
 Without a request, do no review, read no result file and propose no terms.
 

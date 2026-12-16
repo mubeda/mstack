@@ -1731,3 +1731,98 @@ test('review3-eval-smoke: new eval prompts use paths relative to work and reprod
     assert.ok(!existsSync(join(workDir, ewOut)));
   } finally { rmSync(r2Root, { recursive: true, force: true }); }
 });
+
+test('pr77-review: binary rerun preserves --extract, repeated --terms, --check, --placeholder-state, destination, and earlier extra terms without external tools', { skip: process.platform === 'win32' }, () => {
+  const dir = box();
+  const statePath = join(dir, 'shared-state.json');
+  put(dir, 'people.txt', 'person: Jane Example\n');
+  put(dir, 'orgs.txt', 'customer: Quintanilla Logistics\n');
+  put(dir, 'ticket.json', JSON.stringify({
+    note: 'Jane Example at Quintanilla Logistics emailed ana.lopez@example.com',
+  }));
+  writeFileSync(join(dir, 'attachment.pdf'), Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1'));
+
+  const fakeBin = makeFakeBin(dir, {
+    pdftotext: 'printf "Jane Example from Quintanilla Logistics (ana.lopez@example.com)\\nNotes: Project Cobalt and Nadia Example\\n\\f"',
+  });
+  const env = { PATH: `${fakeBin}:/usr/bin:/bin` };
+
+  // Seed shared placeholder state from a related ticket in the same set
+  const seed = run(dir, [
+    '--terms', 'people.txt', '--terms', 'orgs.txt',
+    '--check', '--placeholder-state', statePath,
+    '--out', 'ticket.anon.md', 'ticket.json',
+  ], { env });
+  assert.equal(seed.code, 0, seed.err);
+  const ticketOut = readFileSync(join(dir, 'ticket.anon.md'), 'utf8');
+  assert.match(ticketOut, /\[PERSON_1\] at \[CUSTOMER_1\] emailed \[EMAIL_1\]/);
+
+  // Initial binary attachment extraction run
+  const initArgs = [
+    '--extract', '--format', 'text',
+    '--terms', 'people.txt', '--terms', 'orgs.txt',
+    '--check', '--placeholder-state', statePath,
+  ];
+  const first = run(dir, [...initArgs, '--out', 'attachment.anon.md', 'attachment.pdf'], { env });
+  assert.equal(first.code, 0, first.err);
+  const firstOut = readFileSync(join(dir, 'attachment.anon.md'), 'utf8');
+  assert.match(firstOut, /\[PERSON_1\] from \[CUSTOMER_1\] \(\[EMAIL_1\]\)/);
+  assert.match(firstOut, /Project Cobalt and Nadia Example/);
+
+  // Dropping --extract on rerun refuses the binary PDF and leaves the existing output intact
+  const droppedExtract = run(dir, [
+    '--extra-terms', '1', '--out', 'attachment.anon.md', '--replace', 'attachment.pdf',
+  ], { input: 'Project Cobalt\n', env });
+  assert.equal(droppedExtract.code, 1);
+  assert.match(droppedExtract.err, /export it as text, CSV or JSON/);
+  assert.equal(readFileSync(join(dir, 'attachment.anon.md'), 'utf8'), firstOut);
+
+  // Review pass 1: preserving all original options replaces approved term and keeps shared placeholders
+  const pass1 = run(dir, [
+    ...initArgs, '--extra-terms', '1', '--out', 'attachment.anon.md', '--replace', 'attachment.pdf',
+  ], { input: 'Project Cobalt\n', env });
+  assert.equal(pass1.code, 0, pass1.err);
+  const pass1Out = readFileSync(join(dir, 'attachment.anon.md'), 'utf8');
+  assert.match(pass1Out, /\[PERSON_1\] from \[CUSTOMER_1\] \(\[EMAIL_1\]\)/);
+  assert.match(pass1Out, /Notes: \[TERM_1\] and Nadia Example/);
+  assert.deepEqual(leaks(['Jane Example', 'Quintanilla Logistics', 'ana.lopez@example.com', 'Project Cobalt'], pass1), []);
+
+  // Review pass 2: keeping earlier approved extra term + adding a second one keeps [TERM_1] via digest state and adds [TERM_2]
+  const pass2 = run(dir, [
+    ...initArgs, '--extra-terms', '2', '--out', 'attachment.anon.md', '--replace', 'attachment.pdf',
+  ], { input: 'Project Cobalt\nNadia Example\n', env });
+  assert.equal(pass2.code, 0, pass2.err);
+  const pass2Out = readFileSync(join(dir, 'attachment.anon.md'), 'utf8');
+  assert.match(pass2Out, /\[PERSON_1\] from \[CUSTOMER_1\] \(\[EMAIL_1\]\)/);
+  assert.match(pass2Out, /Notes: \[TERM_1\] and \[TERM_2\]/);
+  assert.match(pass2.err, /Additional terms: 2/);
+  assert.deepEqual(leaks(['Jane Example', 'Quintanilla Logistics', 'ana.lopez@example.com', 'Project Cobalt', 'Nadia Example'], pass2), []);
+
+  // Persistent state holds keyed digests only, never original values or extra-term text
+  const rawState = readFileSync(statePath, 'utf8');
+  for (const v of ['Jane Example', 'Quintanilla Logistics', 'ana.lopez@example.com', 'Project Cobalt', 'Nadia Example']) {
+    assert.ok(!rawState.includes(v), `state file leaked ${v}`);
+  }
+
+  // Stdout destination rerun (no --out, no --replace) keeps stdout output and creates no files
+  const stdoutRerun = run(dir, [
+    ...initArgs, '--extra-terms', '2', 'attachment.pdf',
+  ], { input: 'Project Cobalt\nNadia Example\n', env });
+  assert.equal(stdoutRerun.code, 0, stdoutRerun.err);
+  assert.match(stdoutRerun.out, /\[PERSON_1\] from \[CUSTOMER_1\] \(\[EMAIL_1\]\)/);
+  assert.match(stdoutRerun.out, /Notes: \[TERM_1\] and \[TERM_2\]/);
+  assert.match(stdoutRerun.err, /Result: standard output/);
+  assert.deepEqual(stdoutRerun.created, []);
+
+  // Stdin ('-') rerun preserves combined earlier + new extra terms before original text and keeps stdout destination
+  const stdinRerun = run(dir, [
+    '--format', 'text',
+    '--terms', 'people.txt', '--terms', 'orgs.txt',
+    '--check', '--placeholder-state', statePath,
+    '--extra-terms', '2', '-',
+  ], { input: 'Project Cobalt\nNadia Example\nJane Example checked Project Cobalt with Nadia Example\n', env });
+  assert.equal(stdinRerun.code, 0, stdinRerun.err);
+  assert.match(stdinRerun.out, /\[PERSON_1\] checked \[TERM_1\] with \[TERM_2\]/);
+  assert.match(stdinRerun.err, /Result: standard output/);
+  assert.deepEqual(stdinRerun.created, []);
+});
