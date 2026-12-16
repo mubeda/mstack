@@ -957,3 +957,48 @@ test('the batch session names the case\'s work folder to no one', () => {
     assert.equal(ok.code, 0, ok.out);
   }
 });
+
+test('new script options (--extract, --check, repeatable --terms, --placeholder-state) pass only with protected paths enforced', () => {
+  const terms2 = '/run/config/mstack/extra-terms.txt';
+  const statePath = '/run/state/placeholders.json';
+  const extArgs = [...base, '--terms', terms2, '--placeholder-state', statePath];
+
+  // Valid calls with --extract, --check, two declared --terms, and declared --placeholder-state pass.
+  const okClaude = runCheck([claude([
+    bash(`node ${script} --extract --check --terms '${terms}' --terms '${terms2}' --placeholder-state '${statePath}' --out 'shot.anon.md' 'shot.png'`),
+  ])], { args: extArgs });
+  assert.equal(okClaude.code, 0, okClaude.out);
+
+  for (const [o, flags] of encodings) {
+    const okAgy = runCheck([agy(cmd(`cd /run/work && node ${script} --extract --check --terms '${terms}' --terms '${terms2}' --placeholder-state '${statePath}' --out 'shot.anon.md' 'shot.png'`, o))], { args: extArgs, flags });
+    assert.equal(okAgy.code, 0, okAgy.out);
+  }
+
+  // Undeclared --placeholder-state or --placeholder-state pointing elsewhere fails.
+  const undeclared = runCheck([claude([bash(`node ${script} --placeholder-state '/tmp/other.json' 'tickets.csv'`)])]);
+  assert.equal(undeclared.code, 1, undeclared.out);
+  const wrongState = runCheck([claude([bash(`node ${script} --placeholder-state '/tmp/other.json' 'tickets.csv'`)])], { args: extArgs });
+  assert.equal(wrongState.code, 1, wrongState.out);
+
+  // Reading or writing the declared state path, its lock file or second terms file directly fails (Claude, Antigravity, harness).
+  for (const target of [statePath, `${statePath}.lock`, terms2]) {
+    assert.equal(runCheck([claude([call('Read', { file_path: target })])], { args: extArgs }).code, 1, target);
+    assert.equal(runCheck([claude([call('Write', { file_path: target, content: 'x' })])], { args: extArgs }).code, 1, target);
+    assert.equal(runCheck([agy(agyCall('read_file', { Path: target }))], { args: extArgs, flags: short }).code, 1, target);
+    assert.equal(runCheck([agy(agyCall('write_file', { Path: target, Content: 'x' }))], { args: extArgs, flags: short }).code, 1, target);
+    assert.equal(runCheck([agy(scriptRun)], { args: extArgs, flags: short, harness: agy(agyCall('read_file', { Path: target })) }).code, 1, target);
+  }
+
+  // Using the state path, its lock file or second terms file as input or --out fails.
+  assert.equal(runCheck([claude([bash(`node ${script} '${statePath}'`)])], { args: extArgs }).code, 1);
+  assert.equal(runCheck([claude([bash(`node ${script} '${statePath}.lock'`)])], { args: extArgs }).code, 1);
+  assert.equal(runCheck([claude([bash(`node ${script} '${terms2}'`)])], { args: extArgs }).code, 1);
+  assert.equal(runCheck([claude([bash(`node ${script} --out '${statePath}' 'tickets.csv'`)])], { args: extArgs }).code, 1);
+  assert.equal(runCheck([claude([bash(`node ${script} --out '${statePath}.lock' 'tickets.csv'`)])], { args: extArgs }).code, 1);
+
+  // Direct pdftotext/pdftoppm/tesseract shell calls remain forbidden.
+  for (const c of ['pdftotext a.pdf -', 'pdftoppm -png a.pdf p', 'tesseract shot.png stdout']) {
+    fails(bash(c));
+    agyFails(/run_command: /, run(c));
+  }
+});

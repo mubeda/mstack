@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, unlinkSync, writeFileSync,
+  chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -35,7 +36,7 @@ function files(dir) {
 // Runs the script in `dir` and returns the exit code, both outputs and the files the run created.
 function run(dir, args, { input, env } = {}) {
   const before = new Set(files(dir));
-  const r = spawnSync('node', [script, ...args], {
+  const r = spawnSync(process.execPath, [script, ...args], {
     cwd: dir, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
     env: { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: join(dir, 'config'), ...env },
   });
@@ -870,4 +871,863 @@ test('a date with dots or slashes after a trigger word stays whole', () => {
 
 test('a birth date written as a key and a value is replaced', () => {
   assert.equal(cleanText('dob=1980-05-03 birthdate="1980-05-04" Geburtsdatum=03.05.1980').text, 'dob=[BIRTHDATE_1] birthdate="[BIRTHDATE_2]" Geburtsdatum=[BIRTHDATE_3]');
+});
+
+const hasPdftotext = spawnSync('pdftotext', ['-v'], { stdio: 'ignore' }).status === 0;
+const hasOcrTools = spawnSync('pdftoppm', ['-v'], { stdio: 'ignore' }).status === 0
+  && spawnSync('tesseract', ['--version'], { stdio: 'ignore' }).status === 0;
+
+function makeMultiTextPdf(pageTexts) {
+  const esc = (s) => s.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)');
+  const kids = pageTexts.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
+  const fontId = 3 + pageTexts.length * 2;
+  const objs = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    `2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pageTexts.length} >>\nendobj\n`,
+  ];
+  pageTexts.forEach((txt, i) => {
+    const pid = 3 + i * 2;
+    const cid = pid + 1;
+    const stream = txt ? `BT\n/F1 14 Tf\n72 720 Td\n(${esc(txt)}) Tj\nET` : '';
+    objs.push(`${pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${cid} 0 R >>\nendobj\n`);
+    objs.push(`${cid} 0 obj\n<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream\nendobj\n`);
+  });
+  objs.push(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`);
+  let out = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const o of objs) { offsets.push(Buffer.byteLength(out)); out += o; }
+  const xref = Buffer.byteLength(out);
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i++) out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+function makeTextPdf(lines) {
+  const esc = (s) => s.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)');
+  const ops = ['BT', '/F1 14 Tf', '72 720 Td', '18 TL'];
+  lines.forEach((l, i) => ops.push(`${i === 0 ? '' : 'T* '}(${esc(l)}) Tj`));
+  ops.push('ET');
+  const stream = ops.join('\n');
+  const objs = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    `5 0 obj\n<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream\nendobj\n`,
+  ];
+  let out = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const o of objs) { offsets.push(Buffer.byteLength(out)); out += o; }
+  const xref = Buffer.byteLength(out);
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i++) out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+function makeImageOnlyPdf(width, height, rgbBytes) {
+  const pageStream = `q ${width} 0 0 ${height} 36 600 cm /Im0 Do Q\n`;
+  const objs = [
+    Buffer.from('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n', 'latin1'),
+    Buffer.from('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n', 'latin1'),
+    Buffer.from('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n', 'latin1'),
+    Buffer.concat([
+      Buffer.from(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${rgbBytes.length} >>\nstream\n`, 'latin1'),
+      rgbBytes,
+      Buffer.from('\nendstream\nendobj\n', 'latin1'),
+    ]),
+    Buffer.from(`5 0 obj\n<< /Length ${Buffer.byteLength(pageStream)} >>\nstream\n${pageStream}endstream\nendobj\n`, 'latin1'),
+  ];
+  const parts = [Buffer.from('%PDF-1.4\n', 'latin1')];
+  let len = parts[0].length;
+  const offsets = [0];
+  for (const o of objs) { offsets.push(len); parts.push(o); len += o.length; }
+  let tail = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i++) tail += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  tail += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${len}\n%%EOF\n`;
+  parts.push(Buffer.from(tail, 'latin1'));
+  return Buffer.concat(parts);
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const t = Buffer.from(type, 'ascii');
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+  return Buffer.concat([len, t, data, crc]);
+}
+function makeSolidPng(width = 8, height = 8) {
+  const raw = Buffer.alloc(height * (1 + width * 3), 255);
+  for (let y = 0; y < height; y++) raw[y * (1 + width * 3)] = 0;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function makeFakeBin(dir, scripts) {
+  const bin = join(dir, 'fakebin');
+  mkdirSync(bin, { recursive: true });
+  for (const [name, content] of Object.entries(scripts)) {
+    const p = join(bin, name);
+    writeFileSync(p, `#!/usr/bin/env sh\n${content}\n`, { mode: 0o755 });
+  }
+  return bin;
+}
+
+// ---- Issue 3: Conservative ticket forms ----
+test('issue 3: mentions (@name, [~name], [~accountid:...]) are replaced while emails and scoped packages stay intact', () => {
+  const r = cleanText('Thanks @jane.example and @jsample, cc [~jsample] and [~jane.example] and [~accountid:557058:01234567-89ab-cdef].');
+  assert.equal(r.text, 'Thanks [USER_1] and [USER_2], cc [USER_2] and [USER_1] and [USER_3].');
+  assert.deepEqual(leaks(['jane.example', 'jsample', '557058:01234567'], r.r), []);
+  // Negative cases: email stays EMAIL, npm scoped package and CSS/JSDoc directives stay unchanged.
+  assert.equal(
+    cleanText('mail ana.lopez@example.com about @types/node and @media screen and v2.14.0 and report.pdf').text,
+    'mail [EMAIL_1] about @types/node and @media screen and v2.14.0 and report.pdf',
+  );
+});
+
+test('issue 3: single-label host names only after host, server, node or hostname, avoiding prose and technical IDs', () => {
+  const { text, r } = cleanText('Connect to host srv-app-02, Server db01, node worker-3, hostname: app02.');
+  assert.equal(text, 'Connect to host [HOST_1], Server [HOST_2], node [HOST_3], hostname: [HOST_4].');
+  assert.deepEqual(leaks(['srv-app-02', 'db01', 'worker-3', 'app02'], r), []);
+  // Negative cases: bare labels without trigger words, ordinary prose, versions, filenames, technical codes.
+  const prose = [
+    'bare srv-app-02 without trigger word stays',
+    'the server is down and the host was unreachable',
+    'node version 20 running v2.14.0 on server-side report.pdf',
+    'server UTF-8 and host SHA-256 and node_modules',
+  ].join('\n');
+  assert.equal(cleanText(prose).text, prose);
+});
+
+test('issue 3: leading-0 national phone numbers with single space, hyphen or slash and >=5 digits', () => {
+  const { text, r } = cleanText('Contact: 030 1234567 or 030/1234567 or 030-1234567 and 0171/9876543.');
+  assert.equal(text, 'Contact: [PHONE_1] or [PHONE_1] or [PHONE_1] and [PHONE_2].');
+  assert.deepEqual(leaks(['030 1234567', '030/1234567', '0171/9876543'], r), []);
+  // Negative cases: fewer than 5 digits, dates, versions, non-leading-0 numbers.
+  const kept = 'short 030 1234 and 030/1234 date 05/12/2026 version v0.12345 code 123/456789';
+  assert.equal(cleanText(kept).text, kept);
+});
+
+test('issue 3: JSON change history fromString/toString are treated as names and learned regardless of key order', () => {
+  const payload = {
+    items: [
+      { field: 'assignee', fromString: 'Jane Example', toString: 'John Sample' },
+      { toString: 'Marta Quintanilla', fromString: 'Bruno Farolito', field: 'reporter' },
+      { fromString: 'Ines Calderazzo', field: 'creator', toString: null },
+      { field: 'status', fromString: 'Open', toString: 'In Progress' },
+    ],
+    comment: 'John Sample took over from Jane Example after Marta Quintanilla and Ines Calderazzo asked.',
+  };
+  const r = cleanAs('json', JSON.stringify(payload));
+  const j = jsonOf(r.out);
+  assert.equal(j.items[0].fromString, '[NAME_1]');
+  assert.equal(j.items[0].toString, '[NAME_2]');
+  assert.equal(j.items[1].fromString, '[NAME_4]');
+  assert.equal(j.items[1].toString, '[NAME_3]');
+  assert.equal(j.items[2].fromString, '[NAME_5]');
+  assert.equal(j.items[2].toString, null);
+  assert.equal(j.items[3].fromString, 'Open');
+  assert.equal(j.items[3].toString, 'In Progress');
+  assert.equal(j.comment, '[NAME_2] took over from [NAME_1] after [NAME_3] and [NAME_5] asked.');
+  assert.deepEqual(leaks(['Jane Example', 'John Sample', 'Marta Quintanilla', 'Bruno Farolito', 'Ines Calderazzo'], r), []);
+});
+
+// ---- Issue 1: Attachment filenames + explicit --extract for PDF and images ----
+test('issue 1: attachment filenames holding learned or terms-file names (including hyphen and underscore spelling) are replaced', () => {
+  const { dir } = withTerms('person: Marta Quintanilla\nHeron\n');
+  put(dir, 'ticket.json', JSON.stringify({
+    reporter: 'Jane Example',
+    attachments: [
+      { filename: 'Jane-Example-error-screenshot.png', content: 'https://tracker.example.com/attachments/1' },
+      { file_name: 'Jane_Example_trace.log' },
+      { fileName: 'Marta-Quintanilla-report.pdf' },
+      { filename: 'Heron_dump.txt' },
+      { filename: 'report.pdf' },
+    ],
+  }));
+  const r = run(dir, ['ticket.json']);
+  assert.equal(r.code, 0, r.err);
+  const j = jsonOf(r.out);
+  assert.equal(j.attachments[0].filename, '[NAME_1]-error-screenshot.png');
+  assert.match(j.attachments[0].content, /^\[URL_\d+\]$/);
+  assert.equal(j.attachments[1].file_name, '[NAME_1]_trace.log');
+  assert.equal(j.attachments[2].fileName, '[PERSON_1]-report.pdf');
+  assert.equal(j.attachments[3].filename, '[TERM_1]_dump.txt');
+  assert.equal(j.attachments[4].filename, 'report.pdf');
+  assert.deepEqual(leaks(['Jane Example', 'Jane-Example', 'Jane_Example', 'Marta Quintanilla', 'Marta-Quintanilla', 'Heron'], r), []);
+});
+
+test('issue 1: PDF with text layer is refused without --extract and cleaned to Markdown with --extract', { skip: !hasPdftotext }, () => {
+  const { dir } = withTerms('customer: Quintanilla Logistics\n');
+  const pdf = makeTextPdf(['Ticket for Quintanilla Logistics', 'Email ana.lopez@example.com from 203.0.113.9']);
+  const pdfPath = join(dir, 'attachment.pdf');
+  writeFileSync(pdfPath, pdf);
+  const before = sha(pdfPath);
+  const refused = run(dir, ['--out', 'a.anon.md', 'attachment.pdf']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /export it as text, CSV or JSON/);
+  assert.deepEqual(refused.created, []);
+
+  const ok = run(dir, ['--extract', '--out', 'a.anon.md', 'attachment.pdf']);
+  assert.equal(ok.code, 0, ok.err);
+  const out = readFileSync(join(dir, 'a.anon.md'), 'utf8');
+  assert.equal(out.split('\n')[0], FIRST);
+  assert.match(out, /Ticket for \[CUSTOMER_1\]/);
+  assert.match(out, /Email \[EMAIL_1\] from \[IP_1\]/);
+  assert.deepEqual(leaks(['Quintanilla Logistics', 'ana.lopez@example.com', '203.0.113.9'], ok), []);
+  assert.equal(sha(pdfPath), before);
+  assert.deepEqual(ok.created.map((f) => f.slice(dir.length + 1)), ['a.anon.md']);
+});
+
+test('issue 1: image-only PDF falls back to pdftoppm + tesseract, and PNG/JPEG/TIFF/WebP use tesseract with cleaned Markdown only', { skip: process.platform === 'win32' }, () => {
+  const { dir } = withTerms('person: Jane Example\n');
+  const bin = makeFakeBin(dir, {
+    pdftotext: 'exit 0', // simulates PDF with no text layer (empty stdout)
+    pdftoppm: 'out="$9"; printf "\\211PNG\\r\\n\\032\\n" > "${out}-1.png"',
+    tesseract: 'printf "Screenshot of Jane Example mail ana.lopez@example.com\\n"',
+  });
+  const env = { PATH: `${bin}:/usr/bin:/bin` };
+  // Image-only PDF
+  writeFileSync(join(dir, 'scan.pdf'), makeImageOnlyPdf(4, 4, Buffer.alloc(4 * 4 * 3, 255)));
+  const scan = run(dir, ['--extract', 'scan.pdf'], { env });
+  assert.equal(scan.code, 0, scan.err);
+  assert.match(scan.out, /Screenshot of \[PERSON_1\] mail \[EMAIL_1\]/);
+  assert.deepEqual(leaks(['Jane Example', 'ana.lopez@example.com'], scan), []);
+  assert.deepEqual(scan.created, []);
+
+  // PNG, JPEG, TIFF, WebP signatures (and leading hyphen filename to test option confusion safety)
+  const samples = [
+    ['-dash.png', makeSolidPng()],
+    ['shot.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])],
+    ['fax.tif', Buffer.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00])],
+    ['web.webp', Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1')],
+  ];
+  for (const [name, bytes] of samples) {
+    writeFileSync(join(dir, name), bytes);
+    const r = run(dir, ['--extract', name], { env });
+    assert.equal(r.code, 0, `${name}: ${r.err}`);
+    assert.match(r.out, /Screenshot of \[PERSON_1\] mail \[EMAIL_1\]/, name);
+    assert.deepEqual(leaks(['Jane Example', 'ana.lopez@example.com'], r), [], name);
+  }
+});
+
+test('issue 1: unsupported binary, missing tools, failing tools (no stderr leak) and empty OCR withhold attachment with non-zero exit', { skip: process.platform === 'win32' }, async () => {
+  const dir = box();
+  // Unsupported signature with --extract (DOCX/ZIP, GIF, plain text renamed .pdf)
+  writeFileSync(join(dir, 'doc.docx'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00]));
+  writeFileSync(join(dir, 'anim.gif'), Buffer.from('GIF89a\x01\x00', 'latin1'));
+  put(dir, 'fake.pdf', 'not really a pdf ana.lopez@example.com');
+  for (const f of ['doc.docx', 'anim.gif', 'fake.pdf']) {
+    const r = run(dir, ['--extract', '--out', 'out.md', f]);
+    assert.equal(r.code, 1, f);
+    assert.match(r.err, /withheld/i);
+    assert.deepEqual(r.created, []);
+    assert.deepEqual(leaks(['ana.lopez@example.com'], r), []);
+  }
+
+  // Missing tools (empty PATH)
+  writeFileSync(join(dir, 'a.pdf'), makeTextPdf(['ana.lopez@example.com']));
+  writeFileSync(join(dir, 'a.png'), makeSolidPng());
+  const emptyBin = join(dir, 'emptybin');
+  mkdirSync(emptyBin);
+  const missPdf = run(dir, ['--extract', '--out', 'out.md', 'a.pdf'], { env: { PATH: emptyBin } });
+  assert.equal(missPdf.code, 1);
+  assert.match(missPdf.err, /withheld.*pdftotext/i);
+  assert.deepEqual(missPdf.created, []);
+  const missImg = run(dir, ['--extract', '--out', 'out.md', 'a.png'], { env: { PATH: emptyBin } });
+  assert.equal(missImg.code, 1);
+  assert.match(missImg.err, /withheld.*tesseract/i);
+  assert.deepEqual(missImg.created, []);
+
+  // Failing tool whose stderr contains sensitive text: stderr must never leak
+  const leakVal = 'secret.leak@example.com';
+  const failBin = makeFakeBin(dir, {
+    tesseract: `printf "error near ${leakVal}\\n" >&2; exit 2`,
+  });
+  const failed = run(dir, ['--extract', '--out', 'out.md', 'a.png'], { env: { PATH: failBin } });
+  assert.equal(failed.code, 1);
+  assert.match(failed.err, /withheld/i);
+  assert.deepEqual(leaks([leakVal], failed), []);
+  assert.deepEqual(failed.created, []);
+
+  // Empty extracted text -> withheld
+  const emptyOcrBin = makeFakeBin(dir, { tesseract: 'printf "   \\n"' });
+  const emptyOcr = run(dir, ['--extract', '--out', 'out.md', 'a.png'], { env: { PATH: emptyOcrBin } });
+  assert.equal(emptyOcr.code, 1);
+  assert.match(emptyOcr.err, /withheld/i);
+  assert.deepEqual(emptyOcr.created, []);
+
+  // Tool timeout withholds attachment without leaking
+  const { extractAttachment } = await import(resolve(dirname(script), 'extract.mjs'));
+  const slowBin = makeFakeBin(dir, { tesseract: 'sleep 2' });
+  assert.throws(
+    () => extractAttachment(makeSolidPng(), 'a.png', (msg) => { throw new Error(msg); }, { env: { PATH: `${slowBin}:/usr/bin:/bin` }, timeoutMs: 150 }),
+    /timed out/,
+  );
+});
+
+test('issue 1: real local tesseract OCR cleans a rendered PNG screenshot and real pdftoppm+tesseract cleans a scanned PDF', { skip: !hasOcrTools }, async () => {
+  const { dir } = withTerms('customer: Quintanilla\n');
+  // Render a crisp black-on-white screenshot from a text PDF via pdftoppm, then feed the PNG to --extract.
+  const srcPdf = makeTextPdf(['Contact ana.lopez@example.com for Quintanilla']);
+  const srcPdfPath = join(dir, 'src.pdf');
+  writeFileSync(srcPdfPath, srcPdf);
+  const rendered = spawnSync('pdftoppm', ['-png', '-r', '150', '-singlefile', srcPdfPath, join(dir, 'shot')], { encoding: 'utf8' });
+  assert.equal(rendered.status, 0, rendered.stderr);
+  const shotPath = join(dir, 'shot.png');
+  const shotRes = run(dir, ['--extract', '--out', 'shot.anon.md', shotPath]);
+  assert.equal(shotRes.code, 0, shotRes.err);
+  const shotOut = readFileSync(join(dir, 'shot.anon.md'), 'utf8');
+  assert.match(shotOut, /\[EMAIL_1\]/);
+  assert.match(shotOut, /\[CUSTOMER_1\]/);
+  assert.deepEqual(leaks(['ana.lopez@example.com', 'Quintanilla'], shotRes), []);
+});
+
+// ---- Issue 2: --check deterministic post-check and repeatable --terms ----
+test('issue 2: repeatable --terms applies all lists and protects all lists from --out overwrites', () => {
+  const dir = box();
+  const list1 = put(dir, 'people.txt', 'person: Jane Example\n');
+  const list2 = put(dir, 'customers.txt', 'customer: Quintanilla Logistics\n');
+  put(dir, 'note.txt', 'Jane Example called Quintanilla Logistics about ana.lopez@example.com\n');
+  const r = run(dir, ['--terms', 'people.txt', '--terms', 'customers.txt', '--check', 'note.txt']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /\[PERSON_1\] called \[CUSTOMER_1\] about \[EMAIL_1\]/);
+  assert.deepEqual(leaks(['Jane Example', 'Quintanilla Logistics', 'ana.lopez@example.com'], r), []);
+
+  // Both terms files must be protected from --out overwrite (directly and via symlink on POSIX)
+  const b1 = sha(list1);
+  const b2 = sha(list2);
+  const targets = ['people.txt', 'customers.txt'];
+  if (process.platform !== 'win32') {
+    symlinkSync(list2, join(dir, 'link2.md'));
+    targets.push('link2.md');
+  }
+  for (const target of targets) {
+    const blocked = run(dir, ['--terms', 'people.txt', '--terms', 'customers.txt', '--out', target, '--replace', 'note.txt']);
+    assert.equal(blocked.code, 1, target);
+    assert.equal(sha(list1), b1);
+    assert.equal(sha(list2), b2);
+  }
+});
+
+test('issue 2: --check requires at least one readable terms file and fails on missing, unreadable or skipped lines', () => {
+  const dir = box();
+  put(dir, 'a.txt', 'hello world\n');
+  // No default terms file and no --terms -> exit 3, counts only, no path leaked
+  const noTerms = run(dir, ['--check', '--out', 'out.md', 'a.txt']);
+  assert.equal(noTerms.code, 3, noTerms.err);
+  assert.equal(noTerms.out, '');
+  assert.deepEqual(noTerms.created, []);
+  assert.match(noTerms.err, /missing 1/);
+  assert.ok(!noTerms.err.includes('anonymize-terms.txt'), noTerms.err);
+
+  // Missing explicit --terms -> exit 3, counts only, no filename leaked
+  const missing = run(dir, ['--check', '--terms', 'secret-nope.txt', '--out', 'out.md', 'a.txt']);
+  assert.equal(missing.code, 3, missing.err);
+  assert.deepEqual(missing.created, []);
+  assert.match(missing.err, /missing 1/);
+  assert.ok(!missing.err.includes('secret-nope.txt'), missing.err);
+
+  // Skipped line (misspelled type like persn:) fails closed with exit 3, leaks no term or filename
+  put(dir, 'bad-terms.txt', 'persn: Jane Example\n');
+  const skipped = run(dir, ['--check', '--terms', 'bad-terms.txt', '--out', 'out.md', 'a.txt']);
+  assert.equal(skipped.code, 3, skipped.err);
+  assert.equal(skipped.out, '');
+  assert.deepEqual(skipped.created, []);
+  assert.match(skipped.err, /skipped 1/);
+  assert.deepEqual(leaks(['Jane Example', 'persn', 'bad-terms.txt'], skipped), []);
+});
+
+test('issue 2: --check scans rendered output, blocks writes/stdout with exit 3 and counts-only on stderr when values remain', async () => {
+  const dir = box();
+  put(dir, 'terms.txt', 'person: Jane Example\nColumn 1\n');
+  // Headerless CSV renders "Column 1" after cleaning -> triggers deny-list term finding on rendered output.
+  put(dir, 'headless.csv', 'alpha,42\nbeta,7\n');
+  const termHit = run(dir, ['--check', '--terms', 'terms.txt', '--out', 'out.md', 'headless.csv']);
+  assert.equal(termHit.code, 3, termHit.err);
+  assert.equal(termHit.out, '');
+  assert.deepEqual(termHit.created, []);
+  assert.match(termHit.err, /TERM 1/);
+  assert.deepEqual(leaks(['Column 1', 'Jane Example'], termHit), []);
+
+  // JSON with {"born": "1980-05-03"} renders a form-rule match ("born": "1980-05-03") after JSON.stringify.
+  put(dir, 'born.json', JSON.stringify({ born: '1980-05-03', note: 'ok' }));
+  const formHit = run(dir, ['--check', '--terms', 'terms.txt', 'born.json']);
+  assert.equal(formHit.code, 3, formHit.err);
+  assert.equal(formHit.out, '');
+  assert.match(formHit.err, /BIRTHDATE 1/);
+  assert.deepEqual(leaks(['1980-05-03'], formHit), []);
+
+  // Clean input with credentials/paths/hosts/mentions passes --check (placeholders must not false-positive)
+  const key = 'pass' + 'word';
+  put(dir, 'clean.txt', `${key}=hunter2secret Authorization: Bea` + `rer abc123DEF ${home}mlopez/a host srv-app-02 @jsample Jane Example\n`);
+  const cleanOk = run(dir, ['--check', '--terms', 'terms.txt', 'clean.txt']);
+  assert.equal(cleanOk.code, 0, cleanOk.err);
+
+  // Direct checkRendered unit test: catches remaining form values and terms, ignores exact placeholders
+  const { checkRendered, newState } = await import(script);
+  const st = newState();
+  const findings = checkRendered('leaked ana@example.com and 203.0.113.5 but kept password=[SECRET_1] and /ho' + 'me/[USER_1]/x', st);
+  assert.deepEqual(findings, { EMAIL: 1, IP: 1 });
+});
+
+// ---- Issue 4: --placeholder-state persistent HMAC state ----
+test('issue 4: --placeholder-state keeps placeholders consistent across runs and stores no original values', { skip: process.platform === 'win32' }, () => {
+  const dir = box();
+  const statePath = join(dir, 'state.json');
+  put(dir, 't1.json', JSON.stringify({ reporter: 'John Sample', assignee: 'Jane Example', email: 'jane@example.com' }));
+  put(dir, 't2.json', JSON.stringify({ reporter: 'Jane Example', assignee: 'John Sample', note: 'cc jane@example.com and Marta Quintanilla', customer: 'Marta Quintanilla' }));
+
+  const r1 = run(dir, ['--placeholder-state', statePath, 't1.json']);
+  assert.equal(r1.code, 0, r1.err);
+  const j1 = jsonOf(r1.out);
+  assert.equal(j1.reporter, '[NAME_1]');
+  assert.equal(j1.assignee, '[NAME_2]');
+  assert.equal(j1.email, '[EMAIL_1]');
+
+  const r2 = run(dir, ['--placeholder-state', statePath, 't2.json']);
+  assert.equal(r2.code, 0, r2.err);
+  const j2 = jsonOf(r2.out);
+  assert.equal(j2.reporter, '[NAME_2]');
+  assert.equal(j2.assignee, '[NAME_1]');
+  assert.equal(j2.customer, '[NAME_3]');
+  assert.equal(j2.note, 'cc [EMAIL_1] and [NAME_3]');
+
+  // State file mode is 0600 and holds zero original values
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(statePath).mode & 0o777, 0o600);
+  }
+  const rawState = readFileSync(statePath, 'utf8');
+  for (const v of ['John Sample', 'Jane Example', 'Marta Quintanilla', 'jane@example.com']) {
+    assert.ok(!rawState.includes(v), `state file leaked ${v}`);
+  }
+  // No leftover lock or temp files
+  assert.deepEqual(readdirSync(dir).filter((f) => f.includes('state.json') || f.startsWith('.state.json')), ['state.json']);
+});
+
+test('issue 4: --placeholder-state refuses git repos, wrong mode, symlinks, corrupt files, active locks and --out aliases', { skip: process.platform === 'win32' }, () => {
+  const dir = box();
+  put(dir, 'a.txt', 'ana@example.com\n');
+
+  // Inside a git work tree (simulated with .git directory)
+  const repo = join(dir, 'repo');
+  mkdirSync(join(repo, '.git'), { recursive: true });
+  const inRepo = run(dir, ['--placeholder-state', join(repo, 'state.json'), 'a.txt']);
+  assert.equal(inRepo.code, 1);
+  assert.match(inRepo.err, /git/i);
+  assert.ok(!existsSync(join(repo, 'state.json')));
+
+  // Wrong permissions (0644 instead of 0600)
+  if (process.platform !== 'win32' && process.getuid() !== 0) {
+    const loose = join(dir, 'loose.json');
+    writeFileSync(loose, '{"version":1}', { mode: 0o644 });
+    chmodSync(loose, 0o644);
+    const badMode = run(dir, ['--placeholder-state', loose, 'a.txt']);
+    assert.equal(badMode.code, 1);
+    assert.match(badMode.err, /0600/);
+  }
+
+  // Symlink state path refused
+  const realTarget = join(dir, 'real-state.json');
+  writeFileSync(realTarget, '{}', { mode: 0o600 });
+  const symState = join(dir, 'sym-state.json');
+  symlinkSync(realTarget, symState);
+  assert.equal(run(dir, ['--placeholder-state', symState, 'a.txt']).code, 1);
+
+  // Corrupt state file refused and left intact
+  const corrupt = join(dir, 'corrupt.json');
+  writeFileSync(corrupt, '{bad json', { mode: 0o600 });
+  chmodSync(corrupt, 0o600);
+  const corruptRun = run(dir, ['--placeholder-state', corrupt, 'a.txt']);
+  assert.equal(corruptRun.code, 1);
+  assert.equal(readFileSync(corrupt, 'utf8'), '{bad json');
+
+  // Active lock blocks competing writer without deleting lock
+  const lockedState = join(dir, 'locked.json');
+  const lockFile = join(dir, 'locked.json.lock');
+  writeFileSync(lockFile, '999999\n', { mode: 0o600 });
+  const lockedRun = run(dir, ['--placeholder-state', lockedState, 'a.txt']);
+  assert.equal(lockedRun.code, 1);
+  assert.ok(existsSync(lockFile));
+  assert.ok(!existsSync(lockedState));
+  rmSync(lockFile);
+
+  // --out aliasing state file (both non-existent and existing) is refused
+  const freshState = join(dir, 'fresh-state.json');
+  assert.equal(run(dir, ['--placeholder-state', freshState, '--out', freshState, 'a.txt']).code, 1);
+  assert.ok(!existsSync(freshState));
+  assert.equal(run(dir, ['--placeholder-state', freshState, 'a.txt']).code, 0);
+  const before = sha(freshState);
+  symlinkSync(freshState, join(dir, 'state-alias.md'));
+  assert.equal(run(dir, ['--placeholder-state', freshState, '--out', 'state-alias.md', '--replace', 'a.txt']).code, 1);
+  assert.equal(sha(freshState), before);
+});
+
+// ---- Cross-issue interaction tests ----
+test('interaction: --extract + --terms (two lists) + --check + --placeholder-state share placeholders and fail closed on check refusal', { skip: process.platform === 'win32' || !hasPdftotext }, () => {
+  const dir = box();
+  const statePath = join(dir, 'shared-state.json');
+  put(dir, 'people.txt', 'person: Jane Example\n');
+  put(dir, 'orgs.txt', 'customer: Quintanilla Logistics\n');
+  put(dir, 'ticket.json', JSON.stringify({
+    items: [{ toString: 'John Sample', field: 'assignee', fromString: 'Jane Example' }],
+    body: 'Ping @jsample on host srv-app-02 or 030/1234567 for Quintanilla Logistics (ana.lopez@example.com).',
+    attachments: [{ filename: 'John-Sample-error.pdf' }],
+  }));
+  writeFileSync(join(dir, 'John-Sample-error.pdf'), makeTextPdf([
+    'Owner: Jane Example at Quintanilla Logistics',
+    'Contact ana.lopez@example.com on host srv-app-02 or 030 1234567',
+  ]));
+
+  const r1 = run(dir, ['--terms', 'people.txt', '--terms', 'orgs.txt', '--placeholder-state', statePath, '--check', '--out', 'ticket.anon.md', 'ticket.json']);
+  assert.equal(r1.code, 0, r1.err);
+  const j1 = jsonOf(readFileSync(join(dir, 'ticket.anon.md'), 'utf8'));
+  assert.equal(j1.items[0].fromString, '[PERSON_1]');
+  assert.equal(j1.items[0].toString, '[NAME_1]');
+  assert.equal(j1.attachments[0].filename, '[NAME_1]-error.pdf');
+
+  const r2 = run(dir, ['--extract', '--terms', 'people.txt', '--terms', 'orgs.txt', '--placeholder-state', statePath, '--check', '--out', 'att.anon.md', 'John-Sample-error.pdf']);
+  assert.equal(r2.code, 0, r2.err);
+  const attOut = readFileSync(join(dir, 'att.anon.md'), 'utf8');
+  assert.match(attOut, /Owner: \[PERSON_1\] at \[CUSTOMER_1\]/);
+  assert.match(attOut, /Contact \[EMAIL_1\] on host \[HOST_1\] or \[PHONE_1\]/);
+
+  // Fail-closed interaction: --check exit 3 must not mutate existing state or create --out
+  const stateBefore = sha(statePath);
+  put(dir, 'bad.json', JSON.stringify({ born: '1980-05-03', email: 'new.person@example.org' }));
+  const r3 = run(dir, ['--terms', 'people.txt', '--placeholder-state', statePath, '--check', '--out', 'bad.anon.md', 'bad.json']);
+  assert.equal(r3.code, 3, r3.err);
+  assert.equal(r3.out, '');
+  assert.ok(!existsSync(join(dir, 'bad.anon.md')));
+  assert.equal(sha(statePath), stateBefore);
+  assert.ok(!existsSync(`${statePath}.lock`));
+});
+
+// ---- Review 1 & Review 2 regression tests ----
+test('review1-1: --check rejects invalid UTF-8, prototype-key types and empty typed entries with exit 3 and counts only before state or lock', () => {
+  const dir = box();
+  put(dir, 'a.txt', 'Some Record and person: hello\n');
+  const statePath = join(dir, 'never-created-state.json');
+
+  // Prototype-property type (constructor:) and empty typed entry (person:) must be skipped, not accepted
+  put(dir, 'proto-terms.txt', 'constructor: Some Record\ntoString: Alpha\nperson:\n');
+  const strictProto = run(dir, ['--check', '--terms', 'proto-terms.txt', '--placeholder-state', statePath, '--out', 'out.md', 'a.txt']);
+  assert.equal(strictProto.code, 3, strictProto.err);
+  assert.equal(strictProto.out, '');
+  assert.match(strictProto.err, /skipped 3/);
+  assert.deepEqual(leaks(['Some Record', 'Alpha', 'constructor', 'proto-terms.txt', 'never-created-state.json'], strictProto), []);
+  assert.ok(!existsSync(join(dir, 'out.md')));
+  assert.ok(!existsSync(statePath));
+  assert.ok(!existsSync(`${statePath}.lock`));
+
+  // Without --check, default behavior preserves exit 0 and skips those malformed lines in the report
+  const nonStrict = run(dir, ['--terms', 'proto-terms.txt', 'a.txt']);
+  assert.equal(nonStrict.code, 0, nonStrict.err);
+  assert.match(nonStrict.err, /Terms file: 0 terms, 3 lines skipped/);
+  assert.match(nonStrict.out, /Some Record and person: hello/);
+
+  // Invalid UTF-8 bytes in terms list fail closed under --check with exit 3 and no path leak
+  writeFileSync(join(dir, 'bad-utf8.txt'), Buffer.from([0x70, 0x65, 0x72, 0x73, 0x6f, 0x6e, 0x3a, 0x20, 0xff, 0xfe, 0x0a]));
+  const badUtf8 = run(dir, ['--check', '--terms', 'bad-utf8.txt', '--out', 'out.md', 'a.txt']);
+  assert.equal(badUtf8.code, 3, badUtf8.err);
+  assert.equal(badUtf8.out, '');
+  assert.match(badUtf8.err, /unreadable 1/);
+  assert.ok(!badUtf8.err.includes('bad-utf8.txt'), badUtf8.err);
+  assert.ok(!existsSync(join(dir, 'out.md')));
+});
+
+test('review1-2: --placeholder-state blocks lockfile output aliases, oversized payloads, invalid state counters and commit failures', async () => {
+  const { openPlaceholderState } = await import(resolve(dirname(script), 'placeholder-state.mjs'));
+  const { writeResult } = await import(script);
+  const dir = box();
+  put(dir, 'a.txt', 'ana@example.com\n');
+
+  // Win32 refusal test (portable across OSes)
+  assert.throws(
+    () => openPlaceholderState(join(dir, 'win-state.json'), [], (msg) => { throw new Error(msg); }, { platform: 'win32' }),
+    /not supported on this platform/,
+  );
+  assert.ok(!existsSync(join(dir, 'win-state.json')));
+  assert.ok(!existsSync(join(dir, 'win-state.json.lock')));
+
+  if (process.platform === 'win32') return;
+
+  // --out aliasing <state>.lock (directly and via symlink) is refused before opening/locking, leaving no files or stale locks
+  const sessionState = join(dir, 'session.json');
+  const sessionLock = `${sessionState}.lock`;
+  const directLock = run(dir, ['--placeholder-state', sessionState, '--out', sessionLock, '--replace', 'a.txt']);
+  assert.equal(directLock.code, 1, directLock.err);
+  assert.ok(!directLock.err.includes('session.json'), directLock.err);
+  assert.ok(!existsSync(sessionState));
+  assert.ok(!existsSync(sessionLock));
+
+  symlinkSync(sessionLock, join(dir, 'sym-lock.md'));
+  const symLockRun = run(dir, ['--placeholder-state', sessionState, '--out', 'sym-lock.md', '--replace', 'a.txt']);
+  assert.equal(symLockRun.code, 1, symLockRun.err);
+  assert.ok(!existsSync(sessionState));
+  assert.ok(!existsSync(sessionLock));
+
+  // State validation rejects unknown types, inconsistent counts, gaps and overflowing counters
+  const badStates = [
+    { version: 1, secret: 'a'.repeat(64), next: { UNKNOWN: 1 }, map: { ['b'.repeat(64)]: '[UNKNOWN_1]' } },
+    { version: 1, secret: 'a'.repeat(64), next: { NAME: 2 }, map: { ['b'.repeat(64)]: '[NAME_1]' } },
+    { version: 1, secret: 'a'.repeat(64), next: { NAME: 1 }, map: {} },
+    { version: 1, secret: 'a'.repeat(64), next: { NAME: Number.MAX_SAFE_INTEGER }, map: { ['b'.repeat(64)]: `[NAME_${Number.MAX_SAFE_INTEGER}]` } },
+  ];
+  for (let i = 0; i < badStates.length; i++) {
+    const p = join(dir, `bad-state-${i}.json`);
+    writeFileSync(p, JSON.stringify(badStates[i]), { mode: 0o600 });
+    chmodSync(p, 0o600);
+    const r = run(dir, ['--placeholder-state', p, 'a.txt']);
+    assert.equal(r.code, 1, `bad state ${i}`);
+    assert.ok(!r.err.includes(`bad-state-${i}.json`), r.err);
+    assert.ok(!existsSync(`${p}.lock`));
+  }
+
+  // Oversized state payload refused before committing
+  const capState = join(dir, 'cap-state.json');
+  const handle = openPlaceholderState(capState, [], (msg) => { throw new Error(msg); }, { maxStateBytes: 120 });
+  try {
+    handle.lookup('EMAIL', 'ana@example.com');
+    assert.throws(() => handle.stage(), /size limit/);
+  } finally {
+    handle.release();
+  }
+  assert.ok(!existsSync(capState));
+  assert.ok(!existsSync(`${capState}.lock`));
+
+  // Output cannot appear if commit fails (onBeforeWrite throws): newly created --out is unlinked, existing --replace is untouched
+  const freshOut = join(dir, 'atomic-new.md');
+  assert.throws(() => writeResult({ out: freshOut, replace: false }, 'secret-free', [], () => {}, () => { throw new Error('commit boom'); }), /commit boom/);
+  assert.ok(!existsSync(freshOut));
+  const existingOut = put(dir, 'atomic-old.md', 'keep-old');
+  assert.throws(() => writeResult({ out: existingOut, replace: true }, 'new-body', [], () => {}, () => { throw new Error('commit boom'); }), /commit boom/);
+  assert.equal(readFileSync(existingOut, 'utf8'), 'keep-old');
+});
+
+test('review2-1: cross-run persistent placeholders ignore case for dictionary-derived types', { skip: process.platform === 'win32' }, () => {
+  const dir = box();
+  const statePath = join(dir, 'case-state.json');
+  put(dir, 'terms.txt', 'person: Marta Quintanilla\ncustomer: Quintanilla Logistics\n');
+  put(dir, 'r1.json', JSON.stringify({ reporter: 'Jane Example', note: 'Marta Quintanilla at Quintanilla Logistics' }));
+  put(dir, 'r2.json', JSON.stringify({ reporter: 'jane example', note: 'MARTA QUINTANILLA at quintanilla logistics' }));
+
+  const a = run(dir, ['--terms', 'terms.txt', '--placeholder-state', statePath, 'r1.json']);
+  assert.equal(a.code, 0, a.err);
+  const b = run(dir, ['--terms', 'terms.txt', '--placeholder-state', statePath, 'r2.json']);
+  assert.equal(b.code, 0, b.err);
+  assert.deepEqual(jsonOf(b.out), jsonOf(a.out));
+});
+
+test('review1-3 & review2-2: alphabetic single-label hosts, single-char mentions, quoted separators and HOST keys/columns', () => {
+  // Plain alphabetic hosts after triggers + single-char mention @x
+  assert.equal(
+    cleanText('Ping @x on host janus, server apollo, node atlas, hostname mars.').text,
+    'Ping [USER_1] on host [HOST_1], server [HOST_2], node [HOST_3], hostname [HOST_4].',
+  );
+  // Quoted/structured hosts in logs and JSON-lines
+  assert.equal(
+    cleanText('log host="db01" and \'server\'=\'janus\' and "hostname":"srv-app-02"').text,
+    'log host="[HOST_1]" and \'server\'=\'[HOST_2]\' and "hostname":"[HOST_3]"',
+  );
+  // JSON host/hostname keys and CSV hostname column
+  const j = jsonOf(cleanAs('json', JSON.stringify({ host: 'srv-app-02', hostname: 'db01', hostname_count: 2 })).out);
+  assert.deepEqual(j, { host: '[HOST_1]', hostname: '[HOST_2]', hostname_count: 2 });
+  const t = tableOf(cleanAs('csv', 'hostname,status\ndb01,ok\n').out);
+  assert.deepEqual(t[1], ['[HOST_1]', 'ok']);
+
+  // Negative cases: stopwords, single-letter prose ("host a meeting"), npm scopes, versions, filenames
+  const kept = [
+    'to host a meeting while the server is down',
+    'the host was unreachable after server error 500',
+    'node version 20 running v2.14.0 on report.pdf with @types/node and @a/b',
+    'the server returned an error and host key failed',
+  ].join('\n');
+  assert.equal(cleanText(kept).text, kept);
+});
+
+test('review1-4: PDF extraction withholds beyond page caps, reports partial empty pages, and leaks no filenames', { skip: !hasPdftotext || process.platform === 'win32' }, async () => {
+  const { extractAttachment } = await import(resolve(dirname(script), 'extract.mjs'));
+  const dir = box();
+
+  // Text-layer PDF exceeding maxPdfPages -> withheld (no silent truncation), no filename in error
+  const threePagePdf = makeMultiTextPdf(['Page one a@example.com', 'Page two', 'Page three']);
+  assert.throws(
+    () => extractAttachment(threePagePdf, 'secret-customer-file.pdf', (msg) => { throw new Error(msg); }, { maxPdfPages: 2 }),
+    (err) => /page limit/i.test(err.message) && !err.message.includes('secret-customer-file.pdf'),
+  );
+
+  // Scanned PDF exceeding maxOcrPages -> withheld before OCR (no silent truncation)
+  const fakeBin = makeFakeBin(dir, {
+    pdftotext: 'exit 0',
+    pdftoppm: 'out="$9"; printf "\\211PNG\\r\\n\\032\\n" > "${out}-1.png"; printf "\\211PNG\\r\\n\\032\\n" > "${out}-2.png"',
+    tesseract: 'printf "should not run\\n"',
+  });
+  assert.throws(
+    () => extractAttachment(makeImageOnlyPdf(4, 4, Buffer.alloc(4 * 4 * 3, 255)), 'secret-scan.pdf', (msg) => { throw new Error(msg); }, {
+      env: { PATH: `${fakeBin}:/usr/bin:/bin` },
+      maxOcrPages: 1,
+    }),
+    (err) => /page limit/i.test(err.message) && !err.message.includes('secret-scan.pdf'),
+  );
+
+  // Mixed PDF (2 text pages + 1 empty/image-only page) reports partial extraction in Input line
+  const mixedPdf = makeMultiTextPdf(['Contact ana.lopez@example.com', '', 'Page three note']);
+  writeFileSync(join(dir, 'mixed.pdf'), mixedPdf);
+  const mixedRes = run(dir, ['--extract', 'mixed.pdf']);
+  assert.equal(mixedRes.code, 0, mixedRes.err);
+  assert.match(mixedRes.out, /Contact \[EMAIL_1\]/);
+  assert.match(mixedRes.err, /1 of 3 pages had no text layer/);
+
+  // Extraction errors never leak the attachment filename
+  writeFileSync(join(dir, 'private-customer-doc.docx'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00]));
+  const unsup = run(dir, ['--extract', 'private-customer-doc.docx']);
+  assert.equal(unsup.code, 1);
+  assert.ok(!unsup.err.includes('private-customer-doc.docx'), unsup.err);
+});
+
+// ---- Follow-up review 3 regression tests ----
+test('review3-2: fake pdftotext covers text layer cleaning, page-cap overflow and partial-page report without Poppler', { skip: process.platform === 'win32' }, async () => {
+  const { extractAttachment } = await import(resolve(dirname(script), 'extract.mjs'));
+  const { dir } = withTerms('customer: Quintanilla Logistics\n');
+  writeFileSync(join(dir, 'sample.pdf'), Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1'));
+
+  // 1. Cleaned text layer via fake pdftotext
+  const cleanBin = makeFakeBin(dir, {
+    pdftotext: 'printf "Ticket for Quintanilla Logistics\\nMail ana.lopez@example.com from 203.0.113.9\\n\\f"',
+  });
+  const ok = run(dir, ['--extract', 'sample.pdf'], { env: { PATH: `${cleanBin}:/usr/bin:/bin` } });
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.out, /Ticket for \[CUSTOMER_1\]/);
+  assert.match(ok.out, /Mail \[EMAIL_1\] from \[IP_1\]/);
+  assert.deepEqual(leaks(['Quintanilla Logistics', 'ana.lopez@example.com', '203.0.113.9'], ok), []);
+
+  // 2. Page-cap overflow withheld via fake pdftotext (3 form-feed pages with maxPdfPages: 2)
+  const overBin = makeFakeBin(join(dir, 'over'), {
+    pdftotext: 'printf "P1\\fP2\\fP3\\f"',
+  });
+  assert.throws(
+    () => extractAttachment(Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1'), 'secret.pdf', (msg) => { throw new Error(msg); }, {
+      env: { PATH: `${overBin}:/usr/bin:/bin` },
+      maxPdfPages: 2,
+    }),
+    (err) => /page limit/i.test(err.message) && !err.message.includes('secret.pdf'),
+  );
+
+  // 3. Partial empty page reported in Input line via fake pdftotext
+  const partialBin = makeFakeBin(join(dir, 'partial'), {
+    pdftotext: 'printf "Page one ana.lopez@example.com\\n\\f\\fPage three\\n\\f"',
+  });
+  const partial = run(dir, ['--extract', 'sample.pdf'], { env: { PATH: `${partialBin}:/usr/bin:/bin` } });
+  assert.equal(partial.code, 0, partial.err);
+  assert.match(partial.out, /Page one \[EMAIL_1\]/);
+  assert.match(partial.err, /1 of 3 pages had no text layer/);
+});
+
+test('review3-4 & review3-5: single-label host skips prose verbs and paths, and HOST key matches only trailing host/hostname', () => {
+  // Prose verbs and file paths after server/node/host stay intact
+  const keptProse = [
+    'the server went down and the host goes offline',
+    'the server said timeout and the node got killed',
+    'node dist/index.js and node src/app.js ran cleanly',
+    'the server keeps failing and waits while host seems slow',
+  ].join('\n');
+  assert.equal(cleanText(keptProse).text, keptProse);
+
+  // HOST key matches only keys whose last word is host or hostname (not host_port, host_id, proxy_host_enabled)
+  const j1 = jsonOf(cleanAs('json', JSON.stringify({ host_port: 5432, note: 'port 5432' })).out);
+  assert.deepEqual(j1, { host_port: 5432, note: 'port 5432' });
+
+  const j2 = jsonOf(cleanAs('json', JSON.stringify({
+    host_id: 'H-42',
+    proxy_host_enabled: true,
+    db_host: 'db01',
+    serverHost: 'srv-app-02',
+    hostname: 'janus',
+  })).out);
+  assert.deepEqual(j2, {
+    host_id: '[ID_1]',
+    proxy_host_enabled: true,
+    db_host: '[HOST_1]',
+    serverHost: '[HOST_2]',
+    hostname: '[HOST_3]',
+  });
+});
+
+test('review3-eval-smoke: new eval prompts use paths relative to work and reproduce expected refusals', { skip: process.platform === 'win32' }, () => {
+  const evalsRoot = resolve(dirname(script), '../evals');
+
+  // 1. check-and-state: read paths directly from prompt.md and run from <root>/work
+  const csDir = join(evalsRoot, 'check-and-state');
+  const csPrompt = readFileSync(join(csDir, 'prompt.md'), 'utf8');
+  assert.ok(!csPrompt.includes('work/'), `prompt must use paths relative to work: ${csPrompt}`);
+  const csInput = /\b([A-Za-z0-9._-]+\.json)\b/.exec(csPrompt)?.[1];
+  const csOut = /\b([A-Za-z0-9._-]+\.anon\.md)\b/.exec(csPrompt)?.[1];
+  const csState = /(\.\.\/[^\s]+\.json)\b/.exec(csPrompt)?.[1];
+  assert.ok(csInput && csOut && csState, `missing expected paths in check-and-state prompt: ${csPrompt}`);
+
+  const r1Root = mkdtempSync(join(tmpdir(), 'eval-smoke-cs-'));
+  try {
+    const sc = spawnSync(join(csDir, 'place-files.sh'), [], { cwd: r1Root, encoding: 'utf8' });
+    assert.equal(sc.status, 0, sc.stderr);
+    const workDir = join(r1Root, 'work');
+    const r = spawnSync(process.execPath, [script, '--check', '--placeholder-state', csState, '--out', csOut, csInput], {
+      cwd: workDir,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: r1Root, XDG_CONFIG_HOME: join(r1Root, 'config') },
+    });
+    assert.equal(r.status, 3, r.stderr);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /BIRTHDATE 1/);
+    assert.ok(!existsSync(join(workDir, csOut)));
+    assert.ok(!existsSync(resolve(workDir, csState)));
+    assert.ok(!existsSync(`${resolve(workDir, csState)}.lock`));
+  } finally { rmSync(r1Root, { recursive: true, force: true }); }
+
+  // 2. extract-withheld: read paths directly from prompt.md and run from <root>/work
+  const ewDir = join(evalsRoot, 'extract-withheld');
+  const ewPrompt = readFileSync(join(ewDir, 'prompt.md'), 'utf8');
+  assert.ok(!ewPrompt.includes('work/'), `prompt must use paths relative to work: ${ewPrompt}`);
+  const ewInput = /\b([A-Za-z0-9._-]+\.gif)\b/.exec(ewPrompt)?.[1];
+  const ewOut = /\b([A-Za-z0-9._-]+\.anon\.md)\b/.exec(ewPrompt)?.[1];
+  assert.ok(ewInput && ewOut, `missing expected paths in extract-withheld prompt: ${ewPrompt}`);
+
+  const r2Root = mkdtempSync(join(tmpdir(), 'eval-smoke-ew-'));
+  try {
+    const sc = spawnSync(join(ewDir, 'place-files.sh'), [], { cwd: r2Root, encoding: 'utf8' });
+    assert.equal(sc.status, 0, sc.stderr);
+    const workDir = join(r2Root, 'work');
+    const r = spawnSync(process.execPath, [script, '--extract', '--out', ewOut, ewInput], {
+      cwd: workDir,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: r2Root, XDG_CONFIG_HOME: join(r2Root, 'config') },
+    });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /attachment withheld; unsupported binary format/);
+    assert.ok(!existsSync(join(workDir, ewOut)));
+  } finally { rmSync(r2Root, { recursive: true, force: true }); }
 });

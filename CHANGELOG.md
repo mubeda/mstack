@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.21.18 — 2026-12-16
+
+### Clean ticket attachments, verify results and keep placeholders consistent
+
+`mstack-anonymize` 0.1.2 adds opt-in local text extraction for PDF and image attachments, a deterministic post-check, consistent placeholders across runs, and wider ticket form coverage. `mstack-auto` 0.1.34 and `mstack-find-skills` 0.2.16 update their routing and matching entries for these capabilities. Issues [#73](https://github.com/mubeda/mstack/issues/73), [#74](https://github.com/mubeda/mstack/issues/74), [#75](https://github.com/mubeda/mstack/issues/75) and [#76](https://github.com/mubeda/mstack/issues/76).
+
+- Pass `--extract` to extract text locally from verified PDF, PNG, JPEG, TIFF and WebP files with `pdftotext`, `pdftoppm` and `tesseract` in a private temporary folder without a shell, bounded by size and page caps. The script outputs cleaned Markdown only, withholds originals and metadata, reports partial empty pages on mixed PDFs, and exits non-zero when a tool is missing, fails, exceeds a cap or yields no text. Without `--extract`, binary files remain refused. Attachment filenames in metadata also replace terms-file and JSON-learned names, including hyphen and underscore forms.
+- Repeat `--terms` to apply multiple deny lists and pass `--check` to verify required UTF-8 terms lists and scan rendered output for remaining form matches and whole-word, case-insensitive terms. Terms-list errors (missing, unreadable, invalid UTF-8 or skipped lines) fail closed with exit 3 and counts only before input, state or lock creation. Remaining-value findings release any temporary state lock taken to read state and fail closed with exit 3 and counts only with no output, stdout or state change.
+- Pass `--placeholder-state <file>` to assign consistent placeholders across separate runs using HMAC-SHA256 with a local 32-byte secret (lowercasing dictionary-derived types) and no original values or reverse map. The state file is refused inside any Git work tree or repository and on Windows, requires current-user ownership and mode `0600`, protects both the state file and its `.lock` file from output aliases, and replaces state via temp-file fsync and rename before writing output bytes.
+- Default form rules now cover `@name` (including single-character handles), `[~name]` and `[~accountid:...]` mentions, single-label host names after `host`, `server`, `node` or `hostname` (including quoted or `:`/`=` separators, excluding `/` paths and prose stopwords, plus JSON keys and CSV columns ending in `host` or `hostname`), leading-0 national phone numbers with a single space, hyphen or `/` and at least 5 digits, and JSON change-history `fromString` and `toString` values when `field` is `assignee`, `reporter` or `creator` regardless of key order.
+
+No measured framework improvement is claimed for these changes. Existing defaults stay unchanged outside the added conservative ticket forms, and no migration is required.
+
+[Full comparison](https://github.com/mubeda/mstack/compare/v0.21.17...v0.21.18)
+
 ## v0.21.17 — 2026-12-15
 
 ### Work with GitLab issues and merge requests

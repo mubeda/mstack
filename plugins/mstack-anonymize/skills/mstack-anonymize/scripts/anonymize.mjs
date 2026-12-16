@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 // Replace identifying values in a text, a table or JSON with placeholders, and print the result as Markdown.
 //   node anonymize.mjs [--out <file>] [--replace] [--format text|markdown|csv|tsv|json|jsonl]
-//                      [--terms <file>] [--extra-terms <n>] <input-file | ->
+//                      [--terms <file>]... [--extra-terms <n>] [--extract] [--check]
+//                      [--placeholder-state <file>] <input-file | ->
 //   node anonymize.mjs --print-terms-path
 // The result goes to standard output, or to --out. The report goes to standard error and holds counts, never values.
-// Exit 0: a result was produced. Exit 1: refused, nothing written. Exit 2: usage error.
+// Exit 0: a result was produced. Exit 1: refused, nothing written. Exit 2: usage error. Exit 3: --check failed (required terms error or remaining values found), nothing written.
 // Every message is a fixed sentence with at most a path as the caller gave it: nothing from the input,
 // from the terms file or from a runtime error is ever printed. No original value is written to any file.
-import { closeSync, existsSync, fstatSync, ftruncateSync, openSync, readFileSync, realpathSync, statSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, ftruncateSync, openSync, readFileSync, realpathSync, statSync, unlinkSync } from 'node:fs';
 import { isIPv4, isIPv6 } from 'node:net';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { detectBinaryType, extractAttachment } from './extract.mjs';
+import { openPlaceholderState, sameTarget, writeAllSync } from './placeholder-state.mjs';
 
 export const FIRST_LINE = '> Identifying values in this text were replaced by rules. It may still hold personal data. Read it before you share it.';
 const FORMATS = ['text', 'markdown', 'csv', 'tsv', 'json', 'jsonl'];
 const BY_EXTENSION = { '.csv': 'csv', '.tsv': 'tsv', '.json': 'json', '.jsonl': 'jsonl', '.ndjson': 'jsonl', '.md': 'markdown', '.markdown': 'markdown' };
-const NOT_TEXT = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.zip', '.png', '.jpg', '.jpeg', '.gif']);
+const NOT_TEXT = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.tif', '.tiff', '.webp']);
 const SIGNATURES = [[0x25, 0x50, 0x44, 0x46], [0x50, 0x4b, 0x03, 0x04], [0xd0, 0xcf, 0x11, 0xe0], [0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], [0x47, 0x49, 0x46, 0x38]];
-const USAGE = 'usage: node anonymize.mjs [--out <file>] [--replace] [--format text|markdown|csv|tsv|json|jsonl] [--terms <file>] [--extra-terms <n>] <input-file | ->';
+const USAGE = 'usage: node anonymize.mjs [--out <file>] [--replace] [--format text|markdown|csv|tsv|json|jsonl] [--terms <file>]... [--extra-terms <n>] [--extract] [--check] [--placeholder-state <file>] <input-file | ->';
 
 // Endings that make a dotted name a host name. File endings that are also country codes (md, sh, py, pl, rs) are left out.
 const TLDS = new Set(('com org net edu gov mil int io dev app ai co uk de es fr it nl eu ch at se dk fi pt ie cn jp au nz ca mx ar br cl '
@@ -75,6 +78,41 @@ const ID_WORDS = 'order|ticket|invoice|account|customer|case|booking|reference|b
   + '|kundennummer|kunde|kontonummer|konto|vorgang|vorgangsnummer|pedido|factura|cuenta|cliente|expediente|referencia|reserva';
 // Well-known technical names that have the form of a code and are kept as they are.
 const KEPT_CODES = new Set(['UTF-8', 'UTF-16', 'UTF-32', 'ISO-8859', 'SHA-1', 'SHA-256', 'SHA-512', 'MD-5', 'HTTP-2', 'COVID-19']);
+const KEPT_AT_WORDS = new Set([
+  'media', 'import', 'charset', 'keyframes', 'font-face', 'supports', 'layer', 'page', 'namespace', 'property',
+  'param', 'return', 'returns', 'throws', 'deprecated', 'override', 'example', 'type', 'typedef', 'see', 'since', 'version', 'license',
+]);
+const HOST_WORDS = '(?:host(?:name)?|server|node)';
+const HOST_STOPWORDS = new Set([
+  'is', 'was', 'are', 'were', 'be', 'been', 'being', 'down', 'up', 'error', 'errors', 'ok', 'none', 'null', 'true', 'false',
+  'unknown', 'missing', 'failed', 'fails', 'running', 'runs', 'ran', 'stopped', 'stops', 'ready', 'online', 'offline',
+  'active', 'inactive', 'local', 'remote', 'default', 'primary', 'secondary', 'version', 'status', 'type', 'port', 'name',
+  'names', 'address', 'url', 'ip', 'config', 'file', 'files', 'log', 'logs', 'side', 'room', 'process', 'processes',
+  'modules', 'module', 'list', 'group', 'pool', 'cluster', 'health', 'check', 'checks', 'mode', 'timeout', 'started',
+  'starts', 'crashed', 'crashes', 'returned', 'returns', 'responded', 'responds', 'restarted', 'restarts', 'rebooted',
+  'reboots', 'accepted', 'rejected', 'closed', 'opened', 'timed', 'hung', 'dropped', 'sent', 'received', 'reported',
+  'logged', 'printed', 'wrote', 'read', 'using', 'uses', 'used', 'needs', 'needed', 'the', 'an', 'to', 'for', 'of', 'in',
+  'on', 'at', 'by', 'from', 'with', 'without', 'as', 'or', 'and', 'but', 'not', 'no', 'if', 'when', 'that', 'this', 'these',
+  'those', 'it', 'its', 'can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must', 'did', 'does', 'do',
+  'has', 'have', 'had', 'only', 'all', 'any', 'each', 'every', 'some', 'other', 'new', 'old', 'same', 'such', 'here',
+  'there', 'now', 'then', 'also', 'still', 'already', 'just', 'back', 'out', 'off', 'over', 'under', 'into', 'onto',
+  'about', 'after', 'before', 'during', 'between', 'through', 'because', 'while', 'where', 'which', 'who', 'what', 'how',
+  'why', 'key', 'keys', 'cert', 'certificate', 'header', 'headers', 'response', 'request', 'connection', 'connections',
+  'client', 'clients', 'user', 'users', 'data', 'info', 'metrics', 'memory', 'cpu', 'disk', 'load', 'traffic', 'access',
+  'auth', 'tls', 'ssl', 'http', 'https', 'dns', 'tcp', 'udp', 'ssh', 'api', 'app', 'service', 'services', 'instance',
+  'instances', 'container', 'containers', 'pod', 'pods', 'worker', 'workers', 'agent', 'agents', 'script', 'scripts',
+  'tool', 'tools', 'package', 'packages', 'library', 'runtime', 'engine', 'binary', 'command', 'option', 'options', 'flag',
+  'flags', 'setting', 'settings', 'value', 'values', 'field', 'fields', 'entry', 'entries', 'record', 'records', 'line',
+  'lines', 'rule', 'rules', 'policy', 'test', 'tests', 'build', 'release', 'update', 'upgrade', 'patch', 'fix', 'issue',
+  'bug', 'crash', 'hang', 'leak', 'warning', 'alert', 'event', 'message', 'output', 'input', 'path', 'folder', 'directory',
+  'dir', 'volume', 'mount', 'network', 'interface', 'socket', 'proxy', 'cache', 'queue', 'store', 'db', 'database', 'table',
+  'index', 'backup', 'snapshot', 'replica', 'mirror', 'node', 'nodes', 'host', 'hosts', 'hostname', 'server', 'servers',
+  'went', 'goes', 'going', 'said', 'says', 'got', 'gets', 'keeps', 'kept', 'seems', 'seemed', 'threw', 'throws', 'hit',
+  'hitting', 'became', 'stays', 'stayed', 'waits', 'waiting', 'failing', 'comes', 'came', 'takes', 'took', 'makes', 'made',
+  'gives', 'gave', 'looks', 'looked', 'shows', 'showed', 'works', 'worked', 'moved', 'moves', 'left', 'leaves', 'dies',
+  'died', 'exited', 'exits',
+  'ist', 'war', 'nicht', 'mit', 'für', 'und', 'der', 'die', 'das', 'es', 'el', 'la', 'de', 'en', 'con', 'por', 'para',
+]);
 const DATE_LIKE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-\d{2,4})$/;
 const BIRTH_WORDS = '(?:born(?:\\s+on)?|date\\s+of\\s+birth|birth\\s?date|birthday|d\\.?o\\.?b\\.?|geboren(?:\\s+am)?|geburtsdatum|geb\\.|nacid[oa](?:\\s+el)?|fecha\\s+de\\s+nacimiento)';
 const DATE = '\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{1,2}\\.?\\s+(?:de\\s+)?\\p{L}+\\.?\\s+(?:de\\s+)?\\d{4}|\\p{L}+\\s+\\d{1,2},?\\s+\\d{4}';
@@ -101,6 +139,15 @@ const FORM_RULES = [
   { type: 'URL', re: /\b(?:https?|wss?|s?ftp|ssh|file):\/\/[^\s<>"'`)\]]+/gi, trim: /[.,;:!?]+$/ },
   // The look-behind keeps a long unbroken line from being rescanned at every position.
   { type: 'EMAIL', re: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g },
+  // Tracker and chat user mentions: [~accountid:...], [~name], and @name (excluding emails, npm scoped packages, CSS/JSDoc directives).
+  { type: 'USER', re: /\[~(accountid:[A-Za-z0-9:._-]+)\]/gi, keyOf: (v, m) => m[1] },
+  { type: 'USER', re: /\[~([A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?)\]/g, keyOf: (v, m) => m[1] },
+  {
+    type: 'USER',
+    re: /(?<![A-Za-z0-9._%+-])@([A-Za-z](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?![A-Za-z0-9_%+-]|\/)/g,
+    ok: (v, line, at, m) => !KEPT_AT_WORDS.has(m[1].toLowerCase()),
+    keyOf: (v, m) => m[1],
+  },
   { type: 'IP', re: /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g, ok: (v, line, at) => isIPv4(v) && !VERSION_BEFORE.test(line.slice(Math.max(0, at - 12), at)) },
   { type: 'IP', re: /(?<![\w:.])(?:[A-Fa-f0-9]{0,4}:){2,7}[A-Fa-f0-9]{0,4}(?![\w:])/g, ok: (v) => v.length > 2 && isIPv6(v) },
   { type: 'IBAN', re: /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g, fit: fitIban },
@@ -113,6 +160,12 @@ const FORM_RULES = [
   },
   // A national number is two to four digits, then two groups of three or four, split by a space or a hyphen.
   { type: 'PHONE', re: /(?<![\w.-])(?<!\d[ .-])\(?\d{2,4}\)?[ -]\d{3,4}[ -]\d{3,4}(?![\w-])(?![ .-]?\d)/g },
+  // A leading-0 national prefix with a single space, hyphen or slash, followed by at least 5 digits.
+  {
+    type: 'PHONE',
+    re: /(?<![\w./-])(?:\(0\d{1,4}\)|0\d{1,4})[ /-]\d{5,11}(?![\w/-]|\.\d)/g,
+    ok: (v) => digitsOf(v).length >= 7 && digitsOf(v).length <= 15,
+  },
   { type: 'AMOUNT', re: new RegExp(`(?<!\\w)[$€£¥]\\s?${NUMBER}`, 'g'), trim: /[.,]+$/ },
   { type: 'AMOUNT', re: new RegExp(`(?<![\\w.,])${NUMBER}\\s?[$€£¥](?!\\w)`, 'g') },
   { type: 'AMOUNT', re: new RegExp(`\\b(?:${CURRENCY})\\s?${NUMBER}`, 'g'), trim: /[.,]+$/ },
@@ -123,6 +176,11 @@ const FORM_RULES = [
   {
     type: 'HOST', re: /(?<![\w@.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+([A-Za-z]{2,})(?![\w-]|\.\w)/g,
     ok: (v, line, at, m) => TLDS.has(m[1].toLowerCase()) && (m[1] === m[1].toLowerCase() || v === v.toUpperCase()),
+  },
+  {
+    type: 'HOST', group: 2,
+    re: new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${HOST_WORDS})(?![\\p{L}\\p{N}_-])(["']?\\s*[:=]\\s*["']?|\\s+)([A-Za-z][A-Za-z0-9-]*[A-Za-z0-9])(?![\\p{L}\\p{N}_/-]|\\.\\w)`, 'giud'),
+    ok: (v) => !KEPT_CODES.has(v.toUpperCase()) && !/^v\d+$/i.test(v) && !HOST_STOPWORDS.has(v.toLowerCase()),
   },
   {
     type: 'ID', group: 1,
@@ -137,6 +195,8 @@ const FORM_RULES = [
 ];
 const KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 const LOWER_KEY = new Set(['EMAIL', 'HOST']);
+const PERSISTENT_LOWER_TYPES = new Set(['NAME', 'PERSON', 'CUSTOMER', 'COMPANY', 'TERM']);
+const TERM_TYPES = new Map([['person', 'PERSON'], ['customer', 'CUSTOMER'], ['company', 'COMPANY']]);
 
 // ---- Values known by themselves: the terms of the terms file, and values learned from a column or key. ----
 // A dictionary is indexed by the first word of each value, so a line is scanned once however many values there are.
@@ -144,7 +204,12 @@ const WORD = /[\p{L}\p{N}_]+/gu;
 const GLUE = '-:./';
 const escapeRegExp = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isWordChar = (ch) => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
-function newDict() { return { byWord: new Map(), exact: new Map(), multi: [] }; }
+const isAlphaNum = (ch) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+const FILENAME_TOKEN = /\.[A-Za-z0-9]{1,8}$/;
+const PLACEHOLDER_EXACT = /^\[(?:EMAIL|PHONE|CARD|IBAN|IP|URL|HOST|USER|SECRET|AMOUNT|ID|BIRTHDATE|NAME|COMPANY|PERSON|CUSTOMER|TERM)_[1-9]\d*\]$/;
+const PLACEHOLDER_SPAN = /\[(?:EMAIL|PHONE|CARD|IBAN|IP|URL|HOST|USER|SECRET|AMOUNT|ID|BIRTHDATE|NAME|COMPANY|PERSON|CUSTOMER|TERM)_[1-9]\d*\]/g;
+
+function newDict() { return { byWord: new Map(), bySepWord: new Map(), bySingleWord: new Map(), exact: new Map(), multi: [] }; }
 function addToDict(dict, value, type) {
   const lower = value.toLowerCase();
   const first = value.match(/[\p{L}\p{N}_]+/u);
@@ -155,6 +220,17 @@ function addToDict(dict, value, type) {
   const word = first[0].toLowerCase();
   if (!dict.byWord.has(word)) dict.byWord.set(word, []);
   dict.byWord.get(word).push(entry);
+  // Support hyphen/underscore spelling for multi-word values (e.g. Jane-Example or Jane_Example)
+  // and underscore-delimited single-word names in filenames (e.g. Heron_dump.txt).
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2 && parts.every((p) => /^[\p{L}\p{N}]+$/u.test(p))) {
+    const firstPart = parts[0].toLowerCase();
+    const sepEntry = { value, type, parts: parts.map((p) => p.toLowerCase()) };
+    if (!dict.bySepWord.has(firstPart)) dict.bySepWord.set(firstPart, []);
+    dict.bySepWord.get(firstPart).push(sepEntry);
+  } else if (parts.length === 1 && /^[\p{L}\p{N}]+$/u.test(value) && !/^\d+$/.test(value)) {
+    dict.bySingleWord.set(lower, entry);
+  }
 }
 // True when the text holds the value at this place, in any case, as a whole word.
 function standsAt(text, start, e) {
@@ -169,21 +245,73 @@ function standsAt(text, start, e) {
   const glue = (ch) => ch !== undefined && GLUE.includes(ch);
   return !(glue(text[start - 1]) && digit(text[start - 2])) && !(glue(text[end]) && digit(text[end + 1]));
 }
+// Match a multi-word entry separated by hyphens or underscores (e.g. Jane-Example or Jane_Example).
+function matchSepEntry(line, start, sepEntry) {
+  if (isAlphaNum(line[start - 1])) return -1;
+  let pos = start;
+  let sawNonSpace = false;
+  for (let i = 0; i < sepEntry.parts.length; i++) {
+    const part = sepEntry.parts[i];
+    if (line.slice(pos, pos + part.length).toLowerCase() !== part) return -1;
+    pos += part.length;
+    if (i < sepEntry.parts.length - 1) {
+      const ch = line[pos];
+      if (ch !== '-' && ch !== '_' && ch !== ' ') return -1;
+      if (ch === '-' || ch === '_') sawNonSpace = true;
+      pos++;
+    }
+  }
+  if (!sawNonSpace || isAlphaNum(line[pos])) return -1;
+  return pos;
+}
+function isFilenameTokenAt(line, idx, len) {
+  let end = idx + len;
+  while (end < line.length && !/[\s"'<>|,;()[\]{}]/.test(line[end])) end++;
+  return FILENAME_TOKEN.test(line.slice(idx, end));
+}
 // Every place in a line where a value of the dictionary stands as a whole word, in any case.
-function dictSpans(line, dict) {
+function dictSpans(line, dict, opts = {}) {
   const found = [];
-  if (dict.byWord.size === 0) return found;
+  if (dict.byWord.size === 0 && dict.bySepWord.size === 0) return found;
   for (const m of line.matchAll(WORD)) {
-    for (const e of dict.byWord.get(m[0].toLowerCase()) || []) {
+    const tok = m[0];
+    const lower = tok.toLowerCase();
+    for (const e of dict.byWord.get(lower) || []) {
       const start = m.index - e.offset;
       if (standsAt(line, start, e)) found.push({ start, end: start + e.value.length, type: e.type, value: e.value });
+    }
+    if (!tok.includes('_')) {
+      for (const se of dict.bySepWord.get(lower) || []) {
+        const end = matchSepEntry(line, m.index, se);
+        if (end !== -1) found.push({ start: m.index, end, type: se.type, value: se.value });
+      }
+      continue;
+    }
+    const allowSingle = opts.splitUnderscore || isFilenameTokenAt(line, m.index, tok.length);
+    let subOffset = 0;
+    for (const part of tok.split('_')) {
+      if (part !== '') {
+        const subStart = m.index + subOffset;
+        const subLower = part.toLowerCase();
+        for (const se of dict.bySepWord.get(subLower) || []) {
+          const end = matchSepEntry(line, subStart, se);
+          if (end !== -1) found.push({ start: subStart, end, type: se.type, value: se.value });
+        }
+        if (allowSingle) {
+          const single = dict.bySingleWord.get(subLower);
+          if (single && !isAlphaNum(line[subStart - 1]) && !isAlphaNum(line[subStart + part.length])) {
+            found.push({ start: subStart, end: subStart + part.length, type: single.type, value: single.value });
+          }
+        }
+      }
+      subOffset += part.length + 1;
     }
   }
   return found.sort((a, b) => (b.end - b.start) - (a.end - a.start));
 }
 
-export function newState() {
-  return { table: new Map(), next: {}, counts: {}, terms: newDict(), learned: newDict(), termCount: 0, skipped: 0, extra: 0 };
+export function newState(persistent = null) {
+  return { table: new Map(), next: {}, counts: {}, terms: newDict(), learned: newDict(), termCount: 0, skipped: 0, extra: 0, persistent };
 }
 
 // The placeholder of a value: the same value of the same type always gets the same one in a run.
@@ -192,7 +320,12 @@ function placeholder(state, type, value) {
   let norm = value;
   if (type === 'URL') norm = value.replace(/^([a-z][a-z0-9+.-]*:\/\/)([^/?#@]*@)?([^/?#]*)/i, (_, scheme, user, host) => scheme.toLowerCase() + (user || '') + host.toLowerCase()); // the user name and the path keep their case
   else if (LOWER_KEY.has(type)) norm = value.toLowerCase();
-  else if (type === 'CARD' || type === 'IBAN' || type === 'PHONE') norm = value.replace(/[\s().-]/g, '').toUpperCase();
+  else if (type === 'CARD' || type === 'IBAN' || type === 'PHONE') norm = value.replace(/[\s()./-]/g, '').toUpperCase();
+  if (state.persistent) {
+    const persistentNorm = PERSISTENT_LOWER_TYPES.has(type) ? norm.toLowerCase() : norm;
+    state.counts[type] = (state.counts[type] || 0) + 1;
+    return state.persistent.lookup(type, persistentNorm);
+  }
   const key = `${type}\u0000${norm}`;
   if (!state.table.has(key)) {
     state.next[type] = (state.next[type] || 0) + 1;
@@ -221,9 +354,9 @@ function resolveSpans(spans) {
 }
 
 // Every span of one line that a rule replaces: known values first, then the rules by form.
-function spansOf(line, state) {
+function spansOf(line, state, opts = {}) {
   const spans = [];
-  for (const dict of [state.terms, state.learned]) for (const d of dictSpans(line, dict)) spans.push({ start: d.start, end: d.end, type: d.type, value: d.value });
+  for (const dict of [state.terms, state.learned]) for (const d of dictSpans(line, dict, opts)) spans.push({ start: d.start, end: d.end, type: d.type, value: d.value });
   for (const rule of FORM_RULES) {
     for (const m of line.matchAll(rule.re)) {
       let start = m.index;
@@ -234,7 +367,9 @@ function spansOf(line, state) {
       if (rule.fit) value = rule.fit(value);
       if (!value) continue;
       if (rule.ok && !rule.ok(value, line, start, m)) continue;
-      spans.push({ start, end: start + value.length, type: rule.type });
+      const span = { start, end: start + value.length, type: rule.type };
+      if (rule.keyOf) span.value = rule.keyOf(value, m);
+      spans.push(span);
     }
   }
   return resolveSpans(spans);
@@ -243,7 +378,7 @@ function spansOf(line, state) {
 // Apply every rule to a text and return the cleaned text. A key block and a known value that holds a line
 // break are found over the whole text, everything else line by line, and all of it is resolved together,
 // so a value over two lines cannot cut a match on one of them in two.
-export function clean(text, state) {
+export function clean(text, state, opts = {}) {
   const all = [];
   for (const m of text.matchAll(KEY_BLOCK)) all.push({ start: m.index, end: m.index + m[0].length, type: 'SECRET', value: m[0] });
   if (text.includes('\n')) {
@@ -259,7 +394,7 @@ export function clean(text, state) {
   }
   let offset = 0;
   for (const line of text.split('\n')) {
-    for (const s of spansOf(line, state)) all.push({ start: s.start + offset, end: s.end + offset, type: s.type, value: s.value });
+    for (const s of spansOf(line, state, opts)) all.push({ start: s.start + offset, end: s.end + offset, type: s.type, value: s.value });
     offset += line.length + 1;
   }
   let out = '';
@@ -269,6 +404,55 @@ export function clean(text, state) {
     at = s.end;
   }
   return out + text.slice(at);
+}
+
+// Deterministic post-render check: scans rendered output for remaining form-rule matches and
+// whole-word case-insensitive deny-list terms, ignoring already-inserted placeholder tokens.
+// Returns counts per kind only (never values).
+export function checkRendered(rendered, state) {
+  const placeholderRanges = [];
+  for (const m of rendered.matchAll(PLACEHOLDER_SPAN)) {
+    placeholderRanges.push([m.index, m.index + m[0].length]);
+  }
+  const insidePlaceholder = (start, end) => placeholderRanges.some(([ps, pe]) => start >= ps && end <= pe);
+
+  const all = [];
+  for (const m of rendered.matchAll(KEY_BLOCK)) all.push({ start: m.index, end: m.index + m[0].length, type: 'SECRET' });
+  if (rendered.includes('\n')) {
+    for (const e of state.terms.multi) {
+      e.re ??= new RegExp(escapeRegExp(e.value), 'giu');
+      for (const m of rendered.matchAll(e.re)) {
+        const start = m.index;
+        const end = start + m[0].length;
+        if (standsAt(rendered, start, e) && !insidePlaceholder(start, end)) all.push({ start, end, type: e.type });
+      }
+    }
+  }
+  let offset = 0;
+  for (const line of rendered.split('\n')) {
+    for (const d of dictSpans(line, state.terms)) {
+      const start = d.start + offset;
+      const end = d.end + offset;
+      if (!insidePlaceholder(start, end)) all.push({ start, end, type: d.type });
+    }
+    for (const rule of FORM_RULES) {
+      for (const m of line.matchAll(rule.re)) {
+        let start = m.index;
+        let value = m[0];
+        const group = Array.isArray(rule.group) ? rule.group.find((g) => m[g] !== undefined) : rule.group;
+        if (group) { [start] = m.indices[group]; value = m[group]; }
+        if (rule.trim) value = value.replace(rule.trim, '');
+        if (rule.fit) value = rule.fit(value);
+        if (!value || PLACEHOLDER_EXACT.test(value)) continue;
+        if (rule.ok && !rule.ok(value, line, start, m)) continue;
+        all.push({ start: start + offset, end: start + value.length + offset, type: rule.type });
+      }
+    }
+    offset += line.length + 1;
+  }
+  const counts = {};
+  for (const s of resolveSpans(all)) counts[s.type] = (counts[s.type] || 0) + 1;
+  return counts;
 }
 
 // ---- Output ----
@@ -290,11 +474,18 @@ const NAME_SETS = [
   ['ADDRESS', words('address street city town zip zipcode postcode postal adresse anschrift straße strasse hausnummer plz postleitzahl ort wohnort stadt dirección direccion calle ciudad domicilio localidad población poblacion cp')],
   ['AMOUNT', words('amount price total subtotal revenue cost salary balance payment fee betrag preis summe gesamt gesamtbetrag umsatz kosten gehalt saldo importe precio monto coste costo salario ingresos pago')],
 ];
+const HOST_LAST = words('host hostname');
 const ID_LAST = words('id ids nr nummer number no num número numero uuid guid ref reference referenz referencia');
 const ID_ANY = words('account konto cuenta iban bic ssn passport reisepass ausweis pasaporte dni nif nie');
 const USER_WORDS = words('username user login benutzer benutzername nutzername loginname usuario nick nickname handle');
 const COMPANY_WORDS = words('company firma firmenname unternehmen empresa compañía compania organization organisation employer arbeitgeber empleador business vendor supplier lieferant proveedor');
-const PERSON_WORDS = words('customer client contact kunde kundin kunden cliente contacto ansprechpartner employee mitarbeiter empleado patient paciente person persona owner recipient empfänger destinatario assignee requester reporter sender absender remitente author autor agent member mitglied miembro kontakt kontaktperson ansprechperson titular');
+const PERSON_WORDS = words('customer client contact kunde kundin kunden cliente contacto ansprechpartner employee mitarbeiter empleado patient paciente person persona owner recipient empfänger destinatario assignee requester reporter creator sender absender remitente author autor agent member mitglied miembro kontakt kontaktperson ansprechperson titular');
+const HISTORY_PERSON_FIELDS = new Set(['assignee', 'reporter', 'creator']);
+const isPersonHistoryItem = (node) => typeof node.field === 'string' && HISTORY_PERSON_FIELDS.has(node.field.trim().toLowerCase());
+const isFilenameKey = (name) => {
+  const w = String(name).normalize('NFC').replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return w.includes('filename') || ((w.includes('file') || w.includes('attachment')) && w.includes('name'));
+};
 const NAME_WORDS = words('firstname lastname fullname surname forename vorname nachname familienname zuname kundenname apellido apellidos nombres');
 const BARE_NAME = words('name names nombre');
 const NAME_QUALIFIERS = words('first last full middle given family sur vor nach display completo completa apellido apellidos');
@@ -310,6 +501,7 @@ function typeOfName(name) {
   if ((w.includes('api') || w.includes('access')) && w.includes('key')) return 'SECRET';
   const last = w[w.length - 1];
   if (ID_LAST.has(last) || /(?:nummer|número|numero)$/u.test(last) || has(ID_ANY)) return 'ID';
+  if (HOST_LAST.has(last)) return 'HOST';
   if (has(USER_WORDS)) return 'USER';
   if (has(COMPANY_WORDS)) return 'COMPANY';
   if (has(NAME_WORDS) || has(PERSON_WORDS)) return 'NAME';
@@ -401,9 +593,10 @@ function renderTable(rows, state, info) {
 }
 
 // ---- JSON ----
-function walkJson(node, type, visit) {
-  if (Array.isArray(node)) return node.map((x) => walkJson(x, type, visit));
+function walkJson(node, type, visit, keyName = null) {
+  if (Array.isArray(node)) return node.map((x) => walkJson(x, type, visit, keyName));
   if (node && typeof node === 'object') {
+    const personHistory = isPersonHistoryItem(node);
     const seen = new Set();
     const nextSuffix = new Map(); // per cleaned key, so many keys that collide do not search from 2 each time
     return Object.fromEntries(Object.entries(node).map(([k, v]) => {
@@ -415,24 +608,31 @@ function walkJson(node, type, visit) {
         nextSuffix.set(cleaned, n);
       }
       seen.add(key);
-      return [key, walkJson(v, type || typeOfName(k), visit)];
+      const childType = type || (personHistory && (k === 'fromString' || k === 'toString') ? 'NAME' : typeOfName(k));
+      return [key, walkJson(v, childType, visit, k)];
     }));
   }
-  return visit.leaf(node, type);
+  return visit.leaf(node, type, keyName);
 }
 function renderJson(docs, state, info, lines) {
   const wholeKeys = new Set();
   const noteKeys = (node) => {
     if (Array.isArray(node)) node.forEach(noteKeys);
-    else if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) { if (typeOfName(k)) wholeKeys.add(k); noteKeys(v); }
+    else if (node && typeof node === 'object') {
+      const personHistory = isPersonHistoryItem(node);
+      for (const [k, v] of Object.entries(node)) {
+        if (typeOfName(k) || (personHistory && (k === 'fromString' || k === 'toString'))) wholeKeys.add(k);
+        noteKeys(v);
+      }
+    }
   };
   const isValue = (v) => typeof v === 'string' || typeof v === 'number';
   const learning = { key: (k) => k, leaf: (v, t) => { if (t && isValue(v) && String(v).trim() !== '') learn(state, t, String(v).trim()); return v; } };
   const cleaning = {
     key: (k) => clean(k, state),
-    leaf: (v, t) => {
+    leaf: (v, t, keyName) => {
       if (t && isValue(v) && String(v).trim() !== '') return wholeValue(state, t, String(v).trim());
-      if (typeof v === 'string') return clean(v, state);
+      if (typeof v === 'string') return clean(v, state, keyName && isFilenameKey(keyName) ? { splitUnderscore: true } : undefined);
       if (typeof v !== 'number') return v;
       const text = clean(String(v), state); // a number is a value too: a card number, an identifier
       return text === String(v) ? v : text;
@@ -483,8 +683,8 @@ function loadTerms(state, text) {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
-    const m = line.match(/^([A-Za-z]+)\s*:\s*(.+)$/);
-    const type = m ? { person: 'PERSON', customer: 'CUSTOMER', company: 'COMPANY' }[m[1].toLowerCase()] : 'TERM';
+    const m = line.match(/^([A-Za-z]+)\s*:\s*(.*)$/);
+    const type = m ? TERM_TYPES.get(m[1].toLowerCase()) : 'TERM';
     const value = (m ? m[2] : line).trim();
     if (!type || !/[\p{L}\p{N}]/u.test(value)) { state.skipped++; continue; }
     if (!state.terms.exact.has(value.toLowerCase())) state.termCount++;
@@ -493,18 +693,24 @@ function loadTerms(state, text) {
 }
 
 // ---- The command line ----
-class Refusal extends Error { constructor(code, message) { super(message); this.code = code; } }
+class Refusal extends Error { constructor(code, message) { super(message); this.name = 'Refusal'; this.code = code; } }
 const refuse = (message) => { throw new Refusal(1, `mstack-anonymize: ${message}`); };
 const usage = () => { throw new Refusal(2, USAGE); };
 
 function parseArgs(argv) {
-  const o = { out: null, replace: false, format: null, input: null, terms: null, extraTerms: null };
+  const o = { out: null, replace: false, format: null, input: null, terms: [], extraTerms: null, extract: false, check: false, placeholderState: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--replace') o.replace = true;
-    else if (a === '--out' || a === '--format' || a === '--terms' || a === '--extra-terms') {
+    else if (a === '--extract') o.extract = true;
+    else if (a === '--check') o.check = true;
+    else if (a === '--out' || a === '--format' || a === '--terms' || a === '--extra-terms' || a === '--placeholder-state') {
       if (argv[i + 1] === undefined) usage();
-      o[a === '--extra-terms' ? 'extraTerms' : a.slice(2)] = argv[++i];
+      const val = argv[++i];
+      if (a === '--terms') o.terms.push(val);
+      else if (a === '--extra-terms') o.extraTerms = val;
+      else if (a === '--placeholder-state') o.placeholderState = val;
+      else o[a.slice(2)] = val;
     } else if (a === '-' || !a.startsWith('--')) {
       if (o.input !== null) usage();
       o.input = a;
@@ -548,8 +754,19 @@ function readInput(o, stdin) {
   if (o.input !== '-') {
     try { bytes = readFileSync(o.input); } catch { refuse(`cannot read the input: ${o.input}`); }
   }
+  if (o.extract) {
+    const extracted = extractAttachment(bytes, o.input, refuse);
+    const partialNote = extracted.partial ? `, ${extracted.partial}` : '';
+    return {
+      text: extracted.text,
+      encoding: 'UTF-8',
+      kind: o.format || 'text',
+      extracted: `${extracted.mediaType} (extracted via ${extracted.method}${partialNote})`,
+    };
+  }
   const ext = o.input === '-' ? '' : extname(o.input).toLowerCase();
-  const binary = NOT_TEXT.has(ext) || bytes.includes(0) || SIGNATURES.some((sig) => sig.every((b, i) => bytes[i] === b));
+  const binary = NOT_TEXT.has(ext) || bytes.includes(0) || detectBinaryType(bytes) !== null
+    || SIGNATURES.some((sig) => sig.every((b, i) => bytes[i] === b));
   if (binary) refuse(`this file is not text; export it as text, CSV or JSON first: ${o.input}`);
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) bytes = bytes.subarray(3);
   let text;
@@ -559,57 +776,62 @@ function readInput(o, stdin) {
     encoding = 'Windows-1252';
   }
   if (text.trim() === '') refuse('the input is empty, there is nothing to clean');
-  return { text, encoding, kind: o.format || BY_EXTENSION[ext] || 'text' };
-}
-
-// True when two paths name the same file, directly, through a symbolic link or through a hard link.
-function sameFile(a, b) {
-  try {
-    if (realpathSync(a) === realpathSync(b)) return true;
-    const [x, y] = [statSync(a), statSync(b)];
-    return x.ino !== 0 && x.ino === y.ino && x.dev === y.dev;
-  } catch { return false; }
+  return { text, encoding, kind: o.format || BY_EXTENSION[ext] || 'text', extracted: null };
 }
 
 // `beforeOpen` is for the tests only: it runs between the checks and the opening.
-export function writeResult(o, result, protectedFiles, beforeOpen = () => {}) {
-  if (!o.out) { process.stdout.write(result); return; }
-  const kept = protectedFiles.filter((p) => p && existsSync(p));
-  const overwrite = `the output would overwrite the input or the terms file: ${o.out}`;
+// `onBeforeWrite` commits durable state after the output file is validated and opened, before writing bytes.
+export function writeResult(o, result, protectedFiles, beforeOpen = () => {}, onBeforeWrite = () => {}) {
+  if (!o.out) {
+    onBeforeWrite();
+    process.stdout.write(result);
+    return;
+  }
+  const allProtected = protectedFiles.filter(Boolean);
+  const kept = allProtected.filter((p) => existsSync(p));
+  const overwrite = `the output would overwrite a protected file: ${o.out}`;
   const cannot = `cannot write the output; name another folder or print the result: ${o.out}`;
-  if (kept.some((p) => resolve(p) === resolve(o.out) || sameFile(p, o.out))) refuse(overwrite);
-  if (existsSync(o.out) && !o.replace) refuse(`the output file exists; name another file or pass --replace: ${o.out}`);
+  if (allProtected.some((p) => resolve(p) === resolve(o.out) || sameTarget(p, o.out))) refuse(overwrite);
+  const existedBefore = existsSync(o.out);
+  if (existedBefore && !o.replace) refuse(`the output file exists; name another file or pass --replace: ${o.out}`);
   if (!existsSync(dirname(resolve(o.out)))) refuse(cannot);
   // A new file is created exclusively, so a second run or a link put there in the meantime is not written through.
   // A file to replace is opened without truncating, and checked again by its identity before anything is written.
   let fd;
+  const createdNew = !(o.replace && existedBefore);
   beforeOpen();
-  try { fd = openSync(o.out, o.replace && existsSync(o.out) ? 'r+' : 'wx'); } catch (e) {
+  try { fd = openSync(o.out, createdNew ? 'wx' : 'r+'); } catch (e) {
     refuse(e && e.code === 'EEXIST' ? `the output file exists; name another file or pass --replace: ${o.out}` : cannot);
   }
+  let wrote = false;
+  let hookFailed = false;
   try {
     const opened = fstatSync(fd);
     const same = kept.some((p) => { try { const st = statSync(p); return st.ino !== 0 && st.ino === opened.ino && st.dev === opened.dev; } catch { return false; } });
     if (same) refuse(overwrite);
+    try { onBeforeWrite(); } catch (err) { hookFailed = true; throw err; }
     ftruncateSync(fd, 0);
-    writeSync(fd, result, 0);
+    writeAllSync(fd, Buffer.from(result, 'utf8'));
+    wrote = true;
   } catch (e) {
-    if (e instanceof Refusal) throw e;
+    if (createdNew && !wrote) { try { unlinkSync(o.out); } catch { /* ignore */ } }
+    if (e instanceof Refusal || hookFailed) throw e;
     refuse(cannot);
   } finally { closeSync(fd); }
 }
 
 function report(o, input, state, info, terms) {
   const counts = Object.entries(state.counts).map(([t, n]) => `${t} ${n}`).join(', ') || 'nothing';
+  const filesNote = terms.files.length > 1 ? ` from ${terms.files.length} files` : '';
   const termsLine = terms.found
-    ? `${state.termCount} terms${state.skipped ? `, ${state.skipped} lines skipped` : ''}`
+    ? `${state.termCount} terms${filesNote}${state.skipped ? `, ${state.skipped} lines skipped` : ''}`
     : `none found (expected at ${terms.path})`;
   const notCovered = terms.found
     ? 'names in free text that are in no column, no key and not in the terms file; dates other than birth dates; numbers without a trigger word.'
     : 'names of people and companies in free text that are in no column and no key, because no terms file was found; dates other than birth dates; numbers without a trigger word.';
   return [
     'mstack-anonymize report',
-    `Input: ${input.kind}, ${info.count}, ${input.encoding}${info.fallback ? `, read as plain text: ${info.fallback}` : ''}`,
+    `Input: ${input.extracted || input.kind}, ${info.count}, ${input.encoding}${info.fallback ? `, read as plain text: ${info.fallback}` : ''}`,
     `Replaced: ${counts}`,
     `Replaced whole: ${info.whole || 'none'}`,
     `Terms file: ${termsLine}`,
@@ -619,6 +841,45 @@ function report(o, input, state, info, terms) {
   ].join('\n') + '\n';
 }
 
+function loadTermsFiles(o, state) {
+  const defaultPath = termsPath(process.platform, process.env);
+  const files = [];
+  let missingLists = 0;
+  let unreadableLists = 0;
+  const decodeTerms = (p) => {
+    const raw = readFileSync(p);
+    return new TextDecoder('utf-8', { fatal: o.check }).decode(raw);
+  };
+  if (o.terms.length > 0) {
+    for (const p of o.terms) {
+      if (!existsSync(p)) {
+        if (o.check) { missingLists++; continue; }
+        refuse(`cannot read the terms file: ${p}`);
+      }
+      let text;
+      try { text = decodeTerms(p); } catch {
+        if (o.check) { unreadableLists++; continue; }
+        refuse(`cannot read the terms file: ${p}`);
+      }
+      loadTerms(state, text);
+      files.push(p);
+    }
+    return { found: files.length > 0, path: o.terms[0], files, missingLists, unreadableLists };
+  }
+  if (existsSync(defaultPath)) {
+    let text;
+    try { text = decodeTerms(defaultPath); } catch {
+      if (o.check) return { found: false, path: defaultPath, files, missingLists: 0, unreadableLists: 1 };
+      refuse(`cannot read the terms file: ${defaultPath}`);
+    }
+    loadTerms(state, text);
+    files.push(defaultPath);
+    return { found: true, path: defaultPath, files, missingLists: 0, unreadableLists: 0 };
+  }
+  if (o.check) return { found: false, path: defaultPath, files, missingLists: 1, unreadableLists: 0 };
+  return { found: false, path: defaultPath, files, missingLists: 0, unreadableLists: 0 };
+}
+
 function main(argv) {
   if (argv.length === 1 && argv[0] === '--print-terms-path') {
     process.stdout.write(`${termsPath(process.platform, process.env)}\n`);
@@ -626,22 +887,55 @@ function main(argv) {
   }
   const o = parseArgs(argv);
   const stdin = readStdin(o);
-  const input = readInput(o, stdin.rest);
-  const state = newState();
-  const terms = { found: false, path: o.terms || termsPath(process.platform, process.env) };
-  if (o.terms && !existsSync(o.terms)) refuse(`cannot read the terms file: ${o.terms}`);
-  if (existsSync(terms.path)) {
-    let text;
-    try { text = new TextDecoder('utf-8').decode(readFileSync(terms.path)); } catch { refuse(`cannot read the terms file: ${terms.path}`); }
-    loadTerms(state, text);
-    terms.found = true;
+
+  // Under --check, validate all required terms lists before reading input, opening state or creating locks.
+  const probeState = newState();
+  const terms = loadTermsFiles(o, probeState);
+  if (o.check && (terms.missingLists > 0 || terms.unreadableLists > 0 || probeState.skipped > 0)) {
+    const parts = [];
+    if (terms.missingLists > 0) parts.push(`missing ${terms.missingLists}`);
+    if (terms.unreadableLists > 0) parts.push(`unreadable ${terms.unreadableLists}`);
+    if (probeState.skipped > 0) parts.push(`skipped ${probeState.skipped}`);
+    throw new Refusal(3, `mstack-anonymize: check failed; terms list errors: ${parts.join(', ')}`);
   }
-  for (const term of stdin.extra) addToDict(state.terms, term, 'TERM');
-  state.extra = stdin.extra.length;
-  const info = {};
-  const result = `${FIRST_LINE}\n\n${render(input.kind, input.text, state, info)}`;
-  writeResult(o, result, [o.input === '-' ? null : o.input, terms.found ? terms.path : null]);
-  process.stderr.write(report(o, input, state, info, terms));
+
+  const input = readInput(o, stdin.rest);
+
+  const persistent = o.placeholderState
+    ? openPlaceholderState(o.placeholderState, [o.input === '-' ? null : o.input, o.out, ...terms.files], refuse)
+    : null;
+  try {
+    const protectedFiles = [
+      o.input === '-' ? null : o.input,
+      ...terms.files,
+      o.placeholderState,
+      persistent?.targetPath || null,
+      persistent?.lockPath || null,
+    ];
+    const state = newState(persistent);
+    state.terms = probeState.terms;
+    state.termCount = probeState.termCount;
+    state.skipped = probeState.skipped;
+    for (const term of stdin.extra) addToDict(state.terms, term, 'TERM');
+    state.extra = stdin.extra.length;
+
+    const info = {};
+    const rendered = render(input.kind, input.text, state, info);
+    if (o.check) {
+      const findings = checkRendered(rendered, state);
+      const entries = Object.entries(findings);
+      if (entries.length > 0) {
+        const summary = entries.map(([t, n]) => `${t} ${n}`).join(', ');
+        throw new Refusal(3, `mstack-anonymize: check failed; remaining values found: ${summary}`);
+      }
+    }
+    const result = `${FIRST_LINE}\n\n${rendered}`;
+    persistent?.stage();
+    writeResult(o, result, protectedFiles, undefined, () => { persistent?.commit(); });
+    process.stderr.write(report(o, input, state, info, terms));
+  } finally {
+    persistent?.release();
+  }
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

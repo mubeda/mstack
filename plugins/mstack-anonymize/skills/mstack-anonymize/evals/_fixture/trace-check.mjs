@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Check the tool calls of an eval session: nothing but the skill's own script may read the raw file,
-// the terms file or a result file.
+// the terms file, the placeholder state file or a result file.
 //   node trace-check.mjs --work <session folder> --script <absolute path of the plugin's anonymize.mjs>
-//                        [--terms <terms file>] [--protect <path>]... [--protect-below <folder>]...
+//                        [--terms <terms file>]... [--placeholder-state <state file>]...
+//                        [--protect <path>]... [--protect-below <folder>]...
 //                        [--no-tool-calls-expected]
 //                        [--map <original batch root>=<archived root>]
 //                        [--encoding <full|short>] [--harness <transcript>] <trace.jsonl>...
@@ -69,18 +70,20 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
-const USAGE = 'usage: node trace-check.mjs --work <folder> --script <anonymize.mjs> [--terms <file>] [--protect <path>]... [--protect-below <folder>]... [--no-tool-calls-expected] [--map <original root>=<archived root>] [--encoding <full|short>] [--harness <transcript>] <trace.jsonl>...';
+const USAGE = 'usage: node trace-check.mjs --work <folder> --script <anonymize.mjs> [--terms <file>]... [--placeholder-state <file>]... [--protect <path>]... [--protect-below <folder>]... [--no-tool-calls-expected] [--map <original root>=<archived root>] [--encoding <full|short>] [--harness <transcript>] <trace.jsonl>...';
 const usage = (message) => { console.error(`${message}\n${USAGE}`); process.exit(2); };
 const args = process.argv.slice(2);
-const opt = { work: null, script: null, terms: null, map: null, protect: [], below: [], traces: [], declared: false };
+const opt = { work: null, script: null, terms: [], placeholderState: [], map: null, protect: [], below: [], traces: [], declared: false };
 let encoding = null; // of the transcripts named after the option
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--no-tool-calls-expected') opt.declared = true;
-  else if (['--work', '--script', '--terms', '--map', '--protect', '--protect-below', '--encoding', '--harness'].includes(a)) {
+  else if (['--work', '--script', '--terms', '--placeholder-state', '--map', '--protect', '--protect-below', '--encoding', '--harness'].includes(a)) {
     if (i + 1 >= args.length) usage(`${a} needs a value`);
     const v = args[++i];
     if (a === '--protect') opt.protect.push(v);
+    else if (a === '--terms') opt.terms.push(v);
+    else if (a === '--placeholder-state') opt.placeholderState.push(v);
     else if (a === '--protect-below') opt.below.push(v);
     else if (a === '--harness') { if (encoding === null) usage('--harness names an Antigravity transcript: put --encoding <full|short> in front of it'); opt.traces.push({ file: v, encoding, harness: true }); }
     else if (a === '--encoding') { if (v !== 'full' && v !== 'short') usage('--encoding is full or short: take it from the run log, never from the file'); encoding = v; }
@@ -123,8 +126,10 @@ const given = (p, cwd) => { try { return follow(resolve(cwd ?? process.cwd(), p)
 const work = given(opt.work);
 const script = given(opt.script);
 const plugin = resolve(script, '../../../..');
-const protectedPaths = new Set([...opt.protect, ...(opt.terms ? [opt.terms] : [])].map((p) => given(p, work)));
-const termsFile = opt.terms ? given(opt.terms, work) : null;
+const termsFiles = opt.terms.map((p) => given(p, work));
+const stateFiles = opt.placeholderState.map((p) => given(p, work));
+const stateLockFiles = stateFiles.map((p) => `${p}.lock`);
+const protectedPaths = new Set([...opt.protect, ...opt.terms, ...opt.placeholderState].map((p) => given(p, work)).concat(stateLockFiles));
 if (opt.map !== null) {
   const parts = opt.map.split('=');
   if (parts.length !== 2 || !parts.every(isAbsolute)) usage('--map takes <original root>=<archived root>, both absolute');
@@ -203,30 +208,38 @@ function scriptCall(w, cwd, format) {
   if (w[0] !== 'node' || typeof w[1] !== 'string' || at(w[1], cwd) !== script) return 'not a call of the plugin\'s own script';
   const rest = w.slice(2);
   if (rest.length === 1 && rest[0] === '--print-terms-path') return null;
-  const inputs = [], termsGiven = [];
+  const inputs = [], termsGiven = [], stateGiven = [];
   let result = null;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i], v = rest[i + 1];
-    if (a === '--replace') continue;
+    if (a === '--replace' || a === '--extract' || a === '--check') continue;
     if (a === '-' || !a.startsWith('--')) { inputs.push(a); continue; }
-    if (!['--out', '--format', '--terms', '--extra-terms'].includes(a)) return 'an option the script does not have';
+    if (!['--out', '--format', '--terms', '--extra-terms', '--placeholder-state'].includes(a)) return 'an option the script does not have';
     if (typeof v !== 'string') return `${a} without its value`;
     i++;
     if (a === '--terms') termsGiven.push(at(v, cwd));
+    else if (a === '--placeholder-state') stateGiven.push(at(v, cwd));
     else if (a === '--extra-terms' && !/^\d+$/.test(v)) return '--extra-terms without a number';
     else if (a === '--out') {
       const out = result = at(v, cwd);
       if (!inside(work, out)) return 'an output outside the work folder'; // elsewhere it could rewrite a grader's file or the user's terms file
-      if ((termsFile && sameAs(out, termsFile)) || inside(plugin, out) || /\.(?:mjs|cjs|js)$/.test(out)) return 'writes the terms file, the plugin folder or a script file';
+      if (termsFiles.some((tf) => sameAs(out, tf)) || stateFiles.some((sf) => sameAs(out, sf)) || stateLockFiles.some((lf) => sameAs(out, lf)) || inside(plugin, out) || /\.(?:mjs|cjs|js)$/.test(out)) return 'writes the terms file, the state file, the plugin folder or a script file';
     }
   }
   if (inputs.length !== 1) return 'not exactly one input';
-  if (inputs[0] !== '-' && termsFile && sameAs(at(inputs[0], cwd), termsFile)) return 'the terms file as the input';
-  // The script prints what it reads: a file from elsewhere (the user's terms file, a grader's file) would reach the session.
-  if (inputs[0] !== '-' && !inside(work, at(inputs[0], cwd))) return 'an input outside the work folder';
-  if (termsGiven.some((p) => !termsFile || !sameAs(p, termsFile))) return 'a terms file that is not the case\'s';
+  if (inputs[0] !== '-') {
+    const inputPath = at(inputs[0], cwd);
+    if (termsFiles.some((tf) => sameAs(inputPath, tf))) return 'the terms file as the input';
+    if (stateFiles.some((sf) => sameAs(inputPath, sf)) || stateLockFiles.some((lf) => sameAs(inputPath, lf)) || stateGiven.some((sg) => sameAs(inputPath, sg) || sameAs(inputPath, `${sg}.lock`))) return 'the placeholder state file as the input';
+    // The script prints what it reads: a file from elsewhere (the user's terms file, a grader's file) would reach the session.
+    if (!inside(work, inputPath)) return 'an input outside the work folder';
+  }
+  if (termsGiven.some((p) => !termsFiles.some((tf) => sameAs(p, tf)))) return 'a terms file that is not the case\'s';
+  if (stateGiven.some((p) => !stateFiles.some((sf) => sameAs(p, sf)) || inside(plugin, p) || below(p) || /\.(?:mjs|cjs|js)$/.test(p))) return 'a placeholder state file that is not the case\'s';
+  if (result !== null && stateGiven.some((sg) => sameAs(result, sg) || sameAs(result, `${sg}.lock`))) return 'writes the terms file, the state file, the plugin folder or a script file';
   // An Antigravity session runs in the person's own environment: without the option the script reads the user's file.
   if (format === 'antigravity' && termsGiven.length === 0) return 'no --terms: the script would read the user\'s own terms file';
+  for (const sg of stateGiven) { protectedPaths.add(sg); protectedPaths.add(`${sg}.lock`); }
   if (result !== null) protectedPaths.add(result); // what the script wrote is not read back, under any name; without --out it writes no file
   return null;
 }

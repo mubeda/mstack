@@ -4,7 +4,7 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.21.17"
+    "version": "0.21.18"
   },
   "plugins": [
     {
@@ -139,7 +139,7 @@
     },
     {
       "name": "mstack-find-skills",
-      "version": "0.2.15",
+      "version": "0.2.16",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-find-skills"
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.33",
+      "version": "0.1.34",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -295,7 +295,7 @@
     },
     {
       "name": "mstack-anonymize",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-anonymize"

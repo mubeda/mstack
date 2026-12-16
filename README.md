@@ -62,7 +62,7 @@ The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack)
 | [`mstack-epic`](./plugins/mstack-epic) | Detail one epic into scope, plain acceptance statements, fixed limits and open questions for `mstack-write-specs` (also works in desktop apps, untested). |
 | [`mstack-evidence`](./plugins/mstack-evidence) | Turn customer feedback (tickets, interviews, surveys) into script-verified problem counts and exact quotes without sending data to another vendor. |
 | [`mstack-decisions`](./plugins/mstack-decisions) | Extract decisions, deciders, open points and action items from meeting notes or transcripts with script-verified quotes and no cross-vendor sharing. |
-| [`mstack-anonymize`](./plugins/mstack-anonymize) | Replace identifying values (emails, IPs, names, credentials, custom terms) locally with a Node.js script before sharing files or text with a model or other people. |
+| [`mstack-anonymize`](./plugins/mstack-anonymize) | Replace identifying values (emails, IPs, names, mentions, hosts, phones, credentials, custom terms) locally with a Node.js script before sharing files or text with a model or other people, with opt-in local PDF/image text extraction (`--extract`), deterministic post-check (`--check`), repeatable `--terms`, and cross-run HMAC placeholder state (`--placeholder-state`). No framework benefit was measured for these options. |
 
 ### Helpers the skills call
 
