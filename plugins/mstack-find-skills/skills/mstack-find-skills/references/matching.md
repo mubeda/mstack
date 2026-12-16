@@ -33,7 +33,7 @@ When a skill from the mstack marketplace fits the work, list it before any other
 | A job handed to mstack as a whole, with no skill named | `mstack-auto` |
 | A question to answer from the web, forums or official documentation, or a package's documentation, changes and known fixes | `mstack-research` |
 | A known problem, change or deferred follow-up to write up as one tracker issue | `mstack-write-issue` |
-| A file or a text whose personal, customer or company identifiers are to be replaced before it goes to a model or to other people | `mstack-anonymize` |
+| A file, ticket or attachment (including opt-in local text extraction from PDFs and images) or a text whose personal, customer or company identifiers are to be replaced before it goes to a model or to other people, including deterministic post-check or cross-run placeholder state | `mstack-anonymize` |
 | A web page, screen, component, form, modern web platform feature (Baseline HTML/CSS/JS, client web security, Passkeys, PWA, Built-in AI, WebMCP, Wasm) or Manifest V3 Chrome extension to build, restyle or review | `mstack-web-ui` |
 | Resolving Git merge, rebase, cherry-pick, stash-pop, or staged conflict markers | `mstack-resolve-merge-conflicts` |
 | Reframing or sharpening a rough user prompt before sending it to an AI | `mstack-sharpen-prompt` |
