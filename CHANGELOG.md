@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.21.20 — 2026-12-17
+
+### Regression tests for ready-work selection and JSON parsing
+
+- Check UTF-8 byte limits for strings, buffers and typed arrays, including views into larger buffers.
+- Verify that sibling containers share the same nesting depth and that deeper containers respect the configured limit.
+- Check that the 256-character write-path limit includes separators.
+- Distinguish an active task that exactly fills the budget from a reservation that exceeds it or causes arithmetic overflow.
+
+This release adds ten tests to the offline quality suite. Installed skills, runtime behavior and defaults are unchanged. No migration is required.
+
+[Compare v0.21.19 with v0.21.20](https://github.com/mubeda/mstack/compare/v0.21.19...v0.21.20)
+
 ## v0.21.19 — 2026-12-17
 
 ### Offline quality and benchmark tools
