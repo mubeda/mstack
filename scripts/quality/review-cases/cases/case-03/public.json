@@ -1,0 +1,12 @@
+{
+  "caseId": "case-03",
+  "title": "Source attribution, explicit key deletion, and nested redaction in config loader",
+  "summary": "Extend the layered configuration loader to record per-leaf source attribution, support explicit null key deletion when allowDelete is enabled, and redact sensitive keys including nested objects without mutating the live configuration.",
+  "contract": [
+    "mergeLayers(layers, { allowDelete }) deep-merges plain objects in order while replacing arrays and ignoring prototype-polluting keys (__proto__, constructor, prototype).",
+    "When allowDelete is true, setting a key to null deletes that key from the merged result and clears any prior source attribution entries under that path.",
+    "Falsy scalar values (0, false, empty string) override earlier layers and keep their source attribution.",
+    "redactConfig(config, sensitiveKeys) returns a fresh diagnostic copy with every key or dotted path matching sensitiveKeys (case-insensitive) replaced by '[REDACTED]' without mutating config.",
+    "loadConfig({ layers, sensitiveKeys, allowDelete }) returns { config, diagnostic, sources } where mutating diagnostic does not affect config."
+  ]
+}

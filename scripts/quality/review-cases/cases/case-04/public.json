@@ -1,0 +1,12 @@
+{
+  "caseId": "case-04",
+  "title": "Multi-warehouse split allocation and lazy expiry in checkout reservations",
+  "summary": "Extend the inventory and checkout service to split reservations across multiple warehouses in priority order and automatically expire timed-out reservations before holds and commits.",
+  "contract": [
+    "hold(orderId, items, ttlMs) accepts items with positive integer qty and is atomic across all requested items and warehouses: if any item lacks total available stock, no stock remains reserved in any warehouse.",
+    "Available stock for a warehouse SKU equals onHand - reserved.",
+    "A reservation with expiresAt is expired whenever now() >= expiresAt.",
+    "commit(reservationId) fails with { ok: false, reason: 'expired' } if the reservation is expired and ensures its reserved stock is released back to inventory exactly once.",
+    "release(reservationId) releases an active reservation's stock and transitions its status to 'released'."
+  ]
+}

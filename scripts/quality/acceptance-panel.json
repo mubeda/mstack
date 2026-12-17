@@ -1,0 +1,713 @@
+{
+  "version": 1,
+  "study": "11C",
+  "provenance": {
+    "sharedAuthorship": true,
+    "limitation": "Contracts, frozen original checks, control and complementary extensions, and injected faults were authored in one development context; treat results as an internal controlled study rather than independent field evidence.",
+    "authoringOrder": [
+      "1. Define public cross-component contracts and invariants for two new tasks (quota-ledger, release-gate).",
+      "2. Freeze 3 original core nominal checks per task from the public contracts.",
+      "3. Derive 3 control extension checks per task (ordinary contract-clause policy) and 3 complementary extension checks per task (uncovered boundary and cross-component interaction policy) from public contracts alone.",
+      "4. Compute and freeze SHA-256 seals over contracts and all check selections before authoring faults.",
+      "5. Author and inject 12 distinct executable critical faults (6 per task) after sealing selections."
+    ],
+    "selectionPolicies": {
+      "original": "Select 3 core nominal checks per task from the public contract: primary end-to-end flow, secondary valid mode, and one basic entrypoint validation rejection.",
+      "control": "Ordinary contract-clause extension: read public contract clauses in document order, skip clauses already covered by original, and add 3 direct single-clause nominal or validation checks per task in the same style.",
+      "complementary": "Uncovered boundary and cross-component interaction extension: inventory exact limits, numeric ordering, cumulative caps, digest binding, and cross-component state transitions absent from original, and add 3 single-scenario checks per task."
+    }
+  },
+  "seals": {
+    "contractsDigest": "633004566b8b2862f46d151d759f44fb46ea18800393d6cadefb98fb8643c316",
+    "originalDigest": "723d291ab78f61d3d28be15591b142140d0fb47d8cae347fcd6cc890e4cf3ae3",
+    "controlExtensionDigest": "1600322a42619acc731b81f63321d00c9d59d9a2941229dfb6debf2c7239a670",
+    "complementaryExtensionDigest": "12cc4a81dcb73dbed08724eaaa4e850d678f6f009033573e2757cb3d2a9ec6fa",
+    "selectionBundleDigest": "fa64ed734f66c18136f94e058b3084baabc3a292674507d728e7207cd03fbdb3"
+  },
+  "tasks": [
+    {
+      "id": "quota-ledger",
+      "title": "Cross-component tenant quota, settlement, and audit engine",
+      "components": [
+        "QuoteEngine",
+        "QuotaWallet",
+        "SettlementCoordinator"
+      ],
+      "contract": {
+        "entrypoint": "executeQuotaPlan({ limit, steps }) -> { lastResult, state }",
+        "clauses": [
+          "QuoteEngine validates safe nonnegative integer rawUnits, tier in {standard: 1x, priority: 2x}, and integer discountPct in 0..50; net = gross - floor(gross * discountPct / 100).",
+          "QuotaWallet reserves holdId if holdId is unused (else DUPLICATE_HOLD) and net <= available (else INSUFFICIENT_QUOTA), where available = limit - reserved - settled.",
+          "QuotaWallet commits an unsettled hold by moving amount from reserved to settled and appending a positive delta to AuditLog.",
+          "QuotaWallet refunds a positive integer amount only on a settled hold (else NOT_SETTLED) when hold.refunded + amount <= hold.amount (else OVER_REFUND), decrementing settled, releasing available capacity, and appending a negative delta to AuditLog.",
+          "Failed commands are atomic across QuotaWallet and AuditLog, and auditNetSettled always equals settled."
+        ]
+      },
+      "suites": {
+        "original": [
+          {
+            "id": "QL-ORIG-1",
+            "focus": "nominal-standard-reserve-commit",
+            "input": {
+              "limit": 100,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 40, "tier": "standard", "discountPct": 0 },
+                { "op": "commit", "holdId": "h1" }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "amount": 40 },
+              "state": { "limit": 100, "reserved": 0, "settled": 40, "available": 60, "auditNetSettled": 40, "auditCount": 1 }
+            }
+          },
+          {
+            "id": "QL-ORIG-2",
+            "focus": "nominal-priority-discount-full-refund",
+            "input": {
+              "limit": 100,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 20, "tier": "priority", "discountPct": 25 },
+                { "op": "commit", "holdId": "h1" },
+                { "op": "refund", "holdId": "h1", "amount": 30 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "amount": 30 },
+              "state": { "limit": 100, "reserved": 0, "settled": 0, "available": 100, "auditNetSettled": 0, "auditCount": 2 }
+            }
+          },
+          {
+            "id": "QL-ORIG-3",
+            "focus": "nominal-insufficient-quota-rejection",
+            "input": {
+              "limit": 50,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 60, "tier": "standard", "discountPct": 0 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "INSUFFICIENT_QUOTA" },
+              "state": { "limit": 50, "reserved": 0, "settled": 0, "available": 50, "auditNetSettled": 0, "auditCount": 0 }
+            }
+          }
+        ],
+        "controlExtension": [
+          {
+            "id": "QL-CTRL-1",
+            "focus": "clause-invalid-discount-above-max",
+            "input": {
+              "limit": 100,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 10, "tier": "standard", "discountPct": 60 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "INVALID_INPUT" },
+              "state": { "limit": 100, "reserved": 0, "settled": 0, "available": 100, "auditNetSettled": 0, "auditCount": 0 }
+            }
+          },
+          {
+            "id": "QL-CTRL-2",
+            "focus": "clause-duplicate-hold-rejected",
+            "input": {
+              "limit": 100,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 20, "tier": "standard", "discountPct": 0 },
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 10, "tier": "standard", "discountPct": 0 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "DUPLICATE_HOLD" },
+              "state": { "limit": 100, "reserved": 20, "settled": 0, "available": 80, "auditNetSettled": 0, "auditCount": 0 }
+            }
+          },
+          {
+            "id": "QL-CTRL-3",
+            "focus": "clause-refund-unsettled-hold-rejected",
+            "input": {
+              "limit": 100,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 20, "tier": "standard", "discountPct": 0 },
+                { "op": "refund", "holdId": "h1", "amount": 10 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "NOT_SETTLED" },
+              "state": { "limit": 100, "reserved": 20, "settled": 0, "available": 80, "auditNetSettled": 0, "auditCount": 0 }
+            }
+          }
+        ],
+        "complementaryExtension": [
+          {
+            "id": "QL-COMP-1",
+            "focus": "boundary-floor-discount-hits-exact-limit",
+            "input": {
+              "limit": 10,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 7, "tier": "priority", "discountPct": 33 },
+                { "op": "commit", "holdId": "h1" }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "amount": 10 },
+              "state": { "limit": 10, "reserved": 0, "settled": 10, "available": 0, "auditNetSettled": 10, "auditCount": 1 }
+            }
+          },
+          {
+            "id": "QL-COMP-2",
+            "focus": "interaction-partial-refund-releases-capacity-for-next-reserve",
+            "input": {
+              "limit": 50,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 40, "tier": "standard", "discountPct": 0 },
+                { "op": "commit", "holdId": "h1" },
+                { "op": "refund", "holdId": "h1", "amount": 15 },
+                { "op": "reserveQuote", "holdId": "h2", "rawUnits": 25, "tier": "standard", "discountPct": 0 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "amount": 25 },
+              "state": { "limit": 50, "reserved": 25, "settled": 25, "available": 0, "auditNetSettled": 25, "auditCount": 2 }
+            }
+          },
+          {
+            "id": "QL-COMP-3",
+            "focus": "boundary-cumulative-partial-refund-cap-and-atomic-audit",
+            "input": {
+              "limit": 50,
+              "steps": [
+                { "op": "reserveQuote", "holdId": "h1", "rawUnits": 30, "tier": "standard", "discountPct": 0 },
+                { "op": "commit", "holdId": "h1" },
+                { "op": "refund", "holdId": "h1", "amount": 20 },
+                { "op": "refund", "holdId": "h1", "amount": 15 }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "OVER_REFUND" },
+              "state": { "limit": 50, "reserved": 0, "settled": 10, "available": 40, "auditNetSettled": 10, "auditCount": 2 }
+            }
+          }
+        ]
+      },
+      "faults": [
+        {
+          "id": "QL-F1",
+          "critical": true,
+          "component": "QuoteEngine",
+          "faultKey": "missing_priority_multiplier",
+          "summary": "QuoteEngine applies 1x instead of 2x multiplier for priority tier quotes."
+        },
+        {
+          "id": "QL-F2",
+          "critical": true,
+          "component": "QuotaWallet",
+          "faultKey": "duplicate_hold_overwrites",
+          "summary": "QuotaWallet overwrites an existing holdId instead of rejecting with DUPLICATE_HOLD."
+        },
+        {
+          "id": "QL-F3",
+          "critical": true,
+          "component": "QuotaWallet",
+          "faultKey": "refund_unsettled_hold",
+          "summary": "QuotaWallet allows refunding an uncommitted hold instead of rejecting with NOT_SETTLED."
+        },
+        {
+          "id": "QL-F4",
+          "critical": true,
+          "component": "QuotaWallet",
+          "faultKey": "exact_limit_off_by_one",
+          "summary": "QuotaWallet rejects reservations when net equals available (uses >= instead of >)."
+        },
+        {
+          "id": "QL-F5",
+          "critical": true,
+          "component": "QuotaWallet",
+          "faultKey": "cumulative_over_refund",
+          "summary": "QuotaWallet compares single refund amount against hold.amount instead of cumulative hold.refunded + amount."
+        },
+        {
+          "id": "QL-F6",
+          "critical": true,
+          "component": "SettlementCoordinator",
+          "faultKey": "partial_refund_leaks_capacity",
+          "summary": "Partial refund appends negative audit entry and updates hold.refunded without decrementing wallet settled balance."
+        }
+      ]
+    },
+    {
+      "id": "release-gate",
+      "title": "Cross-component artifact promotion and rollback gate",
+      "components": [
+        "ManifestValidator",
+        "EnvironmentStore",
+        "ReleaseCoordinator"
+      ],
+      "contract": {
+        "entrypoint": "executeReleasePlan({ steps }) -> { lastResult, state }",
+        "clauses": [
+          "ManifestValidator validates non-empty artifactId and author, canonical numeric major.minor.patch semver, 64 lowercase hex sha256, and approval roles in {dev, sec} (else INVALID_MANIFEST).",
+          "Staging requires at least 1 unique reviewer; prod requires at least 2 unique reviewers with at least 1 sec role (else INSUFFICIENT_APPROVALS) and forbids author self-approval (SELF_APPROVAL).",
+          "EnvironmentStore rejects promotions when the target environment is frozen (ENV_FROZEN) or when version is not strictly greater than active version by numeric semver comparison (VERSION_REGRESSION).",
+          "Promoting to prod requires the exact same (artifactId, version, sha256) in staging history (else UNVERIFIED_IN_STAGING).",
+          "Rollback restores the immediately preceding deployment in history even when the environment is frozen (or fails with NO_ROLLBACK_TARGET if fewer than 2 entries exist); failed actions never mutate state or event log."
+        ]
+      },
+      "suites": {
+        "original": [
+          {
+            "id": "RG-ORIG-1",
+            "focus": "nominal-staging-promotion",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "version": "1.0.0" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": null,
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 1
+              }
+            }
+          },
+          {
+            "id": "RG-ORIG-2",
+            "focus": "nominal-staging-to-prod-promotion",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "prod",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [
+                      { "reviewer": "dev2", "role": "dev" },
+                      { "reviewer": "sec1", "role": "sec" }
+                    ]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "version": "1.0.0" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 2
+              }
+            }
+          },
+          {
+            "id": "RG-ORIG-3",
+            "focus": "nominal-invalid-manifest-sha256-rejected",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "short",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "INVALID_MANIFEST" },
+              "state": {
+                "stagingActive": null,
+                "prodActive": null,
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 0
+              }
+            }
+          }
+        ],
+        "controlExtension": [
+          {
+            "id": "RG-CTRL-1",
+            "focus": "clause-prod-requires-sec-role",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "prod",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [
+                      { "reviewer": "dev2", "role": "dev" },
+                      { "reviewer": "dev3", "role": "dev" }
+                    ]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "INSUFFICIENT_APPROVALS" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": null,
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 1
+              }
+            }
+          },
+          {
+            "id": "RG-CTRL-2",
+            "focus": "clause-staging-version-regression-rejected",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.2.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.1.0",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "VERSION_REGRESSION" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.2.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": null,
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 1
+              }
+            }
+          },
+          {
+            "id": "RG-CTRL-3",
+            "focus": "clause-frozen-env-blocks-promote",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                { "op": "freeze", "env": "staging" },
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.1.0",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "ENV_FROZEN" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": null,
+                "stagingFrozen": true,
+                "prodFrozen": false,
+                "eventCount": 2
+              }
+            }
+          }
+        ],
+        "complementaryExtension": [
+          {
+            "id": "RG-COMP-1",
+            "focus": "interaction-prod-rejects-staging-sha256-mismatch",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "prod",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "author": "dev1",
+                    "approvals": [
+                      { "reviewer": "dev2", "role": "dev" },
+                      { "reviewer": "sec1", "role": "sec" }
+                    ]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": false, "code": "UNVERIFIED_IN_STAGING" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": null,
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 1
+              }
+            }
+          },
+          {
+            "id": "RG-COMP-2",
+            "focus": "boundary-multidigit-semver-staging-to-prod",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.9.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.10.0",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "prod",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.10.0",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "author": "dev1",
+                    "approvals": [
+                      { "reviewer": "dev2", "role": "dev" },
+                      { "reviewer": "sec1", "role": "sec" }
+                    ]
+                  }
+                }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "version": "1.10.0" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.10.0",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                },
+                "prodActive": {
+                  "artifactId": "app",
+                  "version": "1.10.0",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                },
+                "stagingFrozen": false,
+                "prodFrozen": false,
+                "eventCount": 3
+              }
+            }
+          },
+          {
+            "id": "RG-COMP-3",
+            "focus": "interaction-emergency-rollback-permitted-while-frozen",
+            "input": {
+              "steps": [
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.0.0",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                {
+                  "op": "promote",
+                  "env": "staging",
+                  "bundle": {
+                    "artifactId": "app",
+                    "version": "1.1.0",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "author": "dev1",
+                    "approvals": [{ "reviewer": "dev2", "role": "dev" }]
+                  }
+                },
+                { "op": "freeze", "env": "staging" },
+                { "op": "rollback", "env": "staging" }
+              ]
+            },
+            "expected": {
+              "lastResult": { "ok": true, "code": "OK", "version": "1.0.0" },
+              "state": {
+                "stagingActive": {
+                  "artifactId": "app",
+                  "version": "1.0.0",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "prodActive": null,
+                "stagingFrozen": true,
+                "prodFrozen": false,
+                "eventCount": 4
+              }
+            }
+          }
+        ]
+      },
+      "faults": [
+        {
+          "id": "RG-F1",
+          "critical": true,
+          "component": "ManifestValidator",
+          "faultKey": "bad_sha256_accepted",
+          "summary": "ManifestValidator skips 64-hex sha256 validation and accepts malformed digests."
+        },
+        {
+          "id": "RG-F2",
+          "critical": true,
+          "component": "ManifestValidator",
+          "faultKey": "prod_ignores_sec_role",
+          "summary": "ManifestValidator checks only 2 unique reviewers for prod and omits the mandatory sec role check."
+        },
+        {
+          "id": "RG-F3",
+          "critical": true,
+          "component": "EnvironmentStore",
+          "faultKey": "prod_checks_version_not_digest",
+          "summary": "EnvironmentStore matches staging history by artifactId and version only, ignoring sha256 mismatch."
+        },
+        {
+          "id": "RG-F4",
+          "critical": true,
+          "component": "EnvironmentStore",
+          "faultKey": "lexicographic_semver_compare",
+          "summary": "EnvironmentStore compares semver strings lexicographically so 1.10.0 sorts below 1.9.0."
+        },
+        {
+          "id": "RG-F5",
+          "critical": true,
+          "component": "ReleaseCoordinator",
+          "faultKey": "freeze_blocks_emergency_rollback",
+          "summary": "ReleaseCoordinator blocks rollback when the environment is frozen."
+        },
+        {
+          "id": "RG-F6",
+          "critical": true,
+          "component": "ManifestValidator",
+          "faultKey": "prod_allows_self_approval",
+          "summary": "ManifestValidator permits the bundle author to serve as an approver for prod promotions."
+        }
+      ]
+    }
+  ]
+}

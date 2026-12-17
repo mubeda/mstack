@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "study": "11B",
+  "description": "Fresh multi-component maintenance requests comparing shipped lesson retrieval against the frozen 10D identifier candidate.",
+  "storeKey": "11b000000000000000000000000000aa",
+  "defaults": {
+    "caller": "build",
+    "size": "standard",
+    "verifiedOn": "2026-06-15",
+    "applicability": [
+      "build",
+      "diagnose",
+      "plan",
+      "review"
+    ]
+  },
+  "lessons": [
+    {
+      "id": "11b00000000000000000000000000001",
+      "category": "diagnosis",
+      "problem": "Gateway drops session_ttl during failover.",
+      "cause": "Standby nodes initialized duration to zero before syncing state.",
+      "prevention": "Load session_ttl from replicated config before accepting requests."
+    },
+    {
+      "id": "11b00000000000000000000000000002",
+      "category": "diagnosis",
+      "problem": "Runner ignores grace-period on shutdown.",
+      "cause": "Signal forwarding terminated child workers immediately.",
+      "prevention": "Wait for grace-period before sending force termination signals."
+    },
+    {
+      "id": "11b00000000000000000000000000003",
+      "category": "diagnosis",
+      "problem": "Collector truncates flush_window on burst.",
+      "cause": "Buffer timer reset whenever a batch filled early.",
+      "prevention": "Preserve the configured flush_window across burst intervals."
+    },
+    {
+      "id": "11b00000000000000000000000000004",
+      "category": "finding",
+      "problem": "Mailer overrides bounce_limit per tenant.",
+      "cause": "Global defaults shadowed tenant threshold overrides.",
+      "prevention": "Merge tenant bounce_limit after loading global defaults."
+    },
+    {
+      "id": "11b00000000000000000000000000005",
+      "category": "correction",
+      "problem": "Ledger rounds tax_rate before subtotal.",
+      "cause": "Early rounding introduced drift across line items.",
+      "prevention": "Apply tax_rate once after summing every line item."
+    },
+    {
+      "id": "11b00000000000000000000000000006",
+      "category": "diagnosis",
+      "problem": "Indexer skips posting_list on reopen.",
+      "cause": "Segment metadata omitted freshly flushed blocks.",
+      "prevention": "Verify posting_list pointers after reopening index segments."
+    },
+    {
+      "id": "11b00000000000000000000000000007",
+      "category": "diagnosis",
+      "problem": "Watcher leaks inode_watch after rename.",
+      "cause": "Old descriptors stayed open when files rotated.",
+      "prevention": "Release stale inode_watch handles on rename events."
+    },
+    {
+      "id": "11b00000000000000000000000000008",
+      "category": "finding",
+      "problem": "Bundler rewrites source_map under symlinks.",
+      "cause": "Relative paths resolved against the link instead of target.",
+      "prevention": "Resolve canonical paths before emitting source_map entries."
+    },
+    {
+      "id": "11b00000000000000000000000000009",
+      "category": "diagnosis",
+      "problem": "Gateway rejects tls_cert_chain during reload.",
+      "cause": "Intermediate certificates were dropped on hot swap.",
+      "prevention": "Validate the full tls_cert_chain before swapping sockets."
+    },
+    {
+      "id": "11b0000000000000000000000000000a",
+      "category": "diagnosis",
+      "problem": "Broker stalls dead_letter_topic after rebalance.",
+      "cause": "Partition assignment skipped fallback topics.",
+      "prevention": "Bind dead_letter_topic consumers during every rebalance."
+    },
+    {
+      "id": "11b0000000000000000000000000000b",
+      "category": "diagnosis",
+      "problem": "Proxy resets idle_timeout when upstream stalls.",
+      "cause": "Keepalive probes refreshed expired backend sockets.",
+      "prevention": "Enforce idle_timeout independently of keepalive probes."
+    },
+    {
+      "id": "11b0000000000000000000000000000c",
+      "category": "diagnosis",
+      "problem": "Proxy clears idle-timeout during graceful drain.",
+      "cause": "Drain handlers zeroed socket deadlines too early.",
+      "prevention": "Keep idle-timeout active until inflight requests finish."
+    },
+    {
+      "id": "11b0000000000000000000000000000d",
+      "category": "finding",
+      "problem": "Compactor ignores chunk_size on cold tier.",
+      "cause": "Storage writer fell back to fixed block spans.",
+      "prevention": "Pass chunk_size explicitly to cold tier writers."
+    },
+    {
+      "id": "11b0000000000000000000000000000e",
+      "category": "finding",
+      "problem": "Collector splits chunk_size during export.",
+      "cause": "Telemetry exporter sliced payloads below minimum bounds.",
+      "prevention": "Honor configured chunk_size in telemetry export batches."
+    },
+    {
+      "id": "11b0000000000000000000000000000f",
+      "category": "diagnosis",
+      "problem": "Migrator drops lock_timeout on replica.",
+      "cause": "Session options vanished after connection pooling.",
+      "prevention": "Reapply lock_timeout after acquiring pooled connections."
+    },
+    {
+      "id": "11b00000000000000000000000000010",
+      "category": "finding",
+      "problem": "Migrator checks lock timeout during alter.",
+      "cause": "Schema guards skipped wait validation on empty tables.",
+      "prevention": "Enforce lock timeout checks before running alter statements."
+    },
+    {
+      "id": "11b00000000000000000000000000011",
+      "category": "diagnosis",
+      "problem": "Compactor rotates wal_segment before shard_lease.",
+      "cause": "Lease renewal raced with segment archival.",
+      "prevention": "Renew shard_lease before rotating any wal_segment."
+    },
+    {
+      "id": "11b00000000000000000000000000012",
+      "category": "finding",
+      "problem": "Broker parses db_url with custom port.",
+      "cause": "Short prefix skipped host validation.",
+      "prevention": "Validate db_url host and port separately."
+    },
+    {
+      "id": "11b00000000000000000000000000013",
+      "category": "finding",
+      "problem": "Watcher calls set_owner during sync.",
+      "cause": "Generic verbs collided with permission helpers.",
+      "prevention": "Verify directory ownership before calling set_owner."
+    },
+    {
+      "id": "11b00000000000000000000000000014",
+      "category": "diagnosis",
+      "problem": "Indexer rebuilds stem_table after locale switch.",
+      "cause": "Language tables remained bound to old locale.",
+      "prevention": "Clear stem_table whenever locale configuration changes."
+    },
+    {
+      "id": "11b00000000000000000000000000015",
+      "category": "finding",
+      "problem": "Runner validates port_bind and bind_port.",
+      "cause": "Swapped naming conventions caused listener startup failures.",
+      "prevention": "Normalize listener flags before validating port_bind and bind_port."
+    }
+  ],
+  "queries": [
+    {
+      "id": "P01",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Gateway loses sessionttl when syncing standby state",
+      "terms": ["gateway", "sessionttl", "standby"],
+      "expected": ["11b00000000000000000000000000001"]
+    },
+    {
+      "id": "P02",
+      "class": "positive",
+      "category": "compound-hyphen",
+      "request": "Runner ignores graceperiod when forwarding termination signal",
+      "terms": ["graceperiod", "runner", "signal"],
+      "expected": ["11b00000000000000000000000000002"]
+    },
+    {
+      "id": "P03",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Collector resets flushwindow when buffer fills early",
+      "terms": ["buffer", "collector", "flushwindow"],
+      "expected": ["11b00000000000000000000000000003"]
+    },
+    {
+      "id": "P04",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Mailer drops bouncelimit under global defaults",
+      "terms": ["bouncelimit", "defaults", "mailer"],
+      "expected": ["11b00000000000000000000000000004"]
+    },
+    {
+      "id": "P05",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Ledger taxrate rounding drift across line items",
+      "terms": ["drift", "ledger", "taxrate"],
+      "expected": ["11b00000000000000000000000000005"]
+    },
+    {
+      "id": "P06",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Indexer misses postinglist after segment flush",
+      "terms": ["indexer", "postinglist", "segment"],
+      "expected": ["11b00000000000000000000000000006"]
+    },
+    {
+      "id": "P07",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Watcher keeps stale inodewatch descriptors after rotation",
+      "terms": ["descriptors", "inodewatch", "watcher"],
+      "expected": ["11b00000000000000000000000000007"]
+    },
+    {
+      "id": "P08",
+      "class": "positive",
+      "category": "compound-underscore",
+      "request": "Bundler emits wrong sourcemap for relative target paths",
+      "terms": ["bundler", "relative", "sourcemap"],
+      "expected": ["11b00000000000000000000000000008"]
+    },
+    {
+      "id": "P09",
+      "class": "positive",
+      "category": "baseline-space-separated",
+      "request": "Indexer rebuilds stem table after locale switch",
+      "terms": ["indexer", "locale", "stem", "table"],
+      "expected": ["11b00000000000000000000000000014"]
+    },
+    {
+      "id": "P10",
+      "class": "positive",
+      "category": "baseline-multi-lesson",
+      "request": "Proxy idle timeout handling across upstream and drain",
+      "terms": ["idle", "proxy", "timeout"],
+      "expected": [
+        "11b0000000000000000000000000000b",
+        "11b0000000000000000000000000000c"
+      ]
+    },
+    {
+      "id": "P11",
+      "class": "positive",
+      "category": "multiword-compound",
+      "request": "Gateway rejects tlscertchain during hot swap",
+      "terms": ["gateway", "swap", "tlscertchain"],
+      "expected": ["11b00000000000000000000000000009"]
+    },
+    {
+      "id": "P12",
+      "class": "positive",
+      "category": "domain-collision-positive",
+      "request": "Compactor ignores chunksize in storage writer",
+      "terms": ["chunksize", "compactor", "writer"],
+      "expected": ["11b0000000000000000000000000000d"]
+    },
+    {
+      "id": "P13",
+      "class": "positive",
+      "category": "multiword-compound",
+      "request": "Broker stalls deadlettertopic on fallback assignment",
+      "terms": ["broker", "deadlettertopic", "fallback"],
+      "expected": ["11b0000000000000000000000000000a"]
+    },
+    {
+      "id": "A01",
+      "class": "ambiguous",
+      "category": "competing-spelling",
+      "request": "Check proxy idletimeout behavior",
+      "terms": ["check", "idletimeout", "proxy"],
+      "expected": []
+    },
+    {
+      "id": "A02",
+      "class": "ambiguous",
+      "category": "competing-spelling-symptom",
+      "request": "Proxy idletimeout issue with backend socket handling",
+      "terms": ["idletimeout", "proxy", "socket"],
+      "expected": []
+    },
+    {
+      "id": "A03",
+      "class": "ambiguous",
+      "category": "competing-components",
+      "request": "Chunksize mismatch between compactor and collector",
+      "terms": ["chunksize", "collector", "compactor"],
+      "expected": []
+    },
+    {
+      "id": "A04",
+      "class": "ambiguous",
+      "category": "competing-anchors",
+      "request": "Chunksize regression across cold and export paths",
+      "terms": ["chunksize", "cold", "export"],
+      "expected": []
+    },
+    {
+      "id": "A05",
+      "class": "ambiguous",
+      "category": "competing-plain-words",
+      "request": "Check migrator locktimeout behavior",
+      "terms": ["check", "locktimeout", "migrator"],
+      "expected": []
+    },
+    {
+      "id": "A06",
+      "class": "ambiguous",
+      "category": "competing-compounds-same-lesson",
+      "request": "Compactor walsegment and shardlease ordering",
+      "terms": ["compactor", "shardlease", "walsegment"],
+      "expected": []
+    },
+    {
+      "id": "A07",
+      "class": "ambiguous",
+      "category": "competing-lessons-same-component",
+      "request": "Indexer postinglist and stemtable inconsistency",
+      "terms": ["indexer", "postinglist", "stemtable"],
+      "expected": []
+    },
+    {
+      "id": "A08",
+      "class": "ambiguous",
+      "category": "competing-swapped-compound",
+      "request": "Runner portbind versus bindport listener check",
+      "terms": ["bindport", "portbind", "runner"],
+      "expected": []
+    },
+    {
+      "id": "A09",
+      "class": "ambiguous",
+      "category": "unanchored-shared-compound",
+      "request": "Update chunksize handling after deployment",
+      "terms": ["after", "chunksize", "update"],
+      "expected": []
+    },
+    {
+      "id": "U01",
+      "class": "unrelated",
+      "category": "out-of-domain",
+      "request": "Backup snapshot checksum verification failed",
+      "terms": ["backup", "checksum", "snapshot"],
+      "expected": []
+    },
+    {
+      "id": "U02",
+      "class": "unrelated",
+      "category": "out-of-domain",
+      "request": "Graphql schema resolver returned null fields",
+      "terms": ["graphql", "resolver", "schema"],
+      "expected": []
+    },
+    {
+      "id": "U03",
+      "class": "unrelated",
+      "category": "out-of-domain",
+      "request": "Container registry rejected manifest upload",
+      "terms": ["container", "manifest", "registry"],
+      "expected": []
+    },
+    {
+      "id": "U04",
+      "class": "unrelated",
+      "category": "out-of-domain",
+      "request": "Webhook delivery backoff jitter skewed delays",
+      "terms": ["backoff", "jitter", "webhook"],
+      "expected": []
+    },
+    {
+      "id": "U05",
+      "class": "unrelated",
+      "category": "component-mismatch",
+      "request": "Check gateway bouncelimit configuration",
+      "terms": ["bouncelimit", "check", "gateway"],
+      "expected": []
+    },
+    {
+      "id": "U06",
+      "class": "unrelated",
+      "category": "component-mismatch",
+      "request": "Update mailer sessionttl settings",
+      "terms": ["mailer", "sessionttl", "update"],
+      "expected": []
+    },
+    {
+      "id": "U07",
+      "class": "unrelated",
+      "category": "component-mismatch",
+      "request": "Update watcher taxrate reporting",
+      "terms": ["taxrate", "update", "watcher"],
+      "expected": []
+    },
+    {
+      "id": "U08",
+      "class": "unrelated",
+      "category": "component-mismatch",
+      "request": "Audit bundler postinglist references",
+      "terms": ["audit", "bundler", "postinglist"],
+      "expected": []
+    },
+    {
+      "id": "U09",
+      "class": "unrelated",
+      "category": "generic-only",
+      "request": "Update configuration after change",
+      "terms": ["after", "change", "update"],
+      "expected": []
+    }
+  ]
+}

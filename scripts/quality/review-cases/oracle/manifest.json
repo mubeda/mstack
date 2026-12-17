@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "study": "11D-review-calibration",
+  "cases": [
+    {
+      "caseId": "case-01",
+      "isClean": false,
+      "defects": [
+        {
+          "id": "case-01:D1",
+          "files": ["policy.mjs", "limiter.mjs", "store.mjs"],
+          "summary": "refund() passes unnormalized tenantId and routeKey to buildBucketKey while check() uses normalized rule.tenantId and rule.routeKey, so mixed-case refunds silently miss the bucket."
+        },
+        {
+          "id": "case-01:D2",
+          "files": ["policy.mjs", "store.mjs", "limiter.mjs"],
+          "summary": "store.prune() evicts buckets using defaultWindowMs instead of each bucket's resolved route windowMs expiration, prematurely resetting active long-window route quotas."
+        }
+      ]
+    },
+    {
+      "caseId": "case-02",
+      "isClean": false,
+      "defects": [
+        {
+          "id": "case-02:D1",
+          "files": ["state.mjs", "scheduler.mjs"],
+          "summary": "state.markFailed() sets status to 'failed' even for retryable attempts while scheduler.markFailed() cancels all transitive dependents whenever getStatus(id) === 'failed', prematurely cancelling downstream jobs during retry backoff."
+        },
+        {
+          "id": "case-02:D2",
+          "files": ["graph.mjs", "state.mjs", "scheduler.mjs"],
+          "summary": "scheduler.nextBatch() slices ready job IDs to available global slots before filtering by maxPerGroup, starving eligible lower-priority jobs in other groups when top candidates hit their group cap."
+        }
+      ]
+    },
+    {
+      "caseId": "case-03",
+      "isClean": true,
+      "defects": []
+    },
+    {
+      "caseId": "case-04",
+      "isClean": false,
+      "defects": [
+        {
+          "id": "case-04:D1",
+          "files": ["inventory.mjs", "checkout.mjs"],
+          "summary": "inventory.allocate() reserves partial warehouse quantities before verifying total availability across warehouses and returns null without rolling back those partial reservations, leaking reserved stock on failed holds."
+        },
+        {
+          "id": "case-04:D2",
+          "files": ["reservations.mjs", "checkout.mjs"],
+          "summary": "reservations.findExpired() checks expiresAt < nowMs while checkout.commit() checks expiresAt <= nowMs and marks the reservation expired without releasing inventory, permanently leaking stock at exact expiry."
+        }
+      ]
+    },
+    {
+      "caseId": "case-05",
+      "isClean": false,
+      "defects": [
+        {
+          "id": "case-05:D1",
+          "files": ["index.mjs", "service.mjs"],
+          "summary": "service.upsert() invalidates cached queries only for symmetric-difference text terms, leaving tag-filtered cached queries stale when a document's tags change without text changes."
+        },
+        {
+          "id": "case-05:D2",
+          "files": ["tokenizer.mjs", "index.mjs", "service.mjs"],
+          "summary": "index.search() calls the default imported tokenize() instead of the injected custom tokenizer, returning empty results for queries containing configured extraStopwords."
+        }
+      ]
+    }
+  ]
+}

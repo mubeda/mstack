@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.21.19 — 2026-12-17
+
+### Offline quality and benchmark tools
+
+- Compare task context, lesson retrieval, acceptance coverage and review results using repository tools and synthetic fixtures.
+- Replay a dependency-aware schedule, check evaluation evidence, and exercise proposal screening, project scope, interrupted delivery and cross-project consent offline.
+- Reuse the linked audit validator and Java syntax-tree checks in [the instrument guide](https://github.com/mubeda/mstack/blob/v0.21.19/scripts/quality/instruments/README.md). A structural match can flag repeated examples. Independent review is still needed to judge whether the reasoning is different.
+
+These are developer tools in the source archive. Installed skills and their defaults are unchanged. No migration is required. The included examples are for regression testing and must be excluded from future blind studies. Private trial inputs, keys and reviewer responses stay outside the release.
+
+[Compare v0.21.18 with v0.21.19](https://github.com/mubeda/mstack/compare/v0.21.18...v0.21.19)
+
 ## v0.21.18 — 2026-12-16
 
 ### Clean ticket attachments, verify results and keep placeholders consistent
