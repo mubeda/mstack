@@ -876,3 +876,149 @@ test('CLI: exits 0 for measured, 1 for withheld, 2 for malformed with matching J
   assert.equal(r2Args.status, 2);
   assert.equal(r2Args.json.status, 'malformed');
 });
+
+test('P1 parseStrictJson counts UTF-8 bytes including quotes for multibyte string inputs', () => {
+  const cases = [
+    ['"\u00e9"', '\u00e9', 4],
+    ['"\u20ac"', '\u20ac', 5],
+    ['"\u{1f600}"', '\u{1f600}', 6],
+    ['{"c":"\u20ac"}', { c: '\u20ac' }, 11],
+  ];
+
+  for (const [json, expected, utf8Bytes] of cases) {
+    assert.equal(Buffer.byteLength(json, 'utf8'), utf8Bytes);
+    assert.deepEqual(parseStrictJson(json, { maxBytes: utf8Bytes }), expected);
+    assert.throws(() => parseStrictJson(json, { maxBytes: utf8Bytes - 1 }), StrictJsonError);
+  }
+});
+
+test('P1 parseStrictJson enforces custom maxBytes on multibyte Buffer inputs', () => {
+  const cases = [
+    ['"\u00e9"', '\u00e9', 4],
+    ['"\u20ac"', '\u20ac', 5],
+    ['"\u{1f600}"', '\u{1f600}', 6],
+    ['{"c":"\u20ac"}', { c: '\u20ac' }, 11],
+  ];
+
+  for (const [json, expected, utf8Bytes] of cases) {
+    const buf = Buffer.from(json, 'utf8');
+    assert.equal(buf.byteLength, utf8Bytes);
+    assert.deepEqual(parseStrictJson(buf, { maxBytes: utf8Bytes }), expected);
+    assert.throws(() => parseStrictJson(buf, { maxBytes: utf8Bytes - 1 }), StrictJsonError);
+  }
+});
+
+test('P1 parseStrictJson enforces custom maxBytes on multibyte Uint8Array inputs', () => {
+  const encoder = new TextEncoder();
+  const cases = [
+    ['"\u00e9"', '\u00e9', 4],
+    ['"\u20ac"', '\u20ac', 5],
+    ['"\u{1f600}"', '\u{1f600}', 6],
+    ['{"c":"\u20ac"}', { c: '\u20ac' }, 11],
+  ];
+
+  for (const [json, expected, utf8Bytes] of cases) {
+    const bytes = encoder.encode(json);
+    assert.equal(Buffer.isBuffer(bytes), false);
+    assert.equal(bytes.byteLength, utf8Bytes);
+    assert.deepEqual(parseStrictJson(bytes, { maxBytes: utf8Bytes }), expected);
+    assert.throws(() => parseStrictJson(bytes, { maxBytes: utf8Bytes - 1 }), StrictJsonError);
+
+    const padded = new Uint8Array(utf8Bytes + 2);
+    padded.set(bytes, 1);
+    const view = padded.subarray(1, 1 + utf8Bytes);
+    assert.equal(Buffer.isBuffer(view), false);
+    assert.deepEqual(parseStrictJson(view, { maxBytes: utf8Bytes }), expected);
+    assert.throws(() => parseStrictJson(view, { maxBytes: utf8Bytes - 1 }), StrictJsonError);
+  }
+});
+
+test('P2 parseStrictJson allows two nonempty sibling objects in an array at custom maxDepth 2', () => {
+  const parsed = parseStrictJson('[{"a":1,"ok":true},{"b":"two","none":null}]', { maxDepth: 2 });
+  assert.deepEqual(parsed, [
+    { a: 1, ok: true },
+    { b: 'two', none: null },
+  ]);
+});
+
+test('P2 parseStrictJson rejects a child array beyond custom maxDepth 2 with StrictJsonError', () => {
+  assert.throws(() => parseStrictJson('[{"a":1},{"b":[2]}]', { maxDepth: 2 }), StrictJsonError);
+  assert.throws(() => parseStrictJson('[{"a":[1]}]', { maxDepth: 2 }), StrictJsonError);
+  assert.throws(() => parseStrictJson('[{"a":[]}]', { maxDepth: 2 }), StrictJsonError);
+  assert.deepEqual(parseStrictJson('[{"a":1},{"b":[2]}]', { maxDepth: 3 }), [{ a: 1 }, { b: [2] }]);
+});
+
+test('S1 selects single waiting task with 256-character two-component write path', () => {
+  const writePath = `${'a'.repeat(128)}/${'b'.repeat(127)}`;
+  assert.equal(writePath.length, 256);
+
+  const out = selectReadyWork(
+    makeInput({
+      tasks: [makeTask({ id: 'T1', writes: [writePath] })],
+    }),
+  );
+  assert.equal(out.status, 'measured');
+  assert.deepEqual(out.selected, ['T1']);
+  assert.deepEqual(out.reasons, []);
+});
+
+test('S1 rejects 257-character two-component write path when each component is shorter than 256', () => {
+  const writePath = `${'a'.repeat(128)}/${'b'.repeat(128)}`;
+  assert.equal(writePath.length, 257);
+
+  const out = selectReadyWork(
+    makeInput({
+      tasks: [makeTask({ id: 'T1', writes: [writePath] })],
+    }),
+  );
+  assert.equal(out.status, 'malformed');
+  assert.deepEqual(out.selected, []);
+  assert.deepEqual(out.reasons, ['invalid_write_path']);
+});
+
+test('S2 active reservation plus spent at exact MAX_SAFE_INTEGER and full budget reports active_work_in_progress', () => {
+  const out = selectReadyWork(
+    makeInput({
+      budgetMs: Number.MAX_SAFE_INTEGER,
+      spentMs: Number.MAX_SAFE_INTEGER - 100,
+      tasks: [makeTask({ id: 'A', state: 'active', writes: ['src/a.mjs'], reservationMs: 100 })],
+    }),
+  );
+  assert.equal(out.status, 'withheld');
+  assert.equal(out.complete, false);
+  assert.deepEqual(out.selected, []);
+  assert.deepEqual(out.deferred, []);
+  assert.deepEqual(out.reasons, ['active_work_in_progress']);
+  assert.equal(out.summary.committedMs, Number.MAX_SAFE_INTEGER);
+  assert.equal(out.summary.remainingBudgetMs, 0);
+});
+
+test('S2 active reservation plus spent one over budget within safe range reports active_reservations_exceed_budget', () => {
+  const out = selectReadyWork(
+    makeInput({
+      budgetMs: Number.MAX_SAFE_INTEGER - 1,
+      spentMs: Number.MAX_SAFE_INTEGER - 100,
+      tasks: [makeTask({ id: 'A', state: 'active', writes: ['src/a.mjs'], reservationMs: 100 })],
+    }),
+  );
+  assert.equal(out.status, 'withheld');
+  assert.equal(out.complete, false);
+  assert.deepEqual(out.selected, []);
+  assert.deepEqual(out.deferred, []);
+  assert.deepEqual(out.reasons, ['active_reservations_exceed_budget']);
+});
+
+test('S2 active reservation plus spent one above MAX_SAFE_INTEGER reports arithmetic_overflow', () => {
+  const out = selectReadyWork(
+    makeInput({
+      budgetMs: Number.MAX_SAFE_INTEGER,
+      spentMs: Number.MAX_SAFE_INTEGER - 99,
+      tasks: [makeTask({ id: 'A', state: 'active', writes: ['src/a.mjs'], reservationMs: 100 })],
+    }),
+  );
+  assert.equal(out.status, 'withheld');
+  assert.equal(out.complete, false);
+  assert.deepEqual(out.selected, []);
+  assert.deepEqual(out.deferred, []);
+  assert.deepEqual(out.reasons, ['arithmetic_overflow']);
+});
