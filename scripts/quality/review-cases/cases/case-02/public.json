@@ -1,0 +1,11 @@
+{
+  "caseId": "case-02",
+  "title": "Retry backoff, cascading cancellation, and per-group concurrency in DAG job scheduler",
+  "summary": "Extend the DAG job scheduler to support exponential retry backoff on transient failures, cascading cancellation of downstream jobs on permanent failure or explicit cancel, and per-group concurrency caps alongside the global concurrency limit.",
+  "contract": [
+    "Jobs become ready when all declared dependsOn jobs have succeeded and either the job has not run yet or its retry nextRunAt <= nowMs.",
+    "When a job fails with attempts <= maxRetries, it is scheduled for retry after baseDelayMs * 2^(attempts - 1) and its downstream dependents remain pending.",
+    "When a job permanently fails (attempts > maxRetries) or is explicitly cancelled via cancel(id), all transitive downstream pending dependents are cancelled.",
+    "nextBatch(nowMs) orders ready jobs by descending priority then ascending id, respecting both global maxConcurrent and per-group maxPerGroup limits without starving eligible jobs in other groups."
+  ]
+}

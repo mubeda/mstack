@@ -1,0 +1,12 @@
+{
+  "caseId": "case-01",
+  "title": "Per-route quota weights and window overrides in multi-tenant rate limiter",
+  "summary": "Extend the multi-tenant rate limiter to support case-insensitive tenant and route matching, per-route quota costs, per-route window durations, and quota refunds.",
+  "contract": [
+    "Tenant IDs and route keys are matched case-insensitively with leading and trailing whitespace trimmed.",
+    "policy.resolve(tenantId, routeKey) merges default rules, tenant overrides, and route-specific overrides (limit, windowMs, cost).",
+    "limiter.check({ tenantId, routeKey, cost }) deducts effective cost from the active window bucket and returns { allowed, remaining, resetAt }.",
+    "limiter.refund({ tenantId, routeKey, cost }) restores previously consumed quota in the current window up to zero usage.",
+    "Each bucket remains active for its resolved route windowMs until windowStart + windowMs elapses, even when other routes use shorter default windows."
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "caseId": "case-05",
+  "title": "Custom stopwords, tag filtering, and selective query cache invalidation in search service",
+  "summary": "Extend the in-memory document search service with custom extraStopwords, tag-filtered search, document upserts and removals, and a bounded query result cache with selective invalidation.",
+  "contract": [
+    "createSearchService({ extraStopwords, cacheLimit }) applies the same configured stopword list to both indexed documents and search queries.",
+    "search(query, { tag }) returns sorted matching document IDs containing every non-stopword query term and (when tag is specified) carrying that tag.",
+    "upsert(doc) replaces an existing document with the same id, updating both indexed terms and tags.",
+    "remove(docId) removes the document from all index postings and future search results.",
+    "Cached search results never return stale data after document upserts, tag changes, or removals."
+  ]
+}

@@ -6,6 +6,8 @@ One marketplace, one canonical `SKILL.md` per skill, one manifest per host (all 
 
 The repository is [`github.com/mubeda/mstack`](https://github.com/mubeda/mstack).
 
+For offline experiments, see [the quality tools](scripts/quality/README.md) and [the reusable benchmark checks](scripts/quality/instruments/README.md). Both run from a source checkout.
+
 ## What's inside
 
 ### Skills you use
