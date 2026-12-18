@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.21.21 — 2026-12-18
+
+### Check the workspace before starting or resuming a plan
+
+- `mstack-build` 0.1.20 checks the selected checkout and branch before plan work begins. It checks the local origin only when you explicitly select one.
+- The coordinator rechecks the checkout and commit before launching workers, applying patches and committing changes. It verifies the resulting history and files before accepting an integration.
+- If the workspace changes, the build stops and explains how to recover. It leaves your edits, stashes and linked worktrees in place. A successful check still requires the usual approvals.
+
+Both plugin and standalone installations include the diagnostic. Existing plans need no migration. For an external plan that points to a different checkout, explicitly select the intended linked worktree on fresh intake before retrying.
+
+[Compare v0.21.20 with v0.21.21](https://github.com/mubeda/mstack/compare/v0.21.20...v0.21.21)
+
 ## v0.21.20 — 2026-12-17
 
 ### Regression tests for ready-work selection and JSON parsing
