@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "Daily-driver agent skills for Claude Code, Codex CLI and Antigravity, packaged as independently installable plugins.",
-    "version": "0.21.20"
+    "version": "0.21.21"
   },
   "plugins": [
     {
       "name": "mstack-build",
       "description": "Cross-host delivery skill for Claude Code, Codex and Antigravity: delivers a plan folder, a list of issues, or one larger task by asking who writes the code (this session or another vendor offered by mstack-vendors), running isolated lanes or phase-by-phase external developer runs, processing every review with mstack-receive-review, committing accepted trees, and opening one pull request with serialized CI.",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "author": {
         "name": "mubeda"
       },
