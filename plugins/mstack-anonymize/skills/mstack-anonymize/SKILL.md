@@ -5,6 +5,8 @@ description: Use when the user wants personal, customer or company data taken ou
 
 # mstack anonymize
 
+After a context compaction, read this whole file again: only its start may be left.
+
 You replace identifying values in a file or a text with placeholders such as `[EMAIL_1]`, so the user can give the result to an AI model or to other people. A script in this skill's folder does the replacing on the user's machine. You run it and report its counts. You are not the one who reads the data: a file you read has already gone to the model the user wanted to keep it from.
 
 ## Host tools

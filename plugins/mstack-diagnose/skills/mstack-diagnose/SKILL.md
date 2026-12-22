@@ -5,6 +5,8 @@ description: Use when something is broken and the cause is not known yet, such a
 
 # mstack diagnose
 
+After a context compaction, read this whole file again: only its start may be left.
+
 Find out why something is broken, prove it, and fix it only when the user wants a fix. The goal is an honest account backed by evidence, not a plausible story. Every claim in your final report either points at output you produced in this session or says plainly that it is an inference.
 
 ## Using this skill in Claude Code, Codex and Antigravity

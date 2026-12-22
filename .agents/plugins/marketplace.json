@@ -22,7 +22,7 @@
     },
     {
       "name": "mstack-diagnose",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-diagnose"
@@ -269,7 +269,7 @@
     },
     {
       "name": "mstack-research",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-research"
@@ -387,7 +387,7 @@
     },
     {
       "name": "mstack-learn",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-learn"
