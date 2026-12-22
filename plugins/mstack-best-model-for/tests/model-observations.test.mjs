@@ -908,7 +908,7 @@ test('routing: mstack-best-model-for routes direct observation management before
   const tableText = fs.readFileSync(path.join(SKILL_DIR, 'references/model-table.md'), 'utf8');
   assert.match(tableText, /## Expensive models/);
   assert.match(tableText, /\$8 input \/ \$40 output/);
-  assert.match(tableText, /gemini-4-argon/);
+  assert.match(tableText, /gemini-4-carbon/);
   assert.match(tableText, /gpt-6-sol/);
 });
 

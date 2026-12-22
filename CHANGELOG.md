@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.21.22 — 2026-12-22
+
+### Current models, and Claude reviews that count again
+
+- `mstack-best-model-for` 0.1.14 answers with Claude Opus 5.6 and Sonnet 5.6. Their ids need Claude Code 2.1.354 or later. The full id of `fable` is now given too, so `mstack-build` 0.1.21 can run it as a developer you name.
+- In Antigravity the cheap tier is now `gemini-helium-low` and the standard tier `gemini-helium-medium`. Hydrogen is the fallback below Helium. Gemini 3.8 Flash and Gemini 4 Argon left the table: a user who names one still gets an answer, which says that its price and efforts are not listed.
+- `mstack-code-review` 0.1.6 says so under its reviewer table when you pick a Gemini model whose price and efforts are not listed.
+- Every `claude -p` command now names its session. Without a name Claude Code starts a small second model beside the one asked for, and the skills then rejected a valid review as a run on another model. This changes `mstack-vendors` 0.1.4, `mstack-epic` 0.1.3, `mstack-product-plan` 0.1.3 and `mstack-skill-creator` 0.3.21.
+
+`mstack-plan` 0.3.15, `mstack-benchmark` 0.1.16, `mstack-anonymize` 0.1.3 and `mstack-web-ui` 0.3.1 change only tests and evals. No migration is required.
+
+[Compare v0.21.21 with v0.21.22](https://github.com/mubeda/mstack/compare/v0.21.21...v0.21.22)
+
 ## v0.21.21 — 2026-12-18
 
 ### Check the workspace before starting or resuming a plan

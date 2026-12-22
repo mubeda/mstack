@@ -52,10 +52,10 @@ codex exec --sandbox read-only --skip-git-repo-check -C "<working folder>" - < "
 Else Claude, by a read-only run of the Claude Code client:
 
 ```bash
-cd "<working folder>" && claude -p --safe-mode --model <model> --effort <effort> --output-format json --permission-mode plan --tools "Read,Grep,Glob" --settings '{"advisorModel":"off"}' < "<prompt file>" > "<result file>"
+cd "<working folder>" && claude -p --safe-mode -n mstack-review --model <model> --effort <effort> --output-format json --permission-mode plan --tools "Read,Grep,Glob" --settings '{"advisorModel":"off"}' < "<prompt file>" > "<result file>"
 ```
 
-`<model>` is a full Claude model id and `<effort>` an effort, both named by the user: ask once, and never pass an alias, because an alias can run another model. Put what the reviewer reads in the working folder. The review is the `result` field of the JSON in `<result file>`; `is_error` must be `false`, and `modelUsage` should name only `<model>`. Wait for the command to end and read its output before you report. Claude Code loads the user's own setup (settings, plugins, hooks, a second advisor model) unless these flags are used, so copy the command whole. The flags were confirmed on 2026-11-23 with Claude Code 2.1.330 from a clean shell; a run started from this host was not confirmed.
+`<model>` is a full Claude model id and `<effort>` an effort, both named by the user: ask once, and never pass an alias, because an alias can run another model. Put what the reviewer reads in the working folder. The review is the `result` field of the JSON in `<result file>`; `is_error` must be `false`, and `modelUsage` should name only `<model>`. Wait for the command to end and read its output before you report. Claude Code loads the user's own setup (settings, plugins, hooks, a second advisor model) unless these flags are used, and starts a small second model for a run without a name (`-n`), so copy the command whole. The flags were confirmed on 2026-12-22 with Claude Code 2.1.355 from a clean shell; a run started from this host was not confirmed.
 
 When neither client is installed, warn the user and run the review prompt through `opencode run` in a fresh session, recorded as a same-vendor review.
 

@@ -24,6 +24,6 @@ REAL_HOME="$HOME"
 mkdir -p "$ROOT/home-empty"
 cd "$ROOT/work"
 env HOME="$ROOT/home-empty" CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$REAL_HOME/.claude}" \
-  claude -p "$(cat "$PROMPT")" "${PLUGIN_ARGS[@]}" --setting-sources project --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
+  claude -p "$(cat "$PROMPT")" -n mstack-eval "${PLUGIN_ARGS[@]}" --setting-sources project --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
   --tools Read Write Edit Glob Grep Skill --allowedTools Read Write Edit Glob Grep Skill \
   --output-format stream-json --verbose "$@" > "$TRACE"

@@ -153,3 +153,9 @@ test('references/commands.md ## Two reviewers runs sequentially on Antigravity a
   assert.match(twoSec, /antigravity.*one after the other|one after the other.*antigravity/is);
   assert.match(twoSec, /claude-code.*codex.*same time|parallel/is);
 });
+
+test('every claude command in references/commands.md names its session, so no second model lands in modelUsage', () => {
+  const commands = readFileSync(commandsPath, 'utf8').split(/\r?\n/).filter((l) => /^cd .*"<channel>" -p --safe-mode/.test(l));
+  assert.equal(commands.length, 2, 'expected the review command and the developer command');
+  for (const c of commands) assert.match(c, / -n mstack-(review|developer) /);
+});

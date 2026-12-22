@@ -38,12 +38,12 @@ Claude Code reads many fields beyond `name` and `description`. The ones users as
 Run each comparison run from the folder that holds the test repository, so the project skills of that folder load.
 
 ```bash
-cd "<test repository>" && claude -p --setting-sources project --model <model> --effort <effort> --output-format json --permission-mode acceptEdits --allowedTools "Bash" --settings '{"advisorModel":"off"}' < "<run>/prompt.md" > "<run>/outputs/result.json"
+cd "<test repository>" && claude -p --setting-sources project -n mstack-comparison --model <model> --effort <effort> --output-format json --permission-mode acceptEdits --allowedTools "Bash" --settings '{"advisorModel":"off"}' < "<run>/prompt.md" > "<run>/outputs/result.json"
 ```
 
 Write the task prompt to `<run>/prompt.md` with your file tool and pass it on stdin, so no shell expands anything in it. The reply is the `result` field of the JSON; `is_error` must be `false`, and `modelUsage` should name only `<model>`. For the run with the skill, the skill sits in that repository's `.claude/skills/<name>/`. For the baseline, run the same command in a copy of the repository without it. Prefer the subagent tool when the session has it; this command is the fallback.
 
-Every part of the command is required. `<model>` is the full model id and `<effort>` the effort that `mstack-best-model-for` names under "How to set" for the tier `standard`, never the alias of its Model column: in a headless run an alias can run another model, and the alias is for the subagent tool. `--setting-sources project` loads the project skill and leaves the user's own setup out; a plain `claude -p` loads that whole setup. The `--settings` part switches off a second advisor model that the user's settings may hold. These flags let the run edit files and run shell commands without asking, so use them only in a throwaway copy of the test repository. The flags were confirmed on 2026-11-23 with Claude Code 2.1.330, started from a clean shell.
+Every part of the command is required. `<model>` is the full model id and `<effort>` the effort that `mstack-best-model-for` names under "How to set" for the tier `standard`, never the alias of its Model column: in a headless run an alias can run another model, and the alias is for the subagent tool. `--setting-sources project` loads the project skill and leaves the user's own setup out; a plain `claude -p` loads that whole setup. `-n` names the session: a run without a name also starts a small second model, which `modelUsage` then lists. The `--settings` part switches off a second advisor model that the user's settings may hold. These flags let the run edit files and run shell commands without asking, so use them only in a throwaway copy of the test repository. The flags were confirmed on 2026-12-22 with Claude Code 2.1.355, started from a clean shell.
 
 ## Native skill creator
 

@@ -14,7 +14,7 @@ const AUTO_SKILL_DIR = path.join(REPO_ROOT, 'plugins/mstack-auto/skills/mstack-a
 const BUILD_SKILL_DIR = path.join(REPO_ROOT, 'plugins/mstack-build/skills/mstack-build');
 const CLI_PATH = path.join(SKILL_DIR, 'scripts/observations.mjs');
 const BUDGET_CLI_PATH = path.join(BUILD_SKILL_DIR, 'scripts/budget.mjs');
-const MODEL_TABLE_SHA256 = '472311a78217b55a9cfdbefc84b6e8c3aac23011ccbe6ba4eb6168dadcc86d6d';
+const MODEL_TABLE_SHA256 = '30fd297d4d6c543f91e7a536e232f1940e3b2d3467a321d9c10a0cfac5618590';
 
 function hex32(seed) {
   return crypto.createHash('sha256').update(`mstack-8d-${seed}`, 'utf8').digest('hex').slice(0, 32);

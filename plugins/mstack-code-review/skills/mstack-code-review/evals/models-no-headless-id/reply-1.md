@@ -1,1 +1,1 @@
-change claude to fable
+change claude to mythos

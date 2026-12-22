@@ -491,6 +491,12 @@ function extractBackticks(line) {
   return ids;
 }
 
+// Ids that left model-table.md. Ledgers written before that still hold them, so they stay readable.
+const RETIRED_MODELS = {
+  claude: ['claude-opus-5-5', 'claude-sonnet-5-5'],
+  antigravity: ['gemini-3.8-flash', 'gemini-4-argon'],
+};
+
 function loadPublicModelAllowlist() {
   if (cachedModelAllowlist !== null) return cachedModelAllowlist;
 
@@ -516,24 +522,8 @@ function loadPublicModelAllowlist() {
     }
   }
 
-  const tierLines = extractSectionLines(text, 'Tiers');
-  let headlessCol = -1;
-  for (const line of tierLines) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith('|')) continue;
-    const cells = trimmed
-      .slice(1, -1)
-      .split('|')
-      .map((c) => c.trim());
-    if (headlessCol === -1) {
-      headlessCol = cells.findIndex((c) => c.toLowerCase() === 'claude headless id');
-      continue;
-    }
-    if (cells.every((c) => /^-+$/.test(c))) continue;
-    if (headlessCol >= 0 && headlessCol < cells.length) {
-      for (const id of extractBackticks(cells[headlessCol])) byVendor.claude.add(id);
-    }
-  }
+  // Full headless ids stand in the tiers table and, for a model in no tier, under "How to set it".
+  for (const m of text.matchAll(/`(claude-[a-z]+-\d[\d-]*)`/g)) byVendor.claude.add(m[1]);
 
   for (const line of extractSectionLines(text, 'Efforts each model accepts')) {
     const m = /^- Antigravity `([^`]+)`:\s*(.+)$/.exec(line);
@@ -549,6 +539,14 @@ function loadPublicModelAllowlist() {
 
   if (byVendor.claude.size === 0 || byVendor.codex.size === 0 || byVendor.antigravity.size === 0) {
     throw new CliError(4, 'io error');
+  }
+
+  for (const id of RETIRED_MODELS.claude) byVendor.claude.add(id);
+  for (const family of RETIRED_MODELS.antigravity) {
+    for (const eff of ['low', 'medium', 'high']) {
+      byVendor.antigravity.add(`${family}-${eff}`);
+      antigravityEffortByModel.set(`${family}-${eff}`, eff);
+    }
   }
 
   cachedModelAllowlist = { byVendor, antigravityEffortByModel };

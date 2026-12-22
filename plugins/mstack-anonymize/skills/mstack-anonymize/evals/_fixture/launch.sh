@@ -30,7 +30,7 @@ REAL_HOME="$HOME"
 mkdir -p "$ROOT/home-empty"
 cd "$ROOT/work"
 env HOME="$ROOT/home-empty" XDG_CONFIG_HOME="$ROOT/config" CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$REAL_HOME/.claude}" \
-  "${CLAUDE_BIN:-claude}" -p "$(cat "$PROMPT")" "${PLUGIN_ARGS[@]}" --setting-sources project --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
+  "${CLAUDE_BIN:-claude}" -p "$(cat "$PROMPT")" -n mstack-eval "${PLUGIN_ARGS[@]}" --setting-sources project --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
   --settings '{"advisorModel":"off"}' --permission-mode acceptEdits --allowedTools "Bash" \
   --disallowedTools "Agent,Task,WebFetch,WebSearch" \
   --output-format stream-json --verbose "$@" < /dev/null > "$TRACE"
