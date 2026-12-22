@@ -1050,7 +1050,7 @@ test('R6-S1: descriptive ledger separates distinct taskIndex values in one phase
           },
           {
             vendor: 'claude',
-            model: 'claude-opus-5-5',
+            model: 'claude-opus-5-6',
             tier: 'most_capable',
             effort: 'medium',
             role: 'reviewer',
@@ -1081,7 +1081,7 @@ test('R6-S1: descriptive ledger separates distinct taskIndex values in one phase
           },
           {
             vendor: 'claude',
-            model: 'claude-opus-5-5',
+            model: 'claude-opus-5-6',
             tier: 'most_capable',
             effort: 'medium',
             role: 'reviewer',
@@ -1175,7 +1175,7 @@ test('R6-S1: descriptive ledger separates distinct taskIndex values in one phase
   assert.ok(threeVendorTeam, 'expected 3-vendor intact team with claude headless id');
   assert.equal(
     threeVendorTeam.configurationKey,
-    'antigravity:gemini-4-neon-high:most_capable:high:developer|codex:gpt-6.3-astra:most_capable:medium:reviewer|claude:claude-opus-5-5:most_capable:medium:reviewer',
+    'antigravity:gemini-4-neon-high:most_capable:high:developer|codex:gpt-6.3-astra:most_capable:medium:reviewer|claude:claude-opus-5-6:most_capable:medium:reviewer',
   );
   assert.deepEqual(threeVendorTeam.tasks, [
     { phase: 'E', taskIndex: 2 },
@@ -1460,4 +1460,21 @@ test('R6-S2: matched team prerequisites follow released allowed team role sequen
   assert.equal(repPerm.v1Summary.matchedPairs.length, 0);
   assert.equal(repPerm.eligibility.meetsProvisionalPrerequisites, false);
   assert.equal(repPerm.selectionAuthorized, false);
+});
+
+test('descriptive ledgers accept the full headless id of a model in no tier, and ids that left the table', () => {
+  const run = (model, vendor = 'claude') => runTool(['--stdin'], {
+    input: JSON.stringify({
+      version: 1,
+      kind: 'descriptive-attempts',
+      attempts: [{
+        phase: 'E', taskIndex: 1, attempt: 1, durationMs: 1000, outcome: 'passed', cost: 'unknown',
+        roster: [{ vendor, model, tier: 'most_capable', effort: 'medium', role: 'reviewer' }],
+      }],
+    }),
+  }).status;
+  assert.equal(run('claude-fable-5-2'), 0);
+  assert.equal(run('claude-fable-0-0'), 2);
+  for (const id of ['claude-opus-5-5', 'claude-sonnet-5-5']) assert.equal(run(id), 0, id);
+  for (const id of ['gemini-3.8-flash-medium', 'gemini-4-argon-medium']) assert.equal(run(id, 'antigravity'), 0, id);
 });

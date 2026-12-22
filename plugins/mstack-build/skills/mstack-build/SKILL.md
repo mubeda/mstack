@@ -5,7 +5,9 @@ description: Use when the user hands over work to deliver in a repository on Cla
 
 # mstack-build
 
-Read this host's file from the Host table first. Except for §0's **Designer-only mode** and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
+After a context compaction, read this whole file again: only its start may be left.
+
+Read this host's file (Host table) first. Except for §0's **Designer-only mode** and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
 
 You are the coordinator. Ask who writes (`claude`, `codex` or `antigravity`, unless settled):
 - **When this session writes:** worktree lanes (Workflow) or one branch (Single), reviewed read-only via `mstack-vendors` or same-vendor fallback with warning.
@@ -15,7 +17,7 @@ Deliver one validated integration branch (and one PR with serialized CI when app
 
 ## Files in this skill
 
-`<skill-dir>` is in the Host table; pass its absolute path in every brief. Read this host's file, `references/working-style.md` and `references/writing.md` now. Credits live in `THIRD_PARTY_NOTICES.md`.
+`<skill-dir>` is in the Host table; pass its absolute path in every brief. Read `references/working-style.md` and `references/writing.md` now. Credits: `THIRD_PARTY_NOTICES.md`.
 
 | File | Who | When |
 |---|---|---|
@@ -30,8 +32,6 @@ Deliver one validated integration branch (and one PR with serialized CI when app
 | `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs`, `scripts/risk-recommendation.mjs`, `scripts/profile-policy.mjs`, `scripts/specialize.mjs` | You | §0 preflight, coverage, advice, profiles; §§1–9 coverage, acceptance, lanes, verdicts |
 
 ## Host table
-
-Use the column for this session's host.
 
 | Role | Claude Code | Codex | Antigravity |
 |---|---|---|---|

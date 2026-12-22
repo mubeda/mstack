@@ -1,6 +1,6 @@
 {
   "name": "mstack-skill-creator",
-  "version": "0.3.20",
+  "version": "0.3.21",
   "description": "Create or improve agent skills (SKILL.md folders) that Claude Code, Codex, Antigravity, OpenCode and Cursor all load: an interview, a check for an existing skill, writing by portable rules, a static check, a comparison test against a baseline, opt-in proposal-only paths that freeze and verify sanitized regression cases or prepare evidence-backed instruction simplification proposals against an existing skill snapshot without editing it, and for an mstack-style repository the full plugin packaging and the cross-vendor review that mstack-vendors offers. Uses the other mstack skills when they are installed. Never commits or publishes on its own.",
   "author": {
     "name": "mubeda"

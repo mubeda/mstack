@@ -1,6 +1,6 @@
 {
   "name": "mstack-anonymize",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Replaces identifying values in a file or a text before it goes to an AI model or to other people. A script in the skill folder does the work on your machine: the agent never opens the raw file, your terms file or a placeholder state file, opens a result written to disk only for a review you asked for, and reports only a count per kind. It finds values by their form (e-mail addresses, user mentions, phone numbers, cards, IBANs, IP addresses, hosts, credentials, amounts, identifiers), by the name of a column or a JSON key in English, German and Spanish (including JSON person-history fields), and by one or more lists of names you keep. Opt-in flags add local PDF and image text extraction (--extract, cleaned Markdown only with originals withheld), deterministic post-checking (--check), and cross-run HMAC placeholder state (--placeholder-state, no original values and no reverse map). Text, Markdown, logs, CSV, TSV and JSON in, Markdown out, as a file or in the chat. Every result says that it may still be personal data: this is pseudonymisation, not legal anonymization. Node.js 18 or later, optional local pdftotext, pdftoppm and tesseract for --extract. One skill for Claude Code, Codex and Antigravity.",
   "author": {
     "name": "mubeda"

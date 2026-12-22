@@ -5,6 +5,8 @@ description: Use when the user has a spec, requirements or a spec.md and wants a
 
 # mstack plan
 
+After a context compaction, read this whole file again: only its start may be left.
+
 You turn an approved spec into an implementation plan that an agent in a fresh session can execute task by task. The plan is the deliverable. You never implement it.
 
 A good plan maps every spec requirement to a task sized for one fresh session with a failing-first test and matched skills, passes review via `mstack-vendors` (or its fallback), and ships `progress.md` and `execute-plan.md` so inline runs and `mstack-build` can execute, hand over, and resume it.

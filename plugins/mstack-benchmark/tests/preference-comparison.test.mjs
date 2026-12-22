@@ -1460,7 +1460,7 @@ const BEST_MODEL_SKILL = path.join(REPO_ROOT, 'plugins/mstack-best-model-for/ski
 const PREF_REF = path.join(BENCH_SKILL, 'references/preference-comparison.md');
 const FORBIDDEN_HOST_TOOLS =
   /\b(AskUserQuestion|ask_question|invoke_subagent|codex exec|claude -p|opencode run|cursor-agent)\b/;
-const MODEL_TABLE_SHA256 = '472311a78217b55a9cfdbefc84b6e8c3aac23011ccbe6ba4eb6168dadcc86d6d';
+const MODEL_TABLE_SHA256 = '30fd297d4d6c543f91e7a536e232f1940e3b2d3467a321d9c10a0cfac5618590';
 
 function readBody(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');

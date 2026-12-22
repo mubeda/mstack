@@ -5,6 +5,8 @@ description: Use when the user asks to inspect, check, export, correct, disable,
 
 # mstack learn
 
+After a context compaction, read this whole file again: only its start may be left.
+
 Inspect and manage lesson records inside one authorized private local lesson store outside Git, opt into verified project lesson capture with separate verification and activation, and opt into independent bounded project lesson retrieval. This skill is optional, inactive by default, and self-contained. It requires no other mstack skill and no second vendor client.
 
 ## Files in this skill
@@ -16,7 +18,7 @@ Inspect and manage lesson records inside one authorized private local lesson sto
 | `references/retrieval.md` | Independent project retrieval consent sidecar, bounded read-only `retrieve` selection and freshness rules, called retrieval contract, and rollback rules |
 | `references/outcomes.md` | Direct project reassessment (`mark-stale`), renewed-evidence reverification (`reverify-lesson`), supplied local event counting (`summary`), freshness limits, and rollback rules |
 | `references/failure-classification.md` | Direct-only `classify` CLI, cause map, opt-in guard, provenance, manual generalization, rollback |
-| `scripts/lessons.mjs` | Standalone Node.js 18+ CLI for record inspection, management, project capture and retrieval consent, verified capture, lifecycle promotion, bounded retrieval, reassessment, reverification, local event summary, and classification |
+| `scripts/lessons.mjs` | Standalone Node.js 18+ CLI for every operation of this skill |
 
 ## Modes
 

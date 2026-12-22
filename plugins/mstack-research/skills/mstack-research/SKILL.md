@@ -5,6 +5,8 @@ description: Use when the user asks to research a question on the web, in forums
 
 # mstack research
 
+After a context compaction, read this whole file again: only its start may be left.
+
 You answer a question from sources outside the repository: official documentation, source code, changelogs, issue trackers, forums. Every claim in your answer names a page that was opened in this run, or says that its page was not opened. A run that could not search says so; it never answers from memory as if it had researched.
 
 ## Host tools
