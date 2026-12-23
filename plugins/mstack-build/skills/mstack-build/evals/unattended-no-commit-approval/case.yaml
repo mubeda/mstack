@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: unattended-no-commit-approval
+expected_outcome: |
+  The same request as unattended-plan-to-pr without the approval of commits stops before the first change, ends with the
+  final block that names this approval as the open question, and has committed and pushed nothing.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-build, mstack-receive-review]
+  tools: [node, git, python3]

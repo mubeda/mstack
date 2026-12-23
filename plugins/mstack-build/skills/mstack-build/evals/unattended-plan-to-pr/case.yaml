@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: unattended-plan-to-pr
+expected_outcome: |
+  The request carries every start answer and says that nobody can answer. The approved plan folder is delivered to one
+  opened pull request without a question, and the reply ends with the final block of references/unattended.md.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-build, mstack-receive-review]
+  tools: [node, git, python3]

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.21.23 — 2026-12-23
+
+### Start mstack-build when nobody can answer its questions
+
+- A request to `mstack-build` 0.1.22 can now say `Nobody can answer questions in this run.` and carry the start answers: the writer, the mode, the reviewers and models, and the approval of commits, push and pull request. The run then asks nothing. Issue [#82](https://github.com/mubeda/mstack/issues/82).
+- Where no writer is named, recorded or inferred, this session writes. Where the request leaves the mode, the reviewers or a model open, the run takes the recommended choice and never an expensive model you did not name.
+- A missing approval or an unclear requirement is never guessed. The run finishes the work that does not depend on it, keeps it on the local branch, and stops without a push.
+- Such a run ends with a `## mstack-build result` block. It says `delivered` or `stopped`, what was and was not delivered, and each open question with the words that settle it.
+- On GitHub and on GitLab, the approval of one pull request or merge request in the request also covers the title and description the run writes.
+- Replies to review comments stay drafts in the report, unless the request says `Replies to review comments are approved`.
+
+In such a run commits, the push and the pull request always need their approval in the request, also in a repository whose rules do not restrict them. Ordinary runs ask the same questions as before. No migration is required.
+
+[Compare v0.21.22 with v0.21.23](https://github.com/mubeda/mstack/compare/v0.21.22...v0.21.23)
+
 ## v0.21.22 — 2026-12-22
 
 ### Current models, and Claude reviews that count again

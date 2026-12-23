@@ -28,6 +28,7 @@ Deliver one validated integration branch (and one PR with serialized CI when app
 | `references/developer-brief-and-delivery.md` | You | Vendor writes: §0, items, §§1–9 |
 | `references/grilling.md`, `references/external-facts.md`, `references/web-ui.md` | You, matching | Choices; external facts; web UI |
 | `references/follow-up-issues.md`, `references/plan-format.md`, `references/scenario-evidence.md`, `references/acceptance-design.md`, `references/acceptance-evaluation.md`, `references/risk-recommendation.md`, `references/profile-execution.md`, `references/correction-review.md` | You, designer | §0 designer, advice, profiles, 7C gate; §1/§5/§§6–9 acceptance, plans, verdicts, 7C hold, follow-ups |
+| `references/unattended.md` | You | §0, when nobody can answer |
 | `references/codegraph.md` | You only | §1, once, before reading code |
 | `scripts/check-required-skills.sh`, `scripts/check-lanes.mjs`, `scripts/scenario-coverage.mjs`, `scripts/scenario-summary.mjs`, `scripts/acceptance-design.mjs`, `scripts/acceptance-evaluation.mjs`, `scripts/risk-recommendation.mjs`, `scripts/profile-policy.mjs`, `scripts/specialize.mjs` | You | §0 preflight, coverage, advice, profiles; §§1–9 coverage, acceptance, lanes, verdicts |
 
@@ -43,7 +44,6 @@ Deliver one validated integration branch (and one PR with serialized CI when app
 | Loading a skill | Skill tool | Read `SKILL.md` and follow it | Read `SKILL.md` with `read_file` and follow it |
 | `<skill-dir>` / File tool | Base dir on load / `Write`, `Edit`, `Read` | Folder of `SKILL.md` / direct file tool | Folder of `SKILL.md` / `write_file`, `edit_file`, `read_file` |
 | Scratch folder | Session scratch or `mktemp -d "${TMPDIR:-/tmp}/mstack-build-XXXXXX"` outside repo | New folder outside repo (quote if space) | New folder outside repo, removed after run |
-| Install plugin (`<name>`) | `claude plugin marketplace add mubeda/mstack`, then `claude plugin install <name>@mstack` | `codex plugin marketplace add mubeda/mstack`, then `codex plugin add <name>@mstack` | `agy plugin install https://github.com/mubeda/mstack/tree/main/plugins/<name>` |
 | Advisor | `advisor` tool when available; else leader + offered reviewers | None; leader + offered reviewers | None; leader + offered reviewers |
 | Leader model | Always `claude`; ask nothing, omit `Leader model` & §9 | Always `codex`; ask nothing, omit `Leader model` & §9 | Run read-only `agy models` once, ask once with `ask_question` for listed id or `"I do not know"`, send exact id (§0 & `host-antigravity.md`) |
 | Eligible reviewers (session writes) | `codex` and `antigravity` | `claude` and `antigravity` (omit `codex=`) | `claude` and `codex` |
@@ -57,6 +57,8 @@ Deliver one validated integration branch (and one PR with serialized CI when app
 States: `Open`, `In progress`, `Closed` (never modify external trackers). Print whole at intake, on state changes, and in §9; sent-back items stay `In progress`. See `references/lanes-intake-and-briefs.md` › Work items (session writes) or `references/developer-brief-and-delivery.md` › Work items (another vendor writes).
 
 ## 0. Ask before starting
+
+**Nobody can answer.** When the request, or a file it takes the run's constraints from, says that nobody can answer questions, read `references/unattended.md` now: it replaces every question below and sets the last lines.
 
 ### Designer-only mode (read-only)
 

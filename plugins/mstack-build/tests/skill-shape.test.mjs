@@ -407,3 +407,33 @@ test('section 0 holds the redirect rule before the plan folder reading', () => {
   assert.ok(heading < reading, 'the heading stands after the plan folder reading');
   assert.ok(lines.slice(heading, reading).join('\n').includes('before any question'), 'the rule does not say "before any question"');
 });
+
+test('the rules for a run in which nobody can answer are read before the first stop or question', () => {
+  const body = loadSkillBody();
+  const pointer = body.indexOf('read `references/unattended.md` now');
+  assert.ok(pointer > body.indexOf('## 0. Ask before starting'), 'section 0 does not point at references/unattended.md');
+  assert.ok(pointer < body.indexOf('### Designer-only mode (read-only)'), 'the pointer stands after the first mode of section 0');
+  for (const file of ['lanes-intake-and-briefs.md', 'lanes-review-and-delivery.md', 'developer-brief-and-delivery.md', 'grilling.md']) {
+    assert.ok(readFileSync(join(skillDir, 'references', file), 'utf8').includes('`references/unattended.md`'), `${file} does not point at references/unattended.md`);
+  }
+});
+
+test('unattended.md settles every start answer, keeps approvals explicit and fixes the final block', () => {
+  const text = readFileSync(join(skillDir, 'references/unattended.md'), 'utf8');
+  assert.ok(text.includes('`Nobody can answer questions in this run.`'), 'the documented line is missing');
+  const rows = new Map(text.split('\n').filter((l) => l.startsWith('| ')).map((l) => {
+    const cells = l.split('|').map((c) => c.trim());
+    return [cells[1], cells[3]];
+  }));
+  for (const name of ['Delivery of a branch an earlier run finished', 'Who writes', 'Mode, when this session writes', 'Developer model and effort, when another vendor writes', 'Reviewers and their models', 'An expensive model for a developer, reviewer or lane', 'Commits', 'Push and one pull request or merge request', 'Replies to review comments on the pull request or merge request', 'An untriaged backlog']) {
+    assert.ok(rows.get(name), `the start answer "${name}" has no rule`);
+  }
+  for (const name of ['Commits', 'Push and one pull request or merge request', 'An untriaged backlog']) {
+    assert.match(rows.get(name), /open question/i, `"${name}" must stay open when the request does not settle it`);
+  }
+  const block = text.match(/```text\n(## mstack-build result\n[\s\S]*?)```/);
+  assert.ok(block, 'the final block is missing');
+  for (const line of ['State: ', 'Delivered: ', 'Not delivered: ', 'Commits: ', 'Pushed: ', 'Open questions: ', 'Next run: ']) {
+    assert.ok(block[1].split('\n').some((l) => l.startsWith(line)), `the final block has no "${line}" line`);
+  }
+});

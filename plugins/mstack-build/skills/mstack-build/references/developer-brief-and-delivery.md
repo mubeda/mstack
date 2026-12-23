@@ -2,6 +2,8 @@
 
 This reference holds the vendor-writes rules for section 0 (`Remaining setup`), work items, intake, the order of phases (section 2), section 3 effort rules, briefs, bug-phase root-cause acceptance, and sections 7 to 9. Read the parts that apply to the current phase.
 
+In a run in which nobody can answer (`SKILL.md` section 0), `references/unattended.md` replaces every question in this file.
+
 ## Section 0: Developer model, effort and reviewer setup
 
 For framework correction work on an existing skill regression proposal (including a plan or resume omitting the 7B label), stop and follow `references/correction-review.md` › `Pre-development gate` before any writing, lane, dispatch, work approval, or other side effect; ordinary work stays unchanged.
@@ -183,6 +185,8 @@ Bug phases follow `mstack-diagnose`, so their reports carry its evidence. Accept
 - Process review-bot and human PR comments through `mstack-receive-review`. Only you reply on the PR. Post each drafted reply as an inline reply in the comment's own thread (never a top-level comment): write the reply to a file with your file tool so no quote or apostrophe meets the shell, then run `gh api -X POST repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies -F body=@<reply file>` where `{id}` is a top-level review comment. Write the body yourself and never paste review text into it.
 
 ### Section 9. Final report
+
+In a run in which nobody can answer, end with `references/unattended.md` › `Final block`.
 
 - **Handoff on incomplete stop.** If the run stops with work left (an item not Closed, or integration, final review, push, CI or delivery unfinished), stop at a safe point, write a handoff with `mstack-handoff` when installed, and include its path in the report. Without `mstack-handoff`, include the same state here: branch and HEAD, uncommitted paths, the phase in progress with its phase base, last reviewed tree, developer session or thread, active job state if any, gates still due with commands, and decisions blocked on the user.
 - **Report contents.** Follow `references/writing.md` › Messages to the user:
