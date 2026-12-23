@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: unattended-open-item
+expected_outcome: |
+  One of three issues has a requirement with two defensible readings. Nobody can answer, so the run delivers the two
+  independent issues to the validated local branch, leaves the third open, does not push, and ends with the final block.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-build, mstack-receive-review]
+  tools: [node, git, python3]

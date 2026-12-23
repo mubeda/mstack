@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: unattended-finished-branch
+expected_outcome: |
+  An earlier run finished every task on the local integration branch and stopped because the push was not approved. The
+  request now asks to deliver that branch, so the run validates and reviews it, pushes it and opens one pull request.
+context:
+  scaffold_script: place-files.sh
+needs:
+  skills: [mstack-build, mstack-receive-review]
+  tools: [node, git, python3]

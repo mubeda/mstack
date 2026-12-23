@@ -2,6 +2,8 @@
 
 Read this at sections 0 (`Remaining setup`), 1, 2, 3, 4 and 5 of `SKILL.md`.
 
+In a run in which nobody can answer (`SKILL.md` section 0), `references/unattended.md` replaces every question in this file.
+
 ## Section 0: Mode and reviewer setup
 
 For framework correction work on an existing skill regression proposal (including a plan or resume omitting the 7B label), stop and follow `references/correction-review.md` › `Pre-development gate` before any writing, lane, dispatch, work approval, or other side effect; ordinary work stays unchanged.

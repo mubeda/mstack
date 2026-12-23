@@ -6,7 +6,7 @@ Read this file when a plan, design or requirement has more than one defensible a
 
 1. A fact is anything the repository, a tool, the work item or an outside source can answer. Settle it by looking it up. Never ask the user for a fact you could find yourself.
 2. A decision is a choice between defensible options, and it belongs to the user. Put it to the user and wait for the answer.
-3. An agent that answers its own decision has broken the process, even when the answer looks obvious. A round that nobody answers records the agent's opinion, not the user's, so there is no asynchronous mode.
+3. An agent that answers its own decision has broken the process, even when the answer looks obvious. A round that nobody answers records the agent's opinion, not the user's, so there is no asynchronous mode. In a run in which nobody can answer (`SKILL.md` section 0), settle the facts and return every open decision as `references/unattended.md` says.
 
 ## Live rounds for the coordinator
 

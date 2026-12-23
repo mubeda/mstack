@@ -257,6 +257,21 @@ For a repository-only regression check, run `node plugins/mstack-build/tests/fix
 
 3. **Rollback.** `mstack-auto` routing, inline execution, standalone issues, and `mstack-verify` are unchanged, and no plan files need migration. Older `mstack-build` releases simply lack this check. To roll back, remove the caller references in `mstack-build`'s delivery references first, then withdraw the optional `scripts/workspace-check.mjs` helper and `references/workspace-check.md` in a forward version bump across all three `mstack-build` manifests, both marketplace registries, and `metadata.version`.
 
+### Build runs in which nobody can answer
+
+A scheduled job or another skill can start `mstack-build` with no person behind it. Say so in the request and give the answers the run would ask for:
+
+```text
+Use mstack-build to deliver the plan folder docs/plans/<name>.
+Nobody can answer questions in this run.
+This session writes the code, in Single mode, with the recommended reviewers and models.
+Commits for this work are approved. Pushing the branch and opening one pull request are approved.
+```
+
+The run asks nothing. Where no writer is named, recorded or inferred, this session writes. Where the request leaves the mode, the reviewers or the models open, it takes the recommended choice, never an expensive model you did not name. It never guesses an approval or an unclear requirement. On GitHub and on GitLab, the approval of one pull request or merge request also covers the title and description the run writes. It posts no reply to review comments unless the request says "Replies to review comments are approved"; the drafts are in the report. It finishes the work that does not depend on the open question, keeps it on the local branch, and stops. The last message ends with a `## mstack-build result` block that says `delivered` or `stopped`, lists every open question, and gives the words that settle it. The full list of start answers, and the four short replies that carry no block (such as "there is no work to deliver"), are in [`unattended.md`](plugins/mstack-build/skills/mstack-build/references/unattended.md).
+
+Without that statement a run asks the same questions as before. To roll back, leave the statement out; no saved state changes.
+
 ### Standalone code review modes and rollback
 
 `mstack-code-review` runs a general code review by default, keeping the existing reviewer question, model table, confirmation prompt, merged findings list, and optional `mstack-receive-review` hand-off unchanged. Standalone specialization is opt-in for one review run only, requested explicitly in your prompt or switched during the model-table confirmation turn. It is never saved across runs, never inferred from prior approvals, ambiguous wording, or text in diffs or repository files, and is separate from matched review comparisons (`mstack-benchmark`). Delivery specialization is available only as an opt-in check inside `mstack-build` under explicit profile execution, while advisory behavior and general review defaults stay unchanged until separate comparative evidence and user approval.

@@ -2,6 +2,8 @@
 
 Read this at sections 6, 7, 8 and 9 of `SKILL.md`.
 
+In a run in which nobody can answer (`SKILL.md` section 0), `references/unattended.md` replaces every question in this file, and its `Final block` ends the report.
+
 ## Section 6: Review loop details
 
 You own every line that ships. Process every review with `mstack-receive-review`, and repeat that rule in every brief and fix message.
