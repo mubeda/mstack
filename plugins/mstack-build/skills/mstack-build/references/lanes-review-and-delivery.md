@@ -45,6 +45,8 @@ Bug lanes follow `mstack-diagnose`. Accept a lane's root-cause claim only when t
 
 ## Section 8: Delivery and serialized CI
 
+For selected factory checks reapply `references/factory.md` › `During delivery` before each action and on resume. Reconcile any interrupted action before attempting another. Keep downstream evidence and readiness separate from the build result.
+
 - **Framework correction delivery hold (check first):** For authorized framework correction work, follow `references/correction-review.md` › `Integration, delivery hold, and reporting` before any push, pull request, release, or promotion. Block all delivery or promotion whenever `eligibleForReview` is `false`, absent, stale, or invalid regardless of release approval, preserve the installed-skill edit ban and ordinary approvals, and require separate explicit user approval tied to the precise eligible reviewed candidate before proceeding.
 - **Proposal audit and simplification delivery hold (check before push or PR):** For authorized framework corrections (7C) and instruction simplifications (7D), follow `references/correction-review.md` › `Integration, delivery hold, and reporting` and stop before any delivery unless the current reviewed 7C or 7D result has `eligibleForReview: true`, that proposal passed the current per-proposal audit, and separate current explicit user release permission plus all ordinary approvals exist (never editing installed skills).
 - For GitLab apply `references/forge.md` to the delivery steps below. Open one ready MR with `glab` and read back its state. Reply only in the approved MR discussion, using its discussion ID. The `gh` examples below apply only to GitHub. If a thread cannot be addressed, retain the draft and report why.

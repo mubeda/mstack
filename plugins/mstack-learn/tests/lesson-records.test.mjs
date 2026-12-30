@@ -1019,10 +1019,13 @@ test('pack: manifests, LICENSE, THIRD_PARTY_NOTICES, SKILL.md, references/record
   assert.match(skillText, /Local screening is a safeguard, not a guarantee of anonymization/i);
   assert.match(skillText, /Keep lesson stores strictly private \(`0700` directory, `0600` file\)/i);
   assert.match(skillText, /Never commit a lesson store to Git/i);
-  assert.match(skillText, /access is blocked until the user confirms outside the CLI that no active writer exists[\s\S]*removes leftover `\.lock` or `\.stage` files manually/i);
-  assert.match(skillText, /Never treat `\.stage` as committed data and never auto-delete unknown artifacts/i);
-  assert.match(skillText, /Mark private persistence unavailable when unsupported, do not fall back to another location, and do not claim success/i);
-  assert.match(skillText, /re-run `check` to inspect the committed store state and never retry the mutation blindly/i);
+  assert.match(skillText, /On any failure, [^\n]*read and follow `references\/records\.md` › Handling CLI failures\./);
+  const failures = recordsText.split('## Handling CLI failures\n')[1].split('\n## ')[0];
+  assert.equal(failures.match(/^- Exit /gm).length, 9);
+  assert.match(failures, /access is blocked until the user confirms outside the CLI that no active writer exists[\s\S]*removes leftover `\.lock` or `\.stage` files manually/i);
+  assert.match(failures, /Never treat `\.stage` as committed data and never auto-delete unknown artifacts/i);
+  assert.match(failures, /Mark private persistence unavailable when unsupported, do not fall back to another location, and do not claim success/i);
+  assert.match(failures, /re-run `check` to inspect the committed store state and never retry the mutation blindly/i);
   assert.match(recordsText, /unsupported version/i);
   assert.match(recordsText, /private store unsupported/i);
   assert.match(recordsText, /Synthetic fixture example/);

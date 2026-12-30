@@ -56,6 +56,7 @@ before changing these files.
   - `plugins/mstack-plan/skills/mstack-plan/scripts/scenario-coverage.mjs`
   - `plugins/mstack-build/skills/mstack-build/scripts/scenario-coverage.mjs`
   - `plugins/mstack-verify/skills/mstack-verify/scripts/scenario-coverage.mjs`
+- Keep `scripts/factory-input.mjs` and `scripts/factory-verification.mjs` identical in verify and build. Each skill owns its own `scripts/factory.mjs` entry point. See [factory contracts](docs/skill-contracts.md#portable-factory-results-checks-and-recovery).
 - Build and verify share `scenario-evidence.md` and `scenario-summary.mjs`. On rollback,
   explicitly withhold scenario verdicts. Readers that lose coverage support must refuse v1 plans.
 

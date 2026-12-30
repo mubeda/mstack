@@ -15,6 +15,15 @@ test('SKILL.md body stays within Antigravity 24,000-byte limit', () => {
   assert.ok(bodyBytes <= 24000, `SKILL.md body is ${bodyBytes} bytes (> 24000)`);
 });
 
+test('the installed report keeps saved CI evidence and distinguishes proof from inference', () => {
+  const skill = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
+  const report = fs.readFileSync(path.join(skillDir, 'references', 'report.md'), 'utf8');
+  assert.match(skill, /## Report\n[\s\S]*read `references\/report\.md` in full/);
+  assert.match(report, /Signal: .*record path, format and symbol status or completeness/);
+  assert.match(report, /Root cause: <tier>\. Fix: <VERIFIED, NOT VERIFIED, INCONCLUSIVE, or not attempted>/);
+  assert.match(report, /Separate what the evidence proves from what you infer/);
+});
+
 test('ci-failure.md documents job-trace fallback when runner host/scheduler access is unavailable', () => {
   const text = fs.readFileSync(path.join(skillDir, 'references', 'ci-failure.md'), 'utf8');
   assert.match(text, /Job-trace fallback/i);
@@ -46,4 +55,9 @@ test('ci-upstream-drift-trace-only eval fixture carries distinct digests and pac
   assert.match(failLog, /Digest: sha256:2222/);
   assert.match(passLog, /deb12u7/);
   assert.match(failLog, /deb12u8/);
+});
+
+test('the CI addendum points to the installed report template', () => {
+  const ci = fs.readFileSync(path.join(skillDir,'references','ci-failure.md'),'utf8');
+  assert.ok(ci.includes('`references/report.md`'));
 });

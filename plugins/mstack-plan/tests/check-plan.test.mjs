@@ -153,7 +153,7 @@ test('the body of SKILL.md is at most 24,000 bytes', () => {
   const body = text.slice(text.indexOf('\n---', 3) + 4);
   assert.ok(Buffer.byteLength(body) <= 24000, `body is ${Buffer.byteLength(body)} bytes`);
 });
-for (const file of ['references/expensive-choices.md', 'references/resume.md', 'references/research.md', 'references/required-skills.md']) {
+for (const file of ['references/expensive-choices.md', 'references/resume.md', 'references/research.md', 'references/required-skills.md', 'references/task-skills.md']) {
   test(`${file} exists and is named in the Files table`, () => {
     assert.ok(readFileSync(join(skill, file), 'utf8').length > 0);
     const text = readFileSync(join(skill, 'SKILL.md'), 'utf8');
@@ -161,6 +161,18 @@ for (const file of ['references/expensive-choices.md', 'references/resume.md', '
     assert.match(table, new RegExp(`^\\| \`${file.replace(/[.]/g, '\\.')}\` \\|`, 'm'));
   });
 }
+
+test('phase 4 requires the installed task skill instructions before matching or offering installs', () => {
+  const text = readFileSync(join(skill, 'SKILL.md'), 'utf8');
+  const phase = text.split('## 4. Skills\n')[1].split('\n## ')[0];
+  assert.match(phase, /Read `references\/task-skills\.md` now and follow it in full/);
+  assert.match(phase, /Never install anything without the user's yes/);
+  const rules = readFileSync(join(skill, 'references/task-skills.md'), 'utf8');
+  assert.match(rules, /one call[\s\S]*`mstack-find-skills` in called mode[\s\S]*every task of the approved outline/);
+  assert.match(rules, /ask the user in one round which to install[\s\S]*`Install: <source>@<skill>` line per accepted candidate/);
+  assert.match(rules, /not installed: the user runs <the command shown>/);
+  assert.match(rules, /A gap the user skips[\s\S]*`plan.md` › Decisions/);
+});
 
 // Approval line tests (R13).
 const approvalShapeMsg = 'phases/PHASE-01-greet.md task 1.1: Approved models line must be "- Approved models: <model>[, <model>] (user, <yyyy-mm-dd>)"';

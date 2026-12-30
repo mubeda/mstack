@@ -725,17 +725,18 @@ test('intake: pins section 0 placement, precedence, designer-only priority, no-w
   const buildOpening = buildText.slice(buildText.indexOf('# mstack-build'), buildText.indexOf('## Files in this skill'));
   assert.match(
     buildOpening,
-    /Except for §0's \*\*Designer-only mode\*\* and standalone \*\*Opt-in profile advice\*\*, for any plan folder/i,
+    /Except for §0's \*\*Designer-only mode\*\*, standalone factory packet evaluation and standalone \*\*Opt-in profile advice\*\*, for any plan folder/i,
     'mstack-build opening paragraph must state the standalone advice-only exception before Plan folder reading',
   );
   const buildSec0 = buildText.indexOf('## 0. Ask before starting');
   const designerIdx = buildText.indexOf('### Designer-only mode (read-only)', buildSec0);
   const buildAdviceIdx = buildText.indexOf('### Opt-in profile advice (read-only)', buildSec0);
+  const factoryIdx = buildText.indexOf('### Factory operations (opt-in)', buildSec0);
   const noWorkIdx = buildText.indexOf('### No work to deliver (read-only)', buildSec0);
   const planReadIdx = buildText.indexOf('### Plan folder reading, first (read-only)', buildSec0);
   assert.ok(buildSec0 >= 0 && designerIdx > buildSec0, 'mstack-build must keep Designer-only mode first in section 0');
   assert.ok(buildAdviceIdx > designerIdx, 'Opt-in profile advice must stand after Designer-only mode');
-  assert.ok(noWorkIdx > buildAdviceIdx, 'Opt-in profile advice must stand before No work to deliver');
+  assert.ok(factoryIdx > buildAdviceIdx && noWorkIdx > factoryIdx, 'profile advice, standalone factory evaluation and no-work redirect must stay ordered');
   assert.ok(planReadIdx > noWorkIdx, 'No work to deliver must remain before Plan folder reading');
   const adviceBlock = buildText.slice(buildAdviceIdx, noWorkIdx);
   const noWorkBlock = buildText.slice(noWorkIdx, planReadIdx);

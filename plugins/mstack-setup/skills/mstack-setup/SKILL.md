@@ -13,6 +13,8 @@ Checks everything the mstack skills need for the host it runs in, and installs w
 | `<host>` for the script | `claude` | `codex` | `antigravity` |
 | The scratch folder | The session's scratch folder | A new folder for this run only: `node -p "require('fs').mkdtempSync(require('path').join(require('os').tmpdir(),'mstack-setup-'))"` creates it and prints its path | A new folder for this run only: `node -p "require('fs').mkdtempSync(require('path').join(require('os').tmpdir(),'mstack-setup-'))"` creates it and prints its path |
 
+For an explicitly selected factory preflight, report fresh prerequisite states through the existing check below. Keep provider, workspace and job decisions with `mstack-build`. A preflight grants no installation permission.
+
 ## Two modes
 
 - **User mode**: the user invoked the skill. Run sections 1 to 4.

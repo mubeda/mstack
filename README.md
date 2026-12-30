@@ -93,6 +93,23 @@ To score supplied reviews with the installed `mstack-benchmark` skill without la
 Use mstack-benchmark to score the packaged example examples/reviews.json against 01-boundary-conditions and return the Markdown report.
 ```
 
+### Optional software factory integration
+
+An approved plan or a ready issue can go to `mstack-build` directly. A runner may request a **factory build result** and obtain a **factory verification result** from a separate `mstack-verify` run on the same candidate. Each result ends in one compact JSON line. This option leaves ordinary replies unchanged. Unattended mode requires its own [explicit request](#build-runs-in-which-nobody-can-answer). A board label, a result packet and a previous run grant no permissions.
+
+| Need | Installed contract |
+|---|---|
+| Inspect a job's host, provider restrictions and available fallbacks before sharing work | [Preflight](plugins/mstack-build/skills/mstack-build/references/factory-preflight.md) |
+| Select focused checks and confirm separate downstream builds | [Component impact](plugins/mstack-build/skills/mstack-build/references/factory-impact.md) |
+| Recover after a job stops between a write and its receipt | [Reconciliation](plugins/mstack-build/skills/mstack-build/references/factory-recover.md) |
+| Distinguish a delivered branch, an opened request, unfinished work and no work | [Build result](plugins/mstack-build/skills/mstack-build/references/factory.md#reporting) |
+| Verify criteria and prepare an approved subset of evidence for a person | [Verification and evidence](plugins/mstack-verify/skills/mstack-verify/references/factory.md) |
+| Hold a candidate for missing, unresolved or stale checks, reviewers and approvals | [Delivery gate](plugins/mstack-build/skills/mstack-build/references/factory.md#delivery-gate) |
+
+Try `node scripts/factory-demo.mjs` from a source checkout. It runs a synthetic job locally, without any vendor session or tracker. The example keeps a human layout check visible as `BLOCKED` and returns `Not verified`. Its explicit policy allows the person to inspect that layout. A missing test tool, failed criterion or stale review holds the candidate.
+
+The [runner integration guide](docs/factory.md) shows how to collect the inputs and interpret the results, with rollback instructions. Keep board transitions, identities, publication, merge and release controls in the trusted runner. The helpers take supplied facts and make no external changes.
+
 ### Specification scenario identities and rollback
 
 New specifications written with `mstack-write-specs` use `Scenario format: v1`, a positive integer `Revision:`, permanent scenario IDs (`#### Scenario: R1-S1 <name>`), and a required `## Scenario history v1` section (`### Highest issued` and immutable `### Retired scenarios` tables). Renaming or reordering a scenario without changing its behavior or owning requirement preserves its ID. Splits, moves across requirements, merges, and replacements retire the predecessor ID and mint a new ID. Legacy specifications without `Scenario format: v1` stay supported on their original path with no compulsory edits; voluntary upgrades keep all preexisting IDs and require fresh approval without widening approved scope.
@@ -255,7 +272,7 @@ For a repository-only regression check, run `node plugins/mstack-build/tests/fix
    | `changed_head` | `reconcile_head_change` | Inspect the unexpected commit difference on the checkout and reconcile under existing plan rules before continuing. |
    | Missing helper / unreadable output | None (no trusted `next`) | Stop without echoing unknown stdout/stderr and report only: `Workspace check unavailable or helper missing; restore or reinstall mstack-build and retry without changing files.` Never fall back to another installation. |
 
-3. **Rollback.** `mstack-auto` routing, inline execution, standalone issues, and `mstack-verify` are unchanged, and no plan files need migration. Older `mstack-build` releases simply lack this check. To roll back, remove the caller references in `mstack-build`'s delivery references first, then withdraw the optional `scripts/workspace-check.mjs` helper and `references/workspace-check.md` in a forward version bump across all three `mstack-build` manifests, both marketplace registries, and `metadata.version`.
+3. **Rollback.** Ordinary routing, inline execution, standalone issues and `mstack-verify` are unchanged. No plan files need migration. An explicit factory preflight also checks directly supplied issues against an independently selected target. Older `mstack-build` releases simply lack this check. To roll back, remove the caller references in `mstack-build`'s delivery references first, then withdraw the optional `scripts/workspace-check.mjs` helper and `references/workspace-check.md` in a forward version bump across all three `mstack-build` manifests, both marketplace registries, and `metadata.version`.
 
 ### Build runs in which nobody can answer
 
@@ -268,7 +285,7 @@ This session writes the code, in Single mode, with the recommended reviewers and
 Commits for this work are approved. Pushing the branch and opening one pull request are approved.
 ```
 
-The run asks nothing. Where no writer is named, recorded or inferred, this session writes. Where the request leaves the mode, the reviewers or the models open, it takes the recommended choice, never an expensive model you did not name. It never guesses an approval or an unclear requirement. On GitHub and on GitLab, the approval of one pull request or merge request also covers the title and description the run writes. It posts no reply to review comments unless the request says "Replies to review comments are approved"; the drafts are in the report. It finishes the work that does not depend on the open question, keeps it on the local branch, and stops. The last message ends with a `## mstack-build result` block that says `delivered` or `stopped`, lists every open question, and gives the words that settle it. The full list of start answers, and the four short replies that carry no block (such as "there is no work to deliver"), are in [`unattended.md`](plugins/mstack-build/skills/mstack-build/references/unattended.md).
+The run asks nothing. Where no writer is named, recorded or inferred, this session writes. Where the request leaves the mode, the reviewers or the models open, it takes the recommended choice, never an expensive model you did not name. It never guesses an approval or an unclear requirement. On GitHub and on GitLab, the approval of one pull request or merge request also covers the title and description the run writes. It posts no reply to review comments unless the request says "Replies to review comments are approved"; the drafts are in the report. It finishes the work that does not depend on the open question, keeps it on the local branch, and stops. Unless the request selects a factory build result, the last message ends with a `## mstack-build result` block that says `delivered` or `stopped`, lists every open question, and gives the words that settle it. The full list of start answers, and the four short replies that carry no block (such as "there is no work to deliver"), are in [`unattended.md`](plugins/mstack-build/skills/mstack-build/references/unattended.md).
 
 Without that statement a run asks the same questions as before. To roll back, leave the statement out; no saved state changes.
 

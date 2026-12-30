@@ -1,6 +1,6 @@
 # The report
 
-Read this before step 7 of `SKILL.md`. The report is the reply in chat. It has four parts, in this order.
+Read this before step 7 of `SKILL.md`. For explicit factory output, apply the same evidence and verdict rules with the presentation in `references/factory.md`. The ordinary report is the reply in chat and has four parts in this order.
 
 ## 1. The table
 

@@ -54,7 +54,7 @@ These rules also cover a skill you load in this run and go on with yourself.
 
 ## Final block
 
-End every such run with this block, as the very last thing in your last message, after the final report. A run that stops early prints it too, after the message of the rule that stopped it. Print it once, in this form, with every line present:
+For an explicitly requested factory build result, apply `references/factory.md` › `Reporting` instead of the final block, including for no work. Keep the other three fixed replies below unchanged. Otherwise end every such run with this block, as the very last thing in your last message, after the final report. A run that stops early prints it too, after the message of the rule that stopped it. Print it once, in this form, with every line present:
 
 ```text
 ## mstack-build result
@@ -78,7 +78,7 @@ Next run: <the same request plus the missing answers | nothing to do>
 
 ## The next run
 
-The next run is a new request. It counts only the answers it carries, and it resumes a plan folder from `progress.md` as usual.
+If the request selects factory recovery, reconcile outstanding actions under `references/factory-recover.md` before retrying any of them. The next run is a new request. It counts only the answers it carries, and it resumes a plan folder from `progress.md` as usual.
 
 When every item is Closed and only the delivery is unfinished (the push was open or failed, the pull request was not opened, or its CI or reviews did not finish), `Next run` asks for `Deliver the finished branch <name> into <base>.` with the approvals of the commits, the push and the pull request. That request is work, so the line of `### No work to deliver (read-only)` does not apply, also when it names the plan folder.
 

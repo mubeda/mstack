@@ -556,6 +556,17 @@ test('scenario-evidence.md missing in mstack-build', () => {
   fails(run(root), 'scenario-evidence.md', 'missing');
 });
 
+for (const file of ['factory-input.mjs', 'factory-verification.mjs']) {
+  test(`factory mirrors reject drift and missing ${file}`, () => {
+    const root = tree();
+    const path = `plugins/mstack-build/skills/mstack-build/scripts/${file}`;
+    edit(root, path, text => text + '\n// drift\n');
+    fails(run(root), file, 'differs');
+    rmSync(join(root, path));
+    fails(run(root), file, 'missing');
+  });
+}
+
 test('scenario-summary.mjs drifts in mstack-build', () => {
   const root = tree();
   edit(root, 'plugins/mstack-build/skills/mstack-build/scripts/scenario-summary.mjs', (text) => `${text}\n// drift\n`);

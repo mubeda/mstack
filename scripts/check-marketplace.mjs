@@ -130,6 +130,16 @@ for (const relative of ['references/forge.md', 'scripts/forge.mjs']) {
   }
 }
 
+// Each install must work alone. Gate validation must use the exact verifier contract.
+for (const file of ['factory-input.mjs', 'factory-verification.mjs']) {
+  const local = name => `plugins/${name}/skills/${name}/scripts/${file}`;
+  for (const name of ['mstack-build', 'mstack-verify']) {
+    assert(existsSync(resolve(root, local(name))), `${name}: scripts/${file} is missing`);
+  }
+  assert.equal(read(local('mstack-build')), read(local('mstack-verify')),
+    `${file} differs between mstack-verify and mstack-build; keep byte-identical`);
+}
+
 // mstack-plan writes plans in the format mstack-build reads, so plan-format.md ships identically in both,
 // and scenario-coverage.mjs ships identically in mstack-plan, mstack-build, and mstack-verify.
 // mstack-verify and mstack-build also ship identical copies of scenario-evidence.md and scenario-summary.mjs.
