@@ -55,6 +55,7 @@ if (behavior === 'hang') {
   const onKill = () => { appendLog('review', prompt, 'killed'); process.exit(143); };
   process.on('SIGTERM', onKill);
   process.on('SIGINT', onKill);
+  process.send?.('ready'); // Let the hang test signal only after both handlers are installed.
   setInterval(() => {}, 60000);
 } else {
   setTimeout(() => {

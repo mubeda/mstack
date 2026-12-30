@@ -738,12 +738,15 @@ test('Expose opt-in modes and preserve scoring', () => {
       'Installed SKILL.md must document the per-slot completion loop updating revision until key is null'
     );
 
-    // Prose-only regression: extract the runnable Quick Request JSON directly from the installed SKILL.md
+    // Prose-only regression: follow the installed skill's pointer to the runnable Quick Request JSON
     // (no external request scaffold, no README) and execute preview, start, all 10 replay slots, compare and manage.
     const installedSkillText = readText(path.join(standaloneSkillDir, 'SKILL.md'));
-    const skillJsonBlocks = [...installedSkillText.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
-    assert.ok(skillJsonBlocks.length >= 1, 'Installed SKILL.md must ship a runnable Quick Request JSON sample');
-    const skillSampleReq = JSON.parse(skillJsonBlocks[0]);
+    assert.match(installedSkillText, /read the runnable Quick replay sample under `Submitting and replay rehearsal` in `references\/execution\.md`/);
+    const execution = readText(path.join(standaloneSkillDir, 'references/execution.md'));
+    const replay = execution.split('## Submitting and replay rehearsal')[1]?.split(/\r?\n## /)[0];
+    const sample = replay?.match(/Runnable Quick replay sample[^\n]*\r?\n\r?\n```json\r?\n([\s\S]*?)```/);
+    assert.ok(sample, 'Installed execution.md must ship a runnable Quick Request JSON sample');
+    const skillSampleReq = JSON.parse(sample[1]);
     assert.equal(skillSampleReq.schemaVersion, 1);
     assert.equal(skillSampleReq.preset, 'Quick');
     assert.equal(skillSampleReq.source, 'replay');
@@ -763,7 +766,7 @@ test('Expose opt-in modes and preserve scoring', () => {
       ['scripts/run.mjs', 'preview', proseReqPath],
       { cwd: standaloneSkillDir, env: proseEnv, encoding: 'utf8' }
     );
-    assert.equal(prosePrevRes.status, 0, `Installed SKILL.md sample failed preview: ${prosePrevRes.stderr}`);
+    assert.equal(prosePrevRes.status, 0, `Installed execution.md sample failed preview: ${prosePrevRes.stderr}`);
     const prosePrev = JSON.parse(prosePrevRes.stdout);
     const proseStartRes = spawnSync(
       process.execPath,
@@ -792,7 +795,7 @@ test('Expose opt-in modes and preserve scoring', () => {
       proseRev = JSON.parse(sRes.stdout).revision;
       proseSlots += 1;
     }
-    assert.equal(proseSlots, 10, 'Installed SKILL.md Quick sample must complete all 10 replay slots');
+    assert.equal(proseSlots, 10, 'Installed execution.md Quick sample must complete all 10 replay slots');
     const proseCompareRes = spawnSync(
       process.execPath,
       ['scripts/compare-cli.mjs', skillSampleReq.project, proseStarted.runId, 'json'],
@@ -817,6 +820,7 @@ test('Expose opt-in modes and preserve scoring', () => {
     ];
     for (const pat of forbiddenDocPatterns) {
       assert.doesNotMatch(skillText, pat, `SKILL.md must not expose ${pat}`);
+      assert.doesNotMatch(sample[1], pat, `The replay sample must not expose ${pat}`);
     }
 
     const checkSkillScript = path.join(REPO_ROOT, 'plugins/mstack-skill-creator/skills/mstack-skill-creator/scripts/check-skill.mjs');

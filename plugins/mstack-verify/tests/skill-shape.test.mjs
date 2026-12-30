@@ -47,7 +47,7 @@ test('SKILL.md starts with frontmatter that has the name and a description', () 
   assert.match(m[1], /^description:[ \t]*[^\s#"']/m);
 });
 
-const REFERENCES = ['references/criteria.md', 'references/report-format.md', 'references/scenario-evidence.md'];
+const REFERENCES = ['references/criteria.md', 'references/factory.md', 'references/report-format.md', 'references/scenario-evidence.md'];
 const body = () => read('SKILL.md').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
 const referenceFiles = () => readdirSync(join(skill, 'references')).map((f) => `references/${f}`);
 
@@ -56,7 +56,7 @@ test('SKILL.md has a host table for the three hosts and a body of at most 24,000
   assert.ok(Buffer.byteLength(body(), 'utf8') <= 24000, `body is ${Buffer.byteLength(body(), 'utf8')} bytes`);
 });
 
-test('SKILL.md names both reference files, and references/ holds exactly those', () => {
+test('SKILL.md names all reference files, and references/ holds exactly those', () => {
   for (const r of REFERENCES) assert.ok(body().includes(r), `SKILL.md does not name ${r}`);
   assert.deepEqual(referenceFiles().sort(), REFERENCES);
 });

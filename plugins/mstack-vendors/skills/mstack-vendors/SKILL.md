@@ -34,6 +34,8 @@ This file is the same on every host. It names roles, and this table says what pl
 - `references/review-prompt.md`: the prompt every reviewer gets. The steps name it for the caller; you do not need to read it to answer.
 - `scripts/check-vendors.mjs`: the vendor check. It prints which of `claude`, `codex` and `antigravity` this host can reach for each job (excluding the host's own client without `--picked`, and adding the host's own `code review` row with `--picked`), and the leader's vendor. It reads only, and it starts no session.
 
+A factory preflight in `mstack-build` can only narrow the eligible choices and fallbacks here. Report provider uncertainty and unavailable roles as usual. Availability grants no access to job material. Leave the restriction check to the caller before any dispatch.
+
 ## Two modes
 
 The first line of the message decides the mode, and nothing else does.

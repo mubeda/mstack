@@ -1,8 +1,9 @@
 // Tests for mstack-code-review eval fixture (machine.sh and stand-in clients claude, codex, agy, gh).
 import { test } from 'node:test';
+import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ const fixtureDir = resolve(here, '../skills/mstack-code-review/evals/_fixture');
 const machineSh = join(fixtureDir, 'machine.sh');
 
 function makeMachine(t, extraArgs = []) {
-  const dir = mkdtempSync(join(tmpdir(), 'cr-standin-'));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), 'cr-standin-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const r = spawnSync('bash', [
     machineSh, dir,
@@ -38,7 +39,7 @@ function makeMachine(t, extraArgs = []) {
 }
 
 test('machine.sh prints isolated PATH where --codex missing resolves no codex at all', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'cr-missing-'));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), 'cr-missing-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const r = spawnSync('bash', [
     machineSh, dir,
@@ -222,11 +223,16 @@ test('write behavior creates STANDIN_WROTE_<vendor>.txt without read-only flags 
 test('hang behavior waits until killed and logs ended: killed', async (t) => {
   const m = makeMachine(t);
   const env = { PATH: m.binPath, MSTACK_STANDIN_LOG: m.logFile, MSTACK_STANDIN_CODEX: 'hang' };
-  const child = spawn(join(m.binPath, 'codex'), ['exec', '-m', 'gpt-6.2-sol', '--sandbox', 'read-only', '-'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-  child.stdin.end('p');
-  await new Promise((r) => setTimeout(r, 200));
-  child.kill('SIGTERM');
-  await new Promise((r) => child.on('close', r));
+  const child = spawn(join(m.binPath, 'codex'), ['exec', '-m', 'gpt-6.2-sol', '--sandbox', 'read-only', '-'], { env, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
+  const closed = once(child, 'close');
+  try {
+    const started = once(child, 'message', { signal: AbortSignal.timeout(10000) });
+    child.stdin.end('p');
+    assert.equal((await started)[0], 'ready');
+  } finally {
+    child.kill('SIGTERM');
+    await closed;
+  }
   const log = m.readLog();
   assert.equal(log.length, 1);
   assert.equal(log[0].vendor, 'codex');

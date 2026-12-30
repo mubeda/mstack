@@ -4,12 +4,12 @@
     "displayName": "mstack"
   },
   "metadata": {
-    "version": "0.21.23"
+    "version": "0.21.24"
   },
   "plugins": [
     {
       "name": "mstack-build",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-build"
@@ -22,7 +22,7 @@
     },
     {
       "name": "mstack-diagnose",
-      "version": "0.3.6",
+      "version": "0.3.7",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-diagnose"
@@ -61,7 +61,7 @@
     },
     {
       "name": "mstack-plan",
-      "version": "0.3.15",
+      "version": "0.3.16",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-plan"
@@ -126,7 +126,7 @@
     },
     {
       "name": "mstack-vendors",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-vendors"
@@ -139,7 +139,7 @@
     },
     {
       "name": "mstack-find-skills",
-      "version": "0.2.16",
+      "version": "0.2.17",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-find-skills"
@@ -152,7 +152,7 @@
     },
     {
       "name": "mstack-setup",
-      "version": "0.2.20",
+      "version": "0.2.21",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-setup"
@@ -256,7 +256,7 @@
     },
     {
       "name": "mstack-auto",
-      "version": "0.1.34",
+      "version": "0.1.35",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-auto"
@@ -347,7 +347,7 @@
     },
     {
       "name": "mstack-code-review",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-code-review"
@@ -360,7 +360,7 @@
     },
     {
       "name": "mstack-verify",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-verify"
@@ -373,7 +373,7 @@
     },
     {
       "name": "mstack-benchmark",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-benchmark"
@@ -387,7 +387,7 @@
     },
     {
       "name": "mstack-learn",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "source": {
         "source": "local",
         "path": "./plugins/mstack-learn"

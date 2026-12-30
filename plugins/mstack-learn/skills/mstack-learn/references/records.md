@@ -66,6 +66,18 @@ node "<skill-dir>/scripts/lessons.mjs" correct "<dir>" <scope> <key> <expected-d
   - `4`: `private store unsupported` or `io error`
 - Output stream failures: if writing stdout fails (for example a closed pipe), the CLI exits `4` with `io error` on stderr and no stack trace; a closed stderr stream never alters the original exit code. When a mutation exits `4` (`io error`) after stdout or post-rename failure, the commit may already have succeeded on disk: always re-run `check` (or `inspect`) to confirm committed state and never retry a mutation blindly.
 
+## Handling CLI failures
+
+- Exit `1` (`no store`): the directory or store file does not exist. Report that no store exists at the named location and stop without creating one (except via explicit confirmed `capture-on` when consent is also absent) or falling back.
+- Exit `2` (`invalid`): invalid arguments, permissions, symlink or hardlink, Git or overlapping root/store location, speculative input, schema violation, or sensitive-content match. Report the refusal without echoing sensitive values.
+- Exit `3` (`unsupported version`): the store, sidecar, or intake payload uses a newer or unknown canonical integer version. Report incompatibility, leave files intact, and require a compatible reader.
+- Exit `3` (`stale digest`): another update changed the store, sidecar, or lesson advisory fields after the last read. Re-run `check`, `capture-status`, direct-only `capture-off-status`, or `inspect` and `lesson-status`, and obtain fresh confirmation before retrying (retrying a promotion under prior approval is allowed only if scope, action, ID, `advisoryDigest`, and eligibility remain unchanged).
+- Exit `3` (`capture unavailable` or `retrieval unavailable`): capture or retrieval consent is missing or disabled for this project. Report that it is unavailable (or `disabled` in called mode) without mutating files or prompting inside called mode.
+- Exit `3` (`scope mismatch`): the consent sidecar for `<key>` is bound to a different project root. Refuse without rebinding; a moved root or new worktree needs a fresh `<key>`.
+- Exit `3` (`lesson conflict`): lesson-level refusal (conflicting prevention or applicability, exact disabled or `Stale` match, ambiguous match, corrected `Candidate` mismatch, or ineligible lifecycle state). This is NOT a writer crash: never direct the user to crash recovery for `lesson conflict`. Inspect conflicting records with the user instead.
+- Exit `3` (`conflict`): 6A writer lock or stage artifact conflict (a sibling `.lock` or `.stage` file is present or a file changed mid-operation). Disclose that access is blocked until the user confirms outside the CLI that no active writer exists, preserves any needed copies, inspects and removes leftover `.lock` or `.stage` files manually, and re-runs `check`. Never treat `.stage` as committed data and never auto-delete unknown artifacts.
+- Exit `4` (`private store unsupported` or `io error`): private persistence is unavailable on this platform or filesystem (including Windows), or an I/O or stdout output error occurred (including ambiguous post-rename state). Mark private persistence unavailable when unsupported, do not fall back to another location, and do not claim success. After an `io error` on a mutation or stdout failure, re-run `check` to inspect the committed store state and never retry the mutation blindly.
+
 ## Lock and stage sibling matrix
 
 On every operation, check the two sibling paths formed by appending `.lock` and `.stage` to the exact JSON basename (`<scope>-<key>.json.lock` and `<scope>-<key>.json.stage`) before opening the committed file and before releasing results. Writers ignore only their own proven artifacts.

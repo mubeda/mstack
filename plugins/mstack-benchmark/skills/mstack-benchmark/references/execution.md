@@ -158,6 +158,44 @@ Allowed values and consistency rules enforced by `submit.mjs`.
 
 `submit.mjs` rejects a result file in replay mode and rejects `REPLAY` in live mode. Before mutating `project.json`, live submission verifies the active-nonce scratch directory, zero symbolic links, the `owner.json` marker (`project`, `runId`, `key`, `nonce`, and `source` equal to `live`), and every reviewer's observed `outputs/<slot>.out` digest. If verification fails, `submit.mjs` exits with code 2 without mutating `project.json` and prints case-specific recovery guidance. When scratch and `owner.json` are valid but an observed output file is missing, empty, or mismatched, it directs the session to run `attest-terminated` and `interrupt`. When the scratch directory is missing, it directs the session to run `interrupt` only because `attest-terminated` cannot attest an absent scratch directory. When `owner.json` fails verification or a symbolic link is found, it directs the session to manual scratch recovery and `interrupt`. When verification succeeds, `submit.mjs` revalidates the frozen run against the request, validates the submission with 1A rules, double-scores the validated input, persists both serialized score digests and the equality verdict, transitions the slot durably, and removes verified scratch after matching `owner.json` against the run's immutable `source`. Both `submit.mjs` and `dispatch.mjs interrupt` pass the run's `source` into scratch cleanup and refuse to delete scratch whose `owner.json` source does not match.
 
+- **Runnable Quick replay sample (fake models shown).**
+
+```json
+{
+  "schemaVersion": 1,
+  "project": "quick-rehearsal",
+  "preset": "Quick",
+  "explicitFull": false,
+  "source": "replay",
+  "factor": "model",
+  "configurations": [
+    { "id": "cfg-a", "label": "A", "roster": [{ "slot": "r1", "role": "general", "vendor": "claude", "modelVersion": "model-a-v1", "effort": "medium" }] },
+    { "id": "cfg-b", "label": "B", "roster": [{ "slot": "r1", "role": "general", "vendor": "claude", "modelVersion": "model-b-v1", "effort": "medium" }] }
+  ],
+  "cases": [
+    { "origin": "builtin", "id": "01-boundary-conditions" },
+    { "origin": "builtin", "id": "02-data-consistency" },
+    { "origin": "builtin", "id": "03-async-ordering" },
+    { "origin": "builtin", "id": "04-api-compatibility" },
+    { "origin": "builtin", "id": "05-clean-control" }
+  ],
+  "environment": "local-rehearsal",
+  "executionLayout": "sequential",
+  "budget": { "maxCalls": 10, "maxElapsedMs": null, "maxTokens": null, "maxCost": null },
+  "difficultyLabels": {
+    "01-boundary-conditions": "medium",
+    "02-data-consistency": "medium",
+    "03-async-ordering": "medium",
+    "04-api-compatibility": "medium",
+    "05-clean-control": "medium"
+  },
+  "holdoutDigests": [],
+  "tuningDigests": [],
+  "evidenceRequirements": { "requireTokens": false, "requireCost": false, "requireElapsedMs": false, "requireConfinement": false, "minCleanControls": 1, "minDefectiveCases": 1 },
+  "skillVersions": { "mstack-benchmark": "0.1.1" }
+}
+```
+
 ## Interruption, crash recovery, resume, and manual scratch recovery
 
 1. When resuming in a fresh session, inspect the run with `node scripts/manage.mjs <project> show <runId>`, reacquire the approved request file, verify case digests and roster match the frozen run, and reconfirm remaining budget, local case-sharing authority, and user consent before dispatching new work.

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.21.24 — 2026-12-30
+
+### Connect a runner to mstack
+
+- Request structured build and verification results on Claude Code, Codex or Antigravity. Generate a human-readable summary with only approved evidence references.
+- Check the current commit, approved scope, independent verification, CI, reviews and budgets before presenting work for acceptance. A planned manual check stays visibly unverified.
+- Check provider restrictions and host capabilities before sharing work. Select additional component checks and confirm downstream evidence across repositories.
+- Reconcile interrupted commits, pushes, pull or merge requests and replies against fresh observations before retrying.
+
+These features are opt-in. Existing workflows need no migration. The runner remains responsible for authentication, durable records, publication and release decisions. The offline examples use simulated observations. Live unattended delivery across all three hosts remains untested.
+
+See the [runner guide](https://github.com/mubeda/mstack/blob/v0.21.24/docs/factory.md) and [full comparison](https://github.com/mubeda/mstack/compare/v0.21.23...v0.21.24).
+
 ## v0.21.23 — 2026-12-23
 
 ### Start mstack-build when nobody can answer its questions

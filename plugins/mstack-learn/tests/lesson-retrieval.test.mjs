@@ -1286,9 +1286,11 @@ test('caller: per-file shipped reference pins enforce locator trust, request and
     assert.match(text, /references\/optional-lessons\.md/, `mstack-build ${buildRef} must point to references/optional-lessons.md`);
   }
 
-  // 3. Verify SKILL.md Never exception and verify references folder stays exact (no new reference file).
-  const verifyRefs = fs.readdirSync(path.join(REPO_ROOT, 'plugins/mstack-verify/skills/mstack-verify/references')).sort();
-  assert.deepEqual(verifyRefs, ['criteria.md', 'report-format.md', 'scenario-evidence.md']);
+  // 3. Keep the exact reference inventory and lesson access confined to criteria.md.
+  const verifyDir = path.join(REPO_ROOT, 'plugins/mstack-verify/skills/mstack-verify/references');
+  const verifyRefs = fs.readdirSync(verifyDir).sort();
+  assert.deepEqual(verifyRefs, ['criteria.md', 'factory.md', 'report-format.md', 'scenario-evidence.md']);
+  assert.doesNotMatch(fs.readFileSync(path.join(verifyDir, 'factory.md'), 'utf8'), /mstack-learn|lessons\.mjs/);
   const verifySkill = skillBodyBytes('mstack-verify').body;
   assert.match(verifySkill, /Never load another skill.*optional read-only project lesson retrieval.*references\/criteria\.md/i);
 

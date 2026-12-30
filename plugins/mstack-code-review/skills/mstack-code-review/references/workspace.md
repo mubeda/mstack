@@ -1,0 +1,8 @@
+# Review workspace
+
+Read this in Section 4 step 2 for both review modes.
+
+2. **Snapshot the pre-run state** into `<scratch>/pre-state.txt`:
+   - In a Git repository: record `git status --short`, `git branch --list`, `git rev-parse HEAD`, `git diff HEAD --binary | sha256sum`, `git diff --cached --binary | sha256sum`, and the `sha256sum` of every untracked non-ignored file (`git ls-files -o --exclude-standard`) so edits to already-modified or untracked files are caught too.
+   - Outside a Git repository: record the `sha256sum` of every named file in the target.
+   - When reviewing a named local branch other than the currently checked-out `HEAD` — or when reviewing the currently checked-out branch while the working tree is dirty (`git status --porcelain` is non-empty) — create a detached read-only worktree at `<scratch>/review-tree` by passing the validated branch ref via argv without shell expansion (e.g., `execFileSync('git', ['worktree', 'add', '--detach', reviewTree, branch])` or single-quoted literal after `git check-ref-format --branch`) and use `<scratch>/review-tree` as `<workspace>` for the reviewer commands, removing it (`git worktree remove --force '<scratch>/review-tree'`) right after the runs finish. For a pull request in the current repository whose head does not match the current checkout (`HEAD` differs or working tree is dirty), fetch `pull/<n>/head` on GitHub or the MR ref per `references/forge.md` on GitLab. Verify the fetched SHA, then create `<scratch>/review-tree` at `FETCH_HEAD` the same way; for a pull request from another repository (or when fetching the PR head fails), create an empty directory `<scratch>/empty-workspace` and pass it as `<workspace>` so reviewers cannot read unrelated files from the current checkout.

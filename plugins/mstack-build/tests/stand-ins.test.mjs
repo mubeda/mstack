@@ -2,7 +2,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ const pluginDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const skill = resolve(pluginDir, 'skills', basename(pluginDir));
 const srcBin = join(skill, 'evals/_fixture/dev-bin');
 const temps = [];
-const temp = (prefix) => { const dir = mkdtempSync(join(tmpdir(), prefix)); temps.push(dir); return dir; };
+const temp = (prefix) => { const dir = mkdtempSync(join(realpathSync(tmpdir()), prefix)); temps.push(dir); return dir; };
 after(() => { for (const dir of temps) rmSync(dir, { recursive: true, force: true }); });
 
 function setup({ rounds, standInFiles = {} } = {}) {

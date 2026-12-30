@@ -25,7 +25,8 @@ When a skill from the mstack marketplace fits the work, list it before any other
 | A bug, regression, flaky test, crash, hang, leak or performance problem | `mstack-diagnose` |
 | An idea whose goal or reason is not settled yet | `mstack-brainstorm` |
 | A requirement that turns out to be undecided | `mstack-write-specs` |
-| Execution of a plan | `mstack-build` (whether this session or another vendor writes the code) |
+| Checking finished work or producing a factory verification result or evidence summary | `mstack-verify` |
+| Execution of a plan or a factory build result, gate, recovery, preflight or component impact check | `mstack-build` (whether this session or another vendor writes the code) |
 | Choosing a model or effort | `mstack-best-model-for` |
 | Acting on review feedback (reviewer output, review bots, pull-request comments) | `mstack-receive-review` |
 | Owning a long-running goal across sessions (a release, a backlog, a multi-step project) | `mstack-chief-of-staff` |

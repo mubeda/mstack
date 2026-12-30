@@ -1,13 +1,13 @@
 ---
 name: mstack-build
-description: Use when the user hands over work to deliver in a repository on Claude Code, Codex or Antigravity — an execution plan or task file, a list of issues, or one larger task — or says "deliver this", "build this plan", "execute this plan", "solve these issues", "fan out agents", "process the backlog", "have codex implement this" or "have claude implement this", even if they do not name this skill. Produces reviewed, tested commits and one pull request on the chosen writer's path.
+description: Use when the user hands over work to deliver in a repository on Claude Code, Codex or Antigravity — an execution plan or task file, a list of issues, or one larger task — or says "deliver this", "build this plan", "execute this plan", "solve these issues", "fan out agents", "process the backlog", "have codex implement this" or "have claude implement this", even if they do not name this skill. Also handles explicit factory build results, delivery gates, recovery, preflight and component impact checks.
 ---
 
 # mstack-build
 
 After a context compaction, read this whole file again: only its start may be left.
 
-Read this host's file (Host table) first. Except for §0's **Designer-only mode** and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
+Read this host's file (Host table) first. Except for §0's **Designer-only mode**, standalone factory packet evaluation and standalone **Opt-in profile advice**, for any plan folder run §0's **Plan folder reading, first** before checking skills, calling any skill, asking any question or changing any file (a finished plan folder ends there with the line of §0's **No work to deliver**).
 
 You are the coordinator. Ask who writes (`claude`, `codex` or `antigravity`, unless settled):
 - **When this session writes:** worktree lanes (Workflow) or one branch (Single), reviewed read-only via `mstack-vendors` or same-vendor fallback with warning.
@@ -68,11 +68,15 @@ ONLY a direct, explicit acceptance-design request from the user containing a sin
 
 ONLY on an explicit user request for execution profile advice for this request, follow `references/risk-recommendation.md` › `Advice-only requests` (if no delivery work is requested, answer from prompt evidence alone and stop here before the no-work redirect, plan reading, preflight, workspace inspection, or writes; if no delivery work is requested and no task is described inline, report unavailable and stop) or `references/risk-recommendation.md` › `Build timing` (alongside explicit delivery work, keep all normal startup, writer, authority, and approval rules unchanged).
 
+### Factory operations (opt-in)
+
+For an explicit factory request read `references/factory.md` now. A standalone evaluation of supplied data ends there, before discovery or delivery. For actual work retain all normal guards, including on resume. A requested factory result follows that file's output rules.
+
 ### No work to deliver (read-only)
 
 Work is anything the intake accepts: a plan folder, an execution plan or task file, tracker issues or a triage table, or a task to implement, given in the prompt or earlier in the conversation. A request to build something "and verify it works" is a task. A plan folder is work while it has a task that is `Open` or `In progress` and not removed or dropped, a task of a phase file with no row in `progress.md`, or a `Closed` task whose last logged commit is not on the branch `progress.md` records, or on `HEAD` when it records none (`git merge-base --is-ancestor <commit> <branch>`), because that task still has to be integrated.
 
-When there is no work by that definition (nothing was handed over, or the only source is a plan folder that is not work) and the prompt asks for no new work, reply with this one line as plain text (no code fence, nothing before or after it) and end your turn, before any question, skill check, skill call or file change:
+Except for the explicit factory result format, when there is no work by that definition (nothing was handed over, or the only source is a plan folder that is not work) and the prompt asks for no new work, reply with this one line as plain text (no code fence, nothing before or after it) and end your turn, before any question, skill check, skill call or file change:
 
 ```text
 mstack-build delivers work and was given none. To check finished work, use mstack-verify.
@@ -100,7 +104,7 @@ For any `mstack-plan` folder (`plan.md`, `progress.md`, `execute-plan.md`), run 
    - **Row 6 (`-led-dev` on its own host):** -> `inferred way vendor writes`.
    - **Row 7 (six-workflow name on another host):** -> `ask (the folder was run from <host>)`.
 
-3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** Skip this step for a plan folder with no work: reply with the line of `### No work to deliver (read-only)` instead. Otherwise, still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> for a `Scenario coverage: v1` plan (any of the four signals present) block execution pending re-plan and fresh re-approval, and for an unmarked legacy plan stop and ask whether to re-plan or continue; note `Branch:` if present.
+3. **Read-only guards (`references/plan-format.md` › `## Resume and staleness`).** For a plan folder with no work skip this step and use `### No work to deliver (read-only)`, including its factory exception. Otherwise, still writing nothing: `Plan status: Draft` -> stop and ask to approve or finish with `mstack-plan`; `spec.md` sha256 (first 12 hex digits) mismatch with `Spec:` -> for a `Scenario coverage: v1` plan (any of the four signals present) block execution pending re-plan and fresh re-approval, and for an unmarked legacy plan stop and ask whether to re-plan or continue; note `Branch:` if present.
 4. **Scenario coverage read-only check (`references/plan-format.md` › `## Scenario coverage`).** Still writing nothing (keep any legacy upgrade offer out of read-only §0 intake): run `node <skill-dir>/scripts/scenario-coverage.mjs <plan-folder>` (without `--planning`). Require a supported local reader before any scenario-aware work and on resume; if the reader is missing or unsupported for a scenario-aware plan, block and stop without editing any file. If `mode` is `v1` and `missing` or `errors` is non-empty, report the missing scenario IDs and diagnostics and block before starting work.
 
 ### Opt-in profile execution
@@ -132,28 +136,9 @@ For framework correction work (including on resume), follow `references/correcti
 
 3. **Leader model (Antigravity only).** Before the first `mstack-vendors` call, run read-only `agy models` once, ask once with your question tool which listed id this session runs on plus `"I do not know"`, and wait. Exact listed id -> `Leader model: <id>` on every `mstack-vendors` call; any other answer -> say once it is not offered and treat as `"I do not know"`; `"I do not know"`, failed/empty listing, or nobody can answer -> omit `Leader model`, never guess/classify/re-ask, keep reason for §9.
 
-4. **Discovery message to `mstack-vendors`.** Skip ONLY when the prompt or row 5 already settled this session's own writer label (`claude` / `codex` / `antigravity`). Otherwise send this exact literal message (omit `Leader model:` outside Antigravity or when unknown):
+4. **Discovery message to `mstack-vendors`.** Read `references/choose-writer.md` now and follow step 4.
 
-   ```text
-   Called by: mstack-build
-   Host: <host table Host:>
-   Workspace: <main checkout path>
-   Leader model: <exact listed id; Antigravity only, omit if none>
-
-   Job: developer
-   Models: claude=<standard full headless id> <effort>; codex=<standard model> <effort>; antigravity=<standard model> <effort>
-   ```
-
-   Omit this host's own vendor from `Models:` when preferred (never pass `antigravity` on host `antigravity`). Resolve internally (no raw blocks; emit required notices/warnings). Build the three choices:
-   - **This host's writer label:** always **available**, labeled `"this session writes"` (even on `Recommend: no developer here`; in Antigravity, whatever model it runs).
-   - **External vendor with a `developer` row:** its `State` and `Reason`; when unavailable (not installed or signed out), include its fix command and name `mstack-setup`.
-   - **Omitted as leader's provider** (Antigravity on Claude model -> `claude`): **unavailable** with the block's leader-warning reason.
-
-5. **Resolve who writes (or ask).** Apply the first rule that matches:
-   - Two+ writers named in the prompt -> ask the writer question without guessing. Different writers named per issue/task -> state one writer serves the whole run and ask.
-   - One writer named in the prompt -> if available, use it (overriding recorded writer); if unavailable, show reason/fix (`mstack-setup`), install nothing, ask the writer question, never start with another writer unasked.
-   - Plan-folder table result: `recorded writer <v>` -> use `<v>` if available, else show reason/fix and ask; `inferred way session writes` -> this host's label; `inferred way vendor writes` -> the single available external vendor, or ask when 0 or 2 are available; `ask (<reason>)` -> state reason (row 7: run from `<host>`) and ask.
-   - **Writer question:** Ask once with your question tool — **"Who writes the code?"** — listing `claude`, `codex` and `antigravity` with each state/reason/fix (`"this session writes"` on this host's label; name `mstack-setup` on unavailable install/sign-in rows), and wait. Install nothing. On an unavailable answer, repeat its reason, ask again, and start no work.
+5. **Resolve who writes (or ask).** Follow step 5 of that file. Continue only once the writer is settled.
 
 6. **Selected-way preflight.** Run `check-required-skills.sh --host <host> --part session-writes [--web-ui]` or `--part developer --developer <writer> [--web-ui]` from the target repo root (add `--web-ui` for web/frontend UI changes; keep Claude `in-copy`/`outside-copy` paths for §5). Stop on any `MISSING` naming missing items and `mstack-setup`, leaving every file byte-identical.
 
@@ -168,6 +153,8 @@ For framework correction work (including on resume), follow `references/correcti
 State chosen writer, mode or developer model/effort, and reviewer(s) after selection and in §9.
 
 ## 1. Intake (you, not a lane or subagent)
+
+For selected factory checks follow `references/factory.md` › `During delivery` on both paths.
 
 - **When this session writes:** Follow `references/lanes-intake-and-briefs.md` › `Work items` and `Section 1: Intake checklist`.
 - **When another vendor writes:** Follow `references/developer-brief-and-delivery.md` › `Work items` and `Section 1: Intake checklist`.

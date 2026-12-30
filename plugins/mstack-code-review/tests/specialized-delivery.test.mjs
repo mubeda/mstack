@@ -311,7 +311,7 @@ test('mstack-code-review installs independently by copy and symlink with require
     assert.equal(existsSync(join(installRoot, 'mstack-setup')), false);
 
     // Self-contained skill files and matching LICENSE.
-    for (const rel of ['SKILL.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'references/result.md', 'references/specialization.md', 'scripts/specialize.mjs']) {
+    for (const rel of ['SKILL.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'references/result.md', 'references/specialization.md', 'references/workspace.md', 'scripts/specialize.mjs']) {
       assert.equal(existsSync(join(installedCodeReview, rel)), true, `${mode}: missing ${rel}`);
     }
     assert.equal(readText(join(installedCodeReview, 'LICENSE')), readText(join(repoRoot, 'LICENSE')));

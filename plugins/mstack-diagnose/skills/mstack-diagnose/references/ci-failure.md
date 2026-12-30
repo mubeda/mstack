@@ -66,7 +66,7 @@ Then say what would raise the tier: a rerun arranged with the overlapping job he
 
 ## 7. Report
 
-Add these to the report in `SKILL.md`:
+Include these fields when following `references/report.md`.
 
 - Signal: each record with its path or link, its format, and how complete it is (whole, cut off at a time, or missing).
 - The runner or host (or runner pool/tag with host placement marked unknown), the window, how overlapping jobs were gathered (scheduler record vs reconstructed from visible job traces, plus what pipelines or host activity were out of view), and the list of overlapping jobs with their times (keeping pool/tag candidates with unknown host placement separate from confirmed same-runner neighbors).
